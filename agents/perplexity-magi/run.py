@@ -78,19 +78,31 @@ def cycle(st):
             del st["positions"][m]
 
     # --- entries ---
+    # Capital is split equally across the qualifying names that actually exist,
+    # capped at MAX_WEIGHT per name. With three signals this lands on ~33% each,
+    # exactly as before. With fewer signals it deploys the idle cash instead of
+    # leaving it uninvested, which was the v1 behaviour (34% max per name meant
+    # 32-66% of equity sat in cash whenever fewer than three names qualified).
     nav_now = nav(st, px)
     slots = S.MAX_POS - len(st["positions"])
     btc = feats.get("KRW-BTC")
     regime_ok = bool(btc) and btc["r6"] > S.REGIME_R6
     if not regime_ok: slots = 0
+
+    cands = []
     for m in ranked:
-        if slots <= 0: break
+        if len(cands) >= slots: break
         if m in st["positions"]: continue
         f = feats[m]
         if f["r6"] < S.MIN_R6 or f["r6"] > S.MAX_R6 or f["r24"] <= 0 or f["r24"] > S.MAX_R24: continue
         if f["vr"] < S.MIN_VOL_RATIO: continue
+        cands.append(m)
+
+    for i, m in enumerate(cands):
+        f = feats[m]
         price = px.get(m) or f["price"]
-        budget = min(nav_now*S.MAX_WEIGHT, st["cash"])
+        remaining = len(cands) - i
+        budget = min(nav_now*S.MAX_WEIGHT, st["cash"]/remaining)
         if budget < nav_now*0.05: break
         eff = price*(1+S.SLIP)*(1+S.FEE)
         qty = budget/eff
@@ -98,9 +110,9 @@ def cycle(st):
         st["positions"][m] = {"qty": qty, "entry": price, "cost": budget, "ts": time.time(),
                               "peak": price, "last": price, "signal": {"r6": round(f["r6"], 4),
                               "r24": round(f["r24"], 4), "vr": round(f["vr"], 2), "rank": rank.get(m)}}
-        slots -= 1
 
     st["runs"] += 1
+    st["strategy_version"] = S.STRATEGY_VERSION
     st["last_run"] = now_iso()
     v = nav(st, px)
     st["nav_log"].append([round(time.time()), round(v, 2)])

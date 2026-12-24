@@ -13,8 +13,9 @@ import math, time, urllib.request, urllib.parse, json
 
 FEE = 0.0005          # Upbit spot fee, each side
 SLIP = 0.0005         # modelling slippage, each side
+STRATEGY_VERSION = "v2-2026-12-25"
 MAX_POS = 3
-MAX_WEIGHT = 0.34     # per position, of equity
+MAX_WEIGHT = 0.50     # per position cap, of equity (see allocate() in run.py)
 TRAIL = 0.10          # trailing stop from peak
 HARD_STOP = 0.07      # stop from entry
 MAX_HOLD_H = 36
