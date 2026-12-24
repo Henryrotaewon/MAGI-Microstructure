@@ -1,5 +1,5 @@
 """MAGI Arena: forward-only public-market paper simulation. No private API or orders."""
-import json, math, os, statistics, threading, time, sys
+import json, math, os, statistics, threading, time, sys, concurrent.futures
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone
@@ -333,15 +333,42 @@ class Handler(BaseHTTPRequestHandler):
         payload=json.dumps({"ok":True,"mode":"PAPER_ONLY"} if self.path=="/health" else summary()).encode()
         self.send_response(200); self.send_header("Content-Type","application/json"); self.end_headers(); self.wfile.write(payload)
 
+def probe(venue):
+    quote,_,_=VENUES[venue]
+    try:
+        ex=make_exchange(venue)
+        m=ex.load_markets()
+        b="BTC/"+quote
+        ticks=ex.fetch_tickers()
+        liquid=[s for s,t in ticks.items() if s in m and m[s].get("spot") and m[s].get("quote")==quote and turnover(t)>0]
+        r=closed(ex.fetch_ohlcv(b,"1m",limit=40),time.time()*1000)
+        book=fresh_book(ex,b)
+        return {"venue":venue,"ok":len(r)>=32 and len(liquid)>=7,"market_count":len(liquid),
+                "complete_bars":len(r),"bid":book["bids"][0][0],"ask":book["asks"][0][0]}
+    except Exception as e:
+        return {"venue":venue,"ok":False,"error":type(e).__name__+": "+str(e)[:250]}
+
+def preflight():
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(probe,VENUES))
+
 def main():
     global START
-    if os.getenv("RAILWAY_ENVIRONMENT") and not os.path.ismount(DATA):
+    on_railway=any(os.getenv(k) for k in ["RAILWAY_PROJECT_ID","RAILWAY_ENVIRONMENT_ID","RAILWAY_ENVIRONMENT"])
+    attached=os.getenv("RAILWAY_VOLUME_MOUNT_PATH")==str(DATA) or os.path.ismount(DATA)
+    if on_railway and not attached:
         print("PAPER_ONLY: waiting for persistent /data mount; no experiment started",flush=True)
         while True: time.sleep(60)
     DATA.mkdir(parents=True,exist_ok=True)
     p=DATA/"experiment.json"
     if p.exists(): START=json.loads(p.read_text())["start"]
-    else: START=time.time(); atomic(p,{"start":START,"version":1,"window":WINDOW})
+    else:
+        while True:
+            checks=preflight()
+            print("ARENA_PREFLIGHT "+json.dumps(checks),flush=True)
+            if all(v["ok"] for v in checks): break
+            time.sleep(300)
+        START=time.time(); atomic(p,{"start":START,"version":1,"window":WINDOW})
     for v in VENUES: threading.Thread(target=worker,args=(v,),daemon=True).start()
     threading.Thread(target=ThreadingHTTPServer(("0.0.0.0",int(os.getenv("PORT","8080"))),Handler).serve_forever,daemon=True).start()
     while True:
