@@ -41,6 +41,19 @@ class TestArena(unittest.TestCase):
             p=Path(d)/"state.json"
             a.atomic(p,m)
             self.assertEqual(json.loads(p.read_text()),m)
+    def test_cross_venue_same_bar_flow(self):
+        a.FLOW_OBS.clear()
+        def bars(final):
+            x=[[i*60000,100,100,100,100,1] for i in range(36)]
+            for r in x[-3:]: r[5]=3
+            x[-1][4]=final
+            return x
+        peer={"ETH/USDT":bars(101.3),"BTC/USDT":bars(100)}
+        local={"ETH/KRW":bars(100.5),"BTC/KRW":bars(100)}
+        self.assertFalse(a.flow_candidates("binance",peer,"BTC/USDT",1000))
+        self.assertIn("ETH/KRW",a.flow_candidates("upbit",local,"BTC/KRW",1010))
+        local["ETH/KRW"][-1][0]+=60000
+        self.assertNotIn("ETH/KRW",a.flow_candidates("upbit",local,"BTC/KRW",1011))
     def test_no_api_trade_method(self):
         import inspect
         source=inspect.getsource(a)
