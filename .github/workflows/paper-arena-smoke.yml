@@ -1,0 +1,20 @@
+name: MAGI Arena public connectivity and tests
+on:
+  push:
+    branches: [paper-arena-20261225]
+    paths: ['magi-arena/**', '.github/workflows/paper-arena-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'ccxt>=4.4,<5'
+      - run: cd magi-arena && python -m unittest -v
+      - run: cd magi-arena && python smoke.py
