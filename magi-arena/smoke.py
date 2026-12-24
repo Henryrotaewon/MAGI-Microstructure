@@ -1,11 +1,10 @@
 """Public live data contract test; does not create orders or alter tournament state."""
 import concurrent.futures, json, time
-import ccxt
-from arena import VENUES, closed, fresh_book, turnover
+from arena import VENUES, closed, fresh_book, turnover, make_exchange
 
 def probe(venue):
     quote,_,_=VENUES[venue]
-    ex=getattr(ccxt,venue)({"enableRateLimit":True,"timeout":15000,"options":{"defaultType":"spot"}})
+    ex=make_exchange(venue)
     try:
         m=ex.load_markets()
         b="BTC/"+quote
