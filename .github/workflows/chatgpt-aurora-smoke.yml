@@ -1,0 +1,20 @@
+name: CHATGPT AURORA paper-only verification
+on:
+  push:
+    branches: [arena-chatgpt-aurora-20261225]
+    paths: ['chatgpt_aurora/**', '.github/workflows/chatgpt-aurora-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'ccxt>=4.4,<5'
+      - run: cd chatgpt_aurora && python -m unittest -v
+      - run: cd chatgpt_aurora && python smoke.py
