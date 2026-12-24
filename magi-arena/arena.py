@@ -1,8 +1,10 @@
 """MAGI Arena: forward-only public-market paper simulation. No private API or orders."""
-import json, math, os, statistics, threading, time
+import json, math, os, statistics, threading, time, sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from datetime import datetime, timezone
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+from src.flow_wave.engine import FlowWaveDetector, WaveObservation
 
 DAY = 86400
 WINDOW = 7 * DAY
@@ -15,12 +17,25 @@ MODELS = {
     "ignition": {"stop": .025, "take": .06, "hold": 40*60, "daily_stop": .05},
     "reversal": {"stop": .015, "take": .025, "hold": 30*60, "daily_stop": .03},
     "relative_strength": {"stop": .02, "take": .04, "hold": 60*60, "daily_stop": .04},
+    "flow_wave_1m": {"stop": .02, "take": .04, "hold": 40*60, "daily_stop": .04},
 }
 EXCLUDE = {"USDT","USDC","DAI","FDUSD","TUSD","USDP","BUSD","USD1","USDE","EURC","USTC"}
 DATA = Path(os.getenv("ARENA_DATA", "/data"))
 LOCK = threading.RLock()
 STATES = {}
 START = 0.0
+FLOW_OBS = {}
+COMMON_BASES={"ETH","XRP","SOL","DOGE","ADA","AVAX","LINK","TRX","LTC","BCH","DOT","NEAR","ATOM","SUI","APT","ARB","OP","TON","ETC","XLM","FIL","HBAR","UNI","AAVE","ALGO"}
+
+def make_exchange(venue):
+    import ccxt
+    ex=getattr(ccxt,venue)({"enableRateLimit":True,"timeout":12000,"options":{"defaultType":"spot"}})
+    if venue=="binance":
+        # Official public-market-only endpoint; no private account or trading API.
+        ex.urls["api"]["public"]="https://data-api.binance.vision/api/v3"
+        ex.options["fetchMarkets"]={"types":["spot"]}
+        ex.has["fetchCurrencies"]=False
+    return ex
 
 def atomic(path, obj):
     tmp = path.with_suffix(".tmp")
@@ -70,6 +85,32 @@ def signal(model, r, btc, median5):
     if model=="relative_strength":
         return .003<=r3<=.03 and .015<=r15<=.08 and ret(r,5)-median5>=.007 and vol>=1.5 and p>max(x[2] for x in r[-7:-1])
     return False
+
+def flow_candidates(venue,candles,btc,now):
+    """Candle-interval cross-venue proxy using the existing MAGI FlowWaveDetector.
+    It does not infer subsecond order-flow, trade side, or liquidity stress.
+    Only equal completed candles of whitelisted common assets are compared.
+    """
+    chosen=set()
+    with LOCK:
+        for sym,r in candles.items():
+            base=sym.split("/")[0]
+            if base not in COMMON_BASES: continue
+            FLOW_OBS.setdefault(base,{})[venue]=(r[-1][0],now,ret(r,3)*10000,volume_ratio(r))
+        if ret(candles[btc],15)<-.008: return chosen
+        for sym,r in candles.items():
+            base=sym.split("/")[0]
+            if base not in COMMON_BASES: continue
+            local=FLOW_OBS[base][venue]
+            if not 30<=local[2]<=250 or local[3]<1.2: continue
+            observed=[(v,o) for v,o in FLOW_OBS[base].items() if o[0]==local[0] and now-o[1]<=90 and o[2]>=30 and o[3]>=1.2]
+            if len(observed)<2 or not any(v!=venue and o[2]>=local[2]+45 and o[3]>=2 for v,o in observed): continue
+            detector=FlowWaveDetector(window_ms=90000,min_volume_burst=1.2,min_micro_score=100,min_venues=2,target_exchange=venue)
+            result=None
+            for v,o in sorted(observed,key=lambda x:x[1][1]):
+                result=detector.on_observation(WaveObservation(exchange=v,symbol=base,ts_ms=int(o[1]*1000),direction="UP",volume_burst=o[3],micro_score=0,price_move_bps=o[2]))
+            if result and (result.remaining_response_gap_bps or 0)>=45: chosen.add(sym)
+    return chosen
 
 def book_price(book,side,amount):
     """Walk actual displayed depth; amount is quote budget for buy, base qty for sell."""
@@ -152,7 +193,7 @@ def roll_day(m,day,now):
     if not m["opening"] and 0<=now-(START+day*DAY)<=2*POLL:
         m["opening"]=m["nav"]
 
-def model_run(m,name,candles,books,fee,seed,now,day,cutoff,median5,btc):
+def model_run(m,name,candles,books,fee,seed,now,day,cutoff,median5,btc,flow_ok):
     params=MODELS.get(name)
     roll_day(m,day,now)
     complete=mark(m,books,fee,now)
@@ -177,28 +218,27 @@ def model_run(m,name,candles,books,fee,seed,now,day,cutoff,median5,btc):
     if not m["opening"] or m["nav"]/m["opening"]-1<=-params["daily_stop"]: return
     for sym,r in candles.items():
         if sym==btc or sym in m["positions"] or len(m["positions"])>=4 or m["cooldowns"].get(sym,0)>now: continue
-        if not signal(name,r,candles.get(btc,[]),median5): continue
+        if not (sym in flow_ok if name=="flow_wave_1m" else signal(name,r,candles.get(btc,[]),median5)): continue
         if m["last_signal"].get(sym)==r[-1][0]: continue
         m["last_signal"][sym]=r[-1][0]; m["signals"]+=1
         b=books.get(sym)
         if not b: m["rejects"]+=1; continue
         bid,ask=b["bids"][0][0],b["asks"][0][0]
         spread=ask/bid-1
-        if spread>.002 or ask/r[-1][4]-1>.008:
+        if spread>.002 or abs(ask/r[-1][4]-1)>.008 or (name=="ignition" and ask<=max(x[2] for x in r[-16:-1])):
             m["rejects"]+=1; continue
         size=min(m["nav"]*.20,m["nav"]*.005/(params["stop"]+2*(fee+SLIP)))
         if size<seed*.01 or not buy(m,sym,b,fee,now,size): m["rejects"]+=1
     mark(m,books,fee,now)
 
 def worker(venue):
-    import ccxt
     quote,seed,fee=VENUES[venue]
     path=DATA/(venue+".json")
     state=json.loads(path.read_text()) if path.exists() else {
         "venue":venue,"quote":quote,"seed":seed,"fee_assumption":fee,"slippage_assumption":SLIP,
         "models":{x:new_model(seed) for x in [*MODELS,"btc_hold"]},
         "successful_cycles":0,"failed_cycles":0,"last_success":0,"last_error":None,"seen_symbols":0,"book_rejects":0,"finished":False}
-    ex=getattr(ccxt,venue)({"enableRateLimit":True,"timeout":12000,"options":{"defaultType":"spot"}})
+    ex=make_exchange(venue)
     markets=None; end=START+WINDOW; btc="BTC/"+quote
     with LOCK: STATES[venue]=state
     while True:
@@ -225,7 +265,8 @@ def worker(venue):
                 except Exception: pass
             if btc not in candles or len(candles)<7: raise ValueError("insufficient fresh continuous candles")
             med=statistics.median(ret(candles[s],5) for s in universe if s in candles)
-            needs={btc,*held}
+            flow_ok=flow_candidates(venue,candles,btc,time.time())
+            needs={btc,*held,*flow_ok}
             for sym,r in candles.items():
                 if any(signal(name,r,candles[btc],med) for name in MODELS): needs.add(sym)
             books={}
@@ -242,7 +283,7 @@ def worker(venue):
             with LOCK:
                 state["seen_symbols"]=len(candles); state["book_rejects"]+=len(needs)-len(books)
                 for name,m in state["models"].items():
-                    model_run(m,name,candles,books,fee,seed,now,int((now-START)//DAY),end,med,btc)
+                    model_run(m,name,candles,books,fee,seed,now,int((now-START)//DAY),end,med,btc,flow_ok)
                 state["successful_cycles"]+=1; state["last_success"]=now; state["last_error"]=None
                 atomic(path,state)
         except Exception as e:
