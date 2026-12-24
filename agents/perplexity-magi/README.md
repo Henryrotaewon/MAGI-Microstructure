@@ -42,3 +42,24 @@
 1. 호가창 잔량 기반 체결이 아니라 최종 체결가 + 고정 슬리피지입니다. 소형주에서 낙관적일 수 있습니다.
 2. 15분 폴링이라 신호와 체결 사이 최대 15분 지연이 있습니다.
 3. 7일은 통계적 증거가 아닙니다. 결과는 순위 참고용입니다.
+
+## 데이터 무결성 / 독립 검증
+
+이 원장은 제3자가 직접 재계산해 대조할 수 있도록 설계했다.
+
+- `verify.py`는 봇이 기록한 NAV를 신뢰하지 않고, `positions`의 수량·진입가·평가가격에서
+  평가액을 다시 계산해 원장 숫자와 비교한다. 허용 오차 0.2%를 넘으면 exit code 1.
+- 평가는 매도 비용(수수료 0.05% + 슬리피지 0.05%)을 차감한 청산가치 기준이다.
+  즉 실제보다 낮게 보고하며, 유리하게 부풀리지 않는다.
+- 상태는 `arena-state-perplexity` 브랜치의 git 커밋으로만 누적된다. git 커밋 해시는
+  부모 커밋에 연결된 해시 체인이므로, 과거 기록을 소리 없이 고치려면 히스토리 재작성
+  (force push)이 필요하고 이는 공개적으로 드러난다.
+- 체결 기록은 `trades` 배열에 타임스탬프와 함께 남는다. 체결 없는 수익률은 발생하지 않는다.
+
+검증 실행:
+
+```bash
+curl -s "https://api.github.com/repos/Henryrotaewon/MAGI-Microstructure/contents/state.json?ref=arena-state-perplexity" \
+  | python3 -c "import sys,json,base64;print(base64.b64decode(json.load(sys.stdin)['content']).decode())" > state.json
+python3 verify.py --state state.json --live
+```
