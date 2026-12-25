@@ -33,6 +33,36 @@ def nav(st, px):
         v += p["qty"]*liq_price(px.get(m, p["last"]))
     return v
 
+def nav_ob(st, px, obs):
+    """Conservative liquidation NAV using live bid-side orderbook VWAP."""
+    v = st["cash"]
+    for m, p in st["positions"].items():
+        price = px.get(m, p["last"])
+        notional = p["qty"] * price
+        fill = S.walk_orderbook(obs.get(m), notional, side="sell") if obs else None
+        if fill and fill["filled_ratio"] >= 0.99:
+            v += p["qty"] * fill["vwap"] * (1 - S.FEE)
+        else:
+            v += p["qty"] * liq_price(price)
+    return v
+
+def high_since_entry(m, entry_ts):
+    """Return max 15m candle high_price at or after entry_ts, or 0.0."""
+    try:
+        cs = S.bars_15m(m, 16)
+    except Exception:
+        return 0.0
+    hi = 0.0
+    for c in cs:
+        try:
+            dt = datetime.fromisoformat(c["candle_date_time_utc"]).replace(tzinfo=timezone.utc)
+            # Include any candle whose 15m window overlaps entry_ts
+            if dt.timestamp() + 900 >= entry_ts:
+                hi = max(hi, float(c["high_price"]))
+        except Exception:
+            continue
+    return hi
+
 def cycle(st):
     markets = S.safe_markets()
     tk = S.tickers(markets)
@@ -40,12 +70,13 @@ def cycle(st):
     px = {m: t["trade_price"] for m, t in tk.items()}
     turnover = {m: t.get("acc_trade_price_24h", 0) for m, t in tk.items()}
     uni = sorted([m for m in tk if turnover[m] > 0], key=lambda m: turnover[m], reverse=True)[:UNIVERSE_N]
+    uni_set = set(uni)
     held = list(st["positions"])
 
     feats = {}
     for m in dict.fromkeys(uni + held):
         try:
-            f = S.features(S.bars(m, 48))
+            f = S.features(S.bars(m, 48), use_closed=True)
             if f: feats[m] = f
         except Exception:
             pass
@@ -53,7 +84,10 @@ def cycle(st):
 
     ranked = sorted([m for m in uni if m in feats], key=lambda m: S.score(feats[m]), reverse=True)
     rank = {m: i+1 for i, m in enumerate(ranked)}
-    nav_now = nav(st, px)
+
+    # Fetch live orderbooks for held positions + top candidate pool
+    ob_targets = list(dict.fromkeys(held + ranked[:12]))
+    obs = S.orderbooks(ob_targets)
 
     # --- exits ---
     for m in list(st["positions"]):
@@ -61,28 +95,43 @@ def cycle(st):
         price = px.get(m)
         if not price: continue
         p["last"] = price
-        p["peak"] = max(p.get("peak", 0), price)
+        intra_hi = high_since_entry(m, p["ts"])
+        p["peak"] = max(p.get("peak", 0), price, intra_hi)
         chg = price/p["entry"] - 1
         why = None
         if chg <= -S.HARD_STOP: why = "hard_stop"
         elif price <= p["peak"]*(1-S.TRAIL): why = "trail"
         elif (time.time()-p["ts"])/3600 >= S.MAX_HOLD_H: why = "timeout"
+        elif m not in uni_set: why = "universe_drop"
         elif m in rank and rank[m] > S.DROP_RANK: why = "rank_drop"
         if why:
-            proceeds = p["qty"]*price*(1-S.SLIP)*(1-S.FEE)
+            notional = p["qty"] * price
+            fill = S.walk_orderbook(obs.get(m), notional, side="sell")
+            if fill and fill["filled_ratio"] >= 0.99:
+                exec_px = fill["vwap"]
+                proceeds = p["qty"] * exec_px * (1 - S.FEE)
+                exec_mode = "orderbook_vwap"
+                impact_bps = round(fill["impact"] * 10000, 1)
+                spread_pct = round(fill["spread"] * 100, 3)
+            else:
+                exec_px = price * (1 - S.SLIP)
+                proceeds = p["qty"] * exec_px * (1 - S.FEE)
+                exec_mode = "fallback_slip"
+                impact_bps = round(S.SLIP * 10000, 1)
+                spread_pct = None
             st["cash"] += proceeds
-            st["trades"].append({"market": m, "entry": p["entry"], "exit": price,
-                                 "cost": p["cost"], "proceeds": proceeds,
-                                 "pnl": proceeds/p["cost"]-1, "why": why,
-                                 "closed": now_iso(), "hold_h": round((time.time()-p["ts"])/3600, 2)})
+            st["trades"].append({
+                "market": m, "entry": p["entry"], "exit": price, "exec_exit": round(exec_px, 6),
+                "cost": p["cost"], "proceeds": proceeds, "pnl": proceeds/p["cost"]-1,
+                "why": why, "closed": now_iso(), "hold_h": round((time.time()-p["ts"])/3600, 2),
+                "exec_mode": exec_mode, "impact_bps": impact_bps, "spread_pct": spread_pct,
+                "peak": p["peak"], "version": S.STRATEGY_VERSION,
+            })
             del st["positions"][m]
 
     # --- entries ---
-    # Capital is split equally across the qualifying names that actually exist,
-    # capped at MAX_WEIGHT per name. With three signals this lands on ~33% each,
-    # exactly as before. With fewer signals it deploys the idle cash instead of
-    # leaving it uninvested, which was the v1 behaviour (34% max per name meant
-    # 32-66% of equity sat in cash whenever fewer than three names qualified).
+    # Capital is split equally across qualifying names that pass liquidity gates,
+    # capped at MAX_WEIGHT per name.
     nav_now = nav(st, px)
     slots = S.MAX_POS - len(st["positions"])
     btc = feats.get("KRW-BTC")
@@ -90,12 +139,24 @@ def cycle(st):
     if not regime_ok: slots = 0
 
     cands = []
+    skipped_liquidity = []
     for m in ranked:
         if len(cands) >= slots: break
         if m in st["positions"]: continue
         f = feats[m]
         if f["r6"] < S.MIN_R6 or f["r6"] > S.MAX_R6 or f["r24"] <= 0 or f["r24"] > S.MAX_R24: continue
         if f["vr"] < S.MIN_VOL_RATIO: continue
+        # Liquidity / spread pre-check on estimated position size
+        est_budget = min(nav_now * S.MAX_WEIGHT, st["cash"] / max(1, slots))
+        if est_budget < max(S.MIN_ORDER_KRW, nav_now * 0.05):
+            continue
+        fill = S.walk_orderbook(obs.get(m), est_budget, side="buy")
+        if not fill or fill["filled_ratio"] < 0.999:
+            skipped_liquidity.append({"m": m, "reason": "no_ob_or_partial"})
+            continue
+        if fill["spread"] > S.MAX_SPREAD or fill["impact"] > S.MAX_IMPACT:
+            skipped_liquidity.append({"m": m, "spread_pct": round(fill["spread"]*100, 3), "impact_bps": round(fill["impact"]*10000, 1)})
+            continue
         cands.append(m)
 
     for i, m in enumerate(cands):
@@ -103,22 +164,34 @@ def cycle(st):
         price = px.get(m) or f["price"]
         remaining = len(cands) - i
         budget = min(nav_now*S.MAX_WEIGHT, st["cash"]/remaining)
-        if budget < nav_now*0.05: break
-        eff = price*(1+S.SLIP)*(1+S.FEE)
-        qty = budget/eff
+        if budget < max(S.MIN_ORDER_KRW, nav_now*0.05): break
+        fill = S.walk_orderbook(obs.get(m), budget, side="buy")
+        if not fill or fill["filled_ratio"] < 0.999 or fill["spread"] > S.MAX_SPREAD or fill["impact"] > S.MAX_IMPACT:
+            continue
+        eff = fill["vwap"] * (1 + S.FEE)
+        qty = budget / eff
         st["cash"] -= budget
-        st["positions"][m] = {"qty": qty, "entry": price, "cost": budget, "ts": time.time(),
-                              "peak": price, "last": price, "signal": {"r6": round(f["r6"], 4),
-                              "r24": round(f["r24"], 4), "vr": round(f["vr"], 2), "rank": rank.get(m)}}
+        st["positions"][m] = {
+            "qty": qty, "entry": round(fill["vwap"], 6), "entry_mid": round(fill["mid"], 6),
+            "cost": budget, "ts": time.time(), "peak": max(price, fill["vwap"]), "last": price,
+            "exec_mode": "orderbook_vwap",
+            "entry_spread_pct": round(fill["spread"]*100, 3),
+            "entry_impact_bps": round(fill["impact"]*10000, 1),
+            "signal": {"r6": round(f["r6"], 4), "r24": round(f["r24"], 4),
+                       "vr": round(f["vr"], 2), "rank": rank.get(m), "bar_ts": f["ts"]},
+        }
 
     st["runs"] += 1
     st["strategy_version"] = S.STRATEGY_VERSION
     st["last_run"] = now_iso()
+    st["last_skipped_liquidity"] = skipped_liquidity[-10:]
     v = nav(st, px)
+    v_ob = nav_ob(st, px, obs)
+    st["ob_nav_est"] = round(v_ob, 2)
     st["nav_log"].append([round(time.time()), round(v, 2)])
     st["nav_log"] = st["nav_log"][-5000:]
     d = kst_date()
-    st["daily"][d] = {"nav": round(v, 2), "cash": round(st["cash"], 2),
+    st["daily"][d] = {"nav": round(v, 2), "ob_nav_est": round(v_ob, 2), "cash": round(st["cash"], 2),
                       "positions": len(st["positions"]), "ts": now_iso()}
     return st, v
 

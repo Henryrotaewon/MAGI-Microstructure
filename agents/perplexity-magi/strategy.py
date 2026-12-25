@@ -12,8 +12,8 @@ Design rationale (differs deliberately from the frozen MAGI arena rules):
 import math, time, urllib.request, urllib.parse, json
 
 FEE = 0.0005          # Upbit spot fee, each side
-SLIP = 0.0005         # modelling slippage, each side
-STRATEGY_VERSION = "v2-2026-12-25"
+SLIP = 0.0005         # fallback modelling slippage when orderbook unavailable
+STRATEGY_VERSION = "v3-2026-12-25"
 MAX_POS = 3
 MAX_WEIGHT = 0.50     # per position cap, of equity (see allocate() in run.py)
 TRAIL = 0.10          # trailing stop from peak
@@ -25,6 +25,9 @@ MAX_R24 = 0.50
 REGIME_R6 = -0.04     # pause new entries if BTC falls hard over 6h
 MIN_VOL_RATIO = 1.5
 DROP_RANK = 12        # exit if score rank falls below this many names
+MAX_SPREAD = 0.0035   # reject entry if bid-ask spread > 0.35%
+MAX_IMPACT = 0.0020   # reject entry if single-side orderbook impact > 0.20%
+MIN_ORDER_KRW = 5000.0  # Upbit KRW spot minimum order amount
 STABLES = {"USDT","USDC","DAI","TUSD","USDP","BUSD","EURC","USDE","RLUSD","FDUSD","PYUSD"}
 
 def api(path, params=None):
@@ -63,12 +66,75 @@ def tickers(markets):
 def bars(market, n=48):
     return api("/v1/candles/minutes/60", {"market": market, "count": n}) or []
 
-def features(cs):
-    """cs: newest-first candle list from Upbit."""
-    if len(cs) < 30: return None
-    c = list(reversed(cs))            # oldest first
+def bars_15m(market, n=16):
+    return api("/v1/candles/minutes/15", {"market": market, "count": n}) or []
+
+def orderbooks(markets):
+    out = {}
+    if not markets:
+        return out
+    for i in range(0, len(markets), 30):
+        chunk = markets[i:i+30]
+        for b in (api("/v1/orderbook", {"markets": ",".join(chunk)}) or []):
+            out[b["market"]] = b.get("orderbook_units") or []
+        time.sleep(0.08)
+    return out
+
+def walk_orderbook(units, krw_size, side="buy"):
+    """Simulate a market order of krw_size against Upbit orderbook units.
+    Returns dict {vwap, mid, spread, impact, filled_ratio} or None if empty.
+    """
+    if not units or krw_size <= 0:
+        return None
+    ask0 = float(units[0]["ask_price"])
+    bid0 = float(units[0]["bid_price"])
+    if ask0 <= 0 or bid0 <= 0:
+        return None
+    mid = (ask0 + bid0) / 2.0
+    spread = (ask0 - bid0) / mid
+    rem = float(krw_size)
+    tot_krw = 0.0
+    tot_qty = 0.0
+    for u in units:
+        p = float(u["ask_price"] if side == "buy" else u["bid_price"])
+        sz = float(u["ask_size"] if side == "buy" else u["bid_size"])
+        if p <= 0 or sz <= 0:
+            continue
+        lvl_krw = p * sz
+        take = min(rem, lvl_krw)
+        tot_krw += take
+        tot_qty += take / p
+        rem -= take
+        if rem <= 1e-6:
+            break
+    if tot_qty <= 0:
+        return None
+    vwap = tot_krw / tot_qty
+    impact = (vwap - mid) / mid if side == "buy" else (mid - vwap) / mid
+    filled_ratio = (krw_size - rem) / krw_size
+    return {
+        "vwap": vwap,
+        "mid": mid,
+        "spread": spread,
+        "impact": max(0.0, impact),
+        "filled_ratio": filled_ratio,
+    }
+
+def features(cs, use_closed=True):
+    """cs: newest-first candle list from Upbit.
+    When use_closed=True, drops the currently forming candle (cs[0]) so hourly
+    signals do not oscillate intra-hour.
+    """
+    if use_closed:
+        if len(cs) < 31: return None
+        c = list(reversed(cs[1:]))    # oldest first, last closed candle at -1
+    else:
+        if len(cs) < 30: return None
+        c = list(reversed(cs))        # oldest first
     close = [x["trade_price"] for x in c]
     vol = [x["candle_acc_trade_price"] for x in c]
+    if close[-7] <= 0 or close[-25] <= 0:
+        return None
     r6 = close[-1]/close[-7] - 1
     r24 = close[-1]/close[-25] - 1
     recent = sum(vol[-6:]); base = sum(vol[-24:-6]) / 18.0 * 6 if len(vol) >= 24 else 0

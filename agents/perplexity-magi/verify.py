@@ -61,19 +61,23 @@ def main():
         print("mark source        : recorded 'last' price in state")
 
     gross = cash
+    pos_liq = 0.0
     print()
     print(f"{'market':<12}{'qty':>16}{'entry':>12}{'mark':>12}{'value(KRW)':>16}")
     for m, p in pos.items():
         mk = float(marks[m])
         v = float(p["qty"]) * mk
         gross += v
+        pos_liq += v * (1 - SLIP) * (1 - FEE)
         print(f"{m:<12}{float(p['qty']):>16.4f}{float(p['entry']):>12.6f}"
               f"{mk:>12.6f}{v:>16,.0f}")
 
-    liq = gross * (1 - FEE - SLIP)  # conservative: exit both costs
+    liq = cash + pos_liq
     print()
     print(f"gross value        : {gross:>16,.0f} KRW")
-    print(f"liquidation value  : {liq:>16,.0f} KRW   (fee+slippage {(FEE+SLIP)*100:.2f}% applied)")
+    print(f"liquidation value  : {liq:>16,.0f} KRW   (positions net of {(SLIP+FEE)*100:.2f}% est. exit cost)")
+    if s.get("ob_nav_est") is not None:
+        print(f"ob_nav_est (VWAP)  : {float(s['ob_nav_est']):>16,.0f} KRW   (strategy={s.get('strategy_version','-')})")
     print(f"return vs initial  : {(liq/init-1)*100:>15.4f} %")
 
     nav_log = s.get("nav_log", [])

@@ -43,16 +43,23 @@ def patch(n_qual):
         cur["m"] = m
         return [{"trade_price": PRICES[m]}] * n
 
-    def features(bs):
+    def features(bs, use_closed=True):
         m = cur["m"]
         d = dict(sig[m])
         d["price"] = PRICES[m]
+        d["ts"] = "2026-12-25T08:00:00"
         return d
 
     S.safe_markets = lambda: markets
     S.tickers = lambda ms: {m: {"trade_price": PRICES[m], "acc_trade_price_24h": 1e12}
                             for m in ms}
     S.bars = bars
+    S.bars_15m = lambda m, n=16: []
+    S.orderbooks = lambda ms: {
+        m: [{"ask_price": PRICES[m] * 1.0005, "ask_size": 1e8,
+             "bid_price": PRICES[m] * 0.9995, "bid_size": 1e8}]
+        for m in ms
+    }
     S.features = features
     S.score = lambda f: f["r24"]
 
