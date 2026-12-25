@@ -1,4 +1,4 @@
-"""CHATGPT-AURORA, frozen seven-day paper-only spot entrant. No private routes."""
+"""CHATGPT-AURORA, seven-day paper-only spot entrant. No private routes."""
 import concurrent.futures, json, math, os, statistics, threading, time
 from collections import deque
 from datetime import datetime, timezone
@@ -14,6 +14,11 @@ QUOTES={"upbit":"KRW","bithumb":"KRW","binance":"USDT"}
 SLIP=.0005
 MAX_POS=.45
 RISK=.0175
+STRATEGY_VERSION="1.1.0"
+# Preserve the original state schema; risk brake is latched by recorded MDD.
+BRAKE_MDD=.08
+BRAKE_MAX_POS=.25
+BRAKE_RISK=.010
 EXCLUDE={"USDT","USDC","DAI","FDUSD","TUSD","USDP","BUSD","USD1","USDE","EURC","USTC","RLUSD","PYUSD","USDS","USDD","EURI","FRAX","EUR","USD","KRW"}
 DATA=Path(os.getenv("AURORA_DATA","/data"))
 LOCK=threading.RLock()
@@ -94,6 +99,24 @@ def sleeve_nav(s): return s["cash"]+sum(p["mark"] for p in s["positions"].values
 def fresh(s,now):
     return now-s["last_feed"]<=120 and all(now-p["mark_at"]<=120 for p in s["positions"].values())
 
+def risk_limits():
+    if STATE.get("mdd",0.)>=BRAKE_MDD:
+        return BRAKE_MAX_POS,BRAKE_RISK
+    return MAX_POS,RISK
+
+def trade_summary(s):
+    trades=s["trades"]
+    groups={}
+    for t in trades:
+        pnl=(t["proceeds"]-t["cost"])*s["fx"]
+        g=groups.setdefault(t["reason"],{"count":0,"net_pnl_krw":0.})
+        g["count"]+=1
+        g["net_pnl_krw"]+=pnl
+    for g in groups.values(): g["net_pnl_krw"]=round(g["net_pnl_krw"],2)
+    pnl=[(t["proceeds"]-t["cost"])*s["fx"] for t in trades]
+    return {"closed":len(trades),"wins":sum(x>0 for x in pnl),"net_realized_krw":round(sum(pnl),2),
+            "recent_10_net_krw":round(sum(pnl[-10:]),2),"exit_reasons":groups}
+
 def snapshot(now):
     holdings=[]; total=0.; cash=0.; stale=[]
     for v,s in STATE["sleeves"].items():
@@ -103,15 +126,15 @@ def snapshot(now):
             holdings.append({"venue":v,"symbol":sym,"value_krw":round(p["mark"]*fx,2),
                              "entry_krw":round(p["cost"]*fx,2),"return_pct":round((p["mark"]/p["cost"]-1)*100,3),"marked_at":stamp(p["mark_at"])})
     for h in holdings: h["weight_pct"]=round(h["value_krw"]/total*100,3) if total>0 else 0
-    return {"name":NAME,"mode":"PAPER_ONLY","version":"1.0.0","start":stamp(STATE["start"]),
+    return {"name":NAME,"mode":"PAPER_ONLY","version":STRATEGY_VERSION,"state_schema":STATE["version"],"risk_brake":{"active":STATE["mdd"]>=BRAKE_MDD,"max_pos_per_sleeve":risk_limits()[0],"risk_per_trade":risk_limits()[1]},"start":stamp(STATE["start"]),
             "end":stamp(STATE["start"]+WINDOW),"asof":stamp(now),"initial_krw":START_KRW,
             "nav_krw":round(total,2),"net_return_pct":round((total/START_KRW-1)*100,4),
             "cash_krw":round(cash,2),"cash_weight_pct":round(cash/total*100,3) if total>0 else 0,
             "holdings":holdings,"valid":not stale,"stale_venues":stale,"terminal":STATE.get("terminal"),
             "trades":sum(len(s["trades"]) for s in STATE["sleeves"].values()),
             "mdd_pct":round(STATE["mdd"]*100,3),"fx_krw_usdt_fixed":STATE["fx"],
-            "venues":{v:{"cycles":s["cycles"],"errors":s["errors"],"last_error":s["last_error"],"candidate_count":s["candidates"],"signals":s["signals"],"rejected":s["rejects"]} for v,s in STATE["sleeves"].items()},
-            "strategy":"Liquidity-filtered alt breakout, BTC-relative strength and volume confirmation; two concentrated slots per venue; volatility stop; uncapped trailing winners; fee-aware 10% displayed-depth paper fills."}
+            "venues":{v:{"cycles":s["cycles"],"errors":s["errors"],"last_error":s["last_error"],"candidate_count":s["candidates"],"signals":s["signals"],"rejected":s["rejects"],"trade_summary":trade_summary(s)} for v,s in STATE["sleeves"].items()},
+            "strategy":"Liquidity-filtered alt breakout, BTC-relative strength and volume confirmation; two concentrated slots per venue; volatility stop; uncapped trailing winners; fee-aware 10% displayed-depth paper fills; MDD risk brake on new entries only."}
 
 def update_terminal(now):
     if STATE.get("terminal") and STATE.get("final_snapshot"): return STATE["final_snapshot"]
@@ -132,7 +155,7 @@ def buy(s,sym,b,fee,f,now):
     price=b["asks"][0][0]; bid=b["bids"][0][0]
     if price/bid-1>.0025 or abs(price/f["close"]-1)>.01 or price<f["level"]: return False
     if now-b["_receipt"]>5 or now*1000-f["bar"]-60000>125000: return False
-    nav=sleeve_nav(s); spend=min(s["cash"],nav*MAX_POS,nav*RISK/(f["stop"]+2*(fee+SLIP)))
+    nav=sleeve_nav(s); pos_cap,risk=risk_limits(); spend=min(s["cash"],nav*pos_cap,nav*risk/(f["stop"]+2*(fee+SLIP)))
     if spend<nav*.03: return False
     fill=walk(b,"buy",spend/((1+SLIP)*(1+fee)))
     if not fill: return False
@@ -271,6 +294,7 @@ def main():
         STATE=json.loads(FILE.read_text())
         if STATE.get("version")!="1.0.0": raise RuntimeError("state version mismatch: no reset")
     else:
+        if rail: raise RuntimeError("Missing original contest state: refusing to restart competition")
         while True:
             r=preflight()
             print("AURORA_PREFLIGHT "+json.dumps(r,separators=(",",":")),flush=True)
