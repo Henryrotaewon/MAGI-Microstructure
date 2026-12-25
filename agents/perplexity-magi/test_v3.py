@@ -126,7 +126,7 @@ def test_cycle_universe_drop_and_liquidity_gate():
         }
 
         st, v = R.cycle(st)
-        assert st["strategy_version"] == "v3-2026-12-25"
+        assert st["strategy_version"] == S.STRATEGY_VERSION
         assert len(st["trades"]) == 1
         assert st["trades"][0]["market"] == "KRW-OLD"
         assert st["trades"][0]["why"] == "universe_drop"

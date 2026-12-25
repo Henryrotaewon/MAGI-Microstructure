@@ -83,18 +83,24 @@ for n in (1, 2, 3):
     w = weights(st)
     cash_pct = round(st["cash"] / 5_000_000 * 100, 2)
     print(f"qualifying={n}  weights={w}  cash={cash_pct}%  version={st.get('strategy_version')}")
-    if n == 3:
-        exp = all(32.5 <= v <= 34.5 for v in w.values()) and len(w) == 3
-        print(f"  expect ~33% each, full deployment: {'OK' if exp and cash_pct < 1 else 'FAIL'}")
-        ok &= bool(exp and cash_pct < 1)
-    if n == 2:
-        exp = all(49.0 <= v <= 50.5 for v in w.values()) and len(w) == 2
-        print(f"  expect ~50% each, full deployment: {'OK' if exp and cash_pct < 1 else 'FAIL'}")
-        ok &= bool(exp and cash_pct < 1)
-    if n == 1:
-        exp = list(w.values())[0] <= 50.5
-        print(f"  expect <=50% cap: {'OK' if exp else 'FAIL'}")
-        ok &= bool(exp)
+    ok &= len(w) == n and all(v == 25 for v in w.values()) and cash_pct == 100-25*n
+
+now = R.time.time()
+st = fresh_state()
+st["trades"] = [dict(why="hard_stop", market="KRW-A", closed=R.now_iso())]
+R.cycle(st)
+assert set(st["positions"]) == {"KRW-B","KRW-C"}
+st["trades"].append(dict(why="hard_stop", market="KRW-B", closed=R.now_iso()))
+assert R.risk(st, 5e6, now)[0]
+assert R.risk(st, 5e6, now+10810) == (False, {"KRW-A","KRW-B"})
+assert not R.risk(st, 5e6, now+43210)[1]
+st = fresh_state()
+assert R.risk(st, 4850000, now)[0] and R.risk(st, 5e6, now)[0]
+assert not R.risk(st, 5e6, now+86400)[0]
+f = dict(QUAL, ts="hour", breakout=True)
+for dt in (0, 900, 3601):
+    R.observe(st, {"A": f}, {"A": 110 if dt else 100}, now+dt)
+assert len(st["shadow_1h"]) == 1 and round(st["shadow_1h"][0]["gross"],4) == 0.1
 
 print("\nRESULT:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

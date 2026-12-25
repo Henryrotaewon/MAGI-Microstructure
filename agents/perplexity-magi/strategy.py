@@ -13,9 +13,9 @@ import math, time, urllib.request, urllib.parse, json
 
 FEE = 0.0005          # Upbit spot fee, each side
 SLIP = 0.0005         # fallback modelling slippage when orderbook unavailable
-STRATEGY_VERSION = "v3-2026-12-25"
+STRATEGY_VERSION = "v4-risk-2026-12-26"
 MAX_POS = 3
-MAX_WEIGHT = 0.50     # per position cap, of equity (see allocate() in run.py)
+MAX_WEIGHT = 0.25
 TRAIL = 0.10          # trailing stop from peak
 HARD_STOP = 0.07      # stop from entry
 MAX_HOLD_H = 36
@@ -140,7 +140,11 @@ def features(cs, use_closed=True):
     recent = sum(vol[-6:]); base = sum(vol[-24:-6]) / 18.0 * 6 if len(vol) >= 24 else 0
     vr = recent/base if base > 0 else 0.0
     return {"r6": r6, "r24": r24, "vr": vr, "price": close[-1],
-            "ts": c[-1]["candle_date_time_utc"]}
+            "ts": c[-1]["candle_date_time_utc"],
+            "breakout": close[-1] > max(x.get("high_price", x["trade_price"]) for x in c[-13:-1])}
+
+def momentum(f):
+    return MIN_R6 <= f["r6"] <= MAX_R6 and 0 < f["r24"] <= MAX_R24 and f["vr"] >= MIN_VOL_RATIO
 
 def score(f):
     return f["r6"] + 0.5*f["r24"] + 0.3*min(f["vr"], 5.0)

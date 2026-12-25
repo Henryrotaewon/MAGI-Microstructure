@@ -63,6 +63,38 @@ def high_since_entry(m, entry_ts):
             continue
     return hi
 
+def risk(st, value, now):
+    day = kst_date(now)
+    prev = max((d for d in st["daily"] if d < day), default=None)
+    base = st["daily"][prev]["nav"] if prev else st["initial_capital"]
+    if value <= base * 0.97 or any(kst_date(t) == day and v <= base * 0.97 for t,v in st["nav_log"]):
+        st["pause_day"] = day
+    stops = [t for t in st["trades"] if t["why"] == "hard_stop"]
+    blocked = {t["market"] for t in stops if now - datetime.fromisoformat(t["closed"]).timestamp() < 43200}
+    until = max((datetime.fromisoformat(b["closed"]).timestamp()+10800
+                 for a,b in zip(st["trades"], st["trades"][1:])
+                 if a["why"] == b["why"] == "hard_stop"), default=0)
+    pause = st.get("pause_day") == day or now < until
+    st["entry_guard"] = {"base": base, "paused": pause, "blocked": sorted(blocked)}
+    return pause, blocked
+
+def observe(st, feats, px, now):
+    # Gross, matched-time observations only; never used by the execution path.
+    hist = st.setdefault("shadow_1h", [])
+    for row in hist:
+        age = now - row["at"]
+        if age >= 3600 and "gross" not in row:
+            mark = px.get(row["market"])
+            row["gross"] = mark/row["price"]-1 if mark and age <= 4500 else None
+            row["age"] = round(age)
+    seen = {(r["market"], r["bar"]) for r in hist}
+    for m,f in feats.items():
+        old = S.momentum(f)
+        new = bool(f.get("breakout") and f["vr"] >= 1.5)
+        if (old or new) and (m,f["ts"]) not in seen and px.get(m):
+            hist.append(dict(at=now, market=m, price=px[m], bar=f["ts"], momentum=old, breakout=new))
+    st["shadow_1h"] = hist[-1000:]
+
 def cycle(st):
     markets = S.safe_markets()
     tk = S.tickers(markets)
@@ -137,15 +169,18 @@ def cycle(st):
     btc = feats.get("KRW-BTC")
     regime_ok = bool(btc) and btc["r6"] > S.REGIME_R6
     if not regime_ok: slots = 0
+    now = time.time()
+    observe(st, {m: feats[m] for m in ranked}, px, now)
+    pause, blocked = risk(st, nav_now, now)
+    if pause: slots = 0
 
     cands = []
     skipped_liquidity = []
     for m in ranked:
         if len(cands) >= slots: break
-        if m in st["positions"]: continue
+        if m in st["positions"] or m in blocked: continue
         f = feats[m]
-        if f["r6"] < S.MIN_R6 or f["r6"] > S.MAX_R6 or f["r24"] <= 0 or f["r24"] > S.MAX_R24: continue
-        if f["vr"] < S.MIN_VOL_RATIO: continue
+        if not S.momentum(f): continue
         # Liquidity / spread pre-check on estimated position size
         est_budget = min(nav_now * S.MAX_WEIGHT, st["cash"] / max(1, slots))
         if est_budget < max(S.MIN_ORDER_KRW, nav_now * 0.05):
