@@ -316,6 +316,10 @@
   [
    1798210818,
    4461828.13
+  ],
+  [
+   1798211719,
+   4461828.13
   ]
  ],
  "daily": {
@@ -331,24 +335,29 @@
    "ob_nav_est": 4461828.13,
    "cash": 4461828.13,
    "positions": 0,
-   "ts": "2026-12-25T15:00:17.819120+00:00"
+   "ts": "2026-12-25T15:15:18.933824+00:00"
   }
  },
- "runs": 40,
+ "runs": 41,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-25T15:00:17.819005+00:00",
+ "last_run": "2026-12-25T15:15:18.933748+00:00",
  "strategy_version": "v3-2026-12-25",
  "last_skipped_liquidity": [
   {
+   "m": "KRW-POD",
+   "spread_pct": 0.415,
+   "impact_bps": 20.7
+  },
+  {
    "m": "KRW-HOME",
-   "spread_pct": 0.837,
-   "impact_bps": 41.8
+   "spread_pct": 0.816,
+   "impact_bps": 40.8
   },
   {
    "m": "KRW-BIRB",
-   "spread_pct": 0.66,
-   "impact_bps": 33.0
+   "spread_pct": 0.669,
+   "impact_bps": 33.4
   }
  ],
  "ob_nav_est": 4461828.13
