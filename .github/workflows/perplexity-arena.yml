@@ -1,12 +1,19 @@
 name: Perplexity Arena
 
+# One long job runs a cycle every 15 minutes, then dispatches its successor.
+# The cron entry only restarts the chain if it ever breaks.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long this job keeps cycling"
+        default: "330"
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: perplexity-arena
@@ -15,31 +22,41 @@ concurrency:
 jobs:
   cycle:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 355
     steps:
+      - name: Check arena window
+        id: window
+        run: |
+          if [ "$(date -u +%s)" -lt "$(date -u -d '2026-12-31T16:11:00Z' +%s)" ]; then
+            echo "open=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'true'
+        with:
+          ref: main
+          path: code
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.open == 'true'
+        with:
+          ref: arena-state-perplexity
+          path: state
       - uses: actions/setup-python@v5
+        if: steps.window.outputs.open == 'true'
         with:
           python-version: "3.11"
-      - name: Keep code outside the state branch checkout
-        run: cp -r agents/perplexity-magi /tmp/code
-      - name: Check out the state branch
+      - name: Cycle every 15 minutes
+        id: loop
+        if: steps.window.outputs.open == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUNBUFFERED: "1"
+          MINUTES: ${{ inputs.minutes || '330' }}
+        run: python code/agents/perplexity-magi/relay.py --workdir "$PWD/state" --minutes "$MINUTES"
+      - name: Start the next job
+        if: steps.loop.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "perplexity-arena-bot"
-          git config user.email "noreply@perplexity.ai"
-          if git ls-remote --exit-code --heads origin arena-state-perplexity >/dev/null 2>&1; then
-            git fetch --depth 1 origin arena-state-perplexity
-            git checkout -B arena-state-perplexity FETCH_HEAD
-          else
-            git checkout --orphan arena-state-perplexity
-            git rm -rf . >/dev/null 2>&1 || true
-            rm -rf .github agents 2>/dev/null || true
-            echo "Perplexity arena state branch. Written by the Perplexity Arena workflow." > LEDGER.md
+          if [ "$(date -u +%s)" -lt "$(date -u -d '2026-12-31T16:11:00Z' +%s)" ]; then
+            gh workflow run perplexity-arena.yml --repo "$GITHUB_REPOSITORY" --ref main
           fi
-      - name: Run one paper-trading cycle
-        run: python /tmp/code/run.py --state ./state.json
-      - name: Commit the ledger
-        run: |
-          git add -A
-          git commit -m "arena: state $(date -u +%Y-%m-%dT%H:%M:%SZ) [skip ci]" || echo "no change"
-          git push origin HEAD:arena-state-perplexity

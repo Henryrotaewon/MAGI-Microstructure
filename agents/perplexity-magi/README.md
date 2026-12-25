@@ -3,7 +3,7 @@
 가상자본 5,000,000 KRW로 7일간 운영하는 **모의투자**입니다. 실주문·실자금·API 키를 쓰지 않으며 업비트 공개 시세만 읽습니다.
 
 - 상태 원장: `arena-state-perplexity` 브랜치의 `state.json` (코드와 분리, main 이력 보존)
-- 실행: GitHub Actions `Perplexity Arena` 워크플로, 15분 주기
+- 실행: GitHub Actions `Perplexity Arena` 워크플로. 한 작업이 15분마다 사이클을 돌리고(`relay.py`) 끝날 때 다음 작업을 호출, 예약 실행은 끊겼을 때의 복구용. 2027-01-01 01:11 KST 자동 종료
 - 브리핑: 매일 KST 07:30
 
 ## 전략 요약 — 볼록성 우선 모멘텀 (Convexity-First Momentum)
