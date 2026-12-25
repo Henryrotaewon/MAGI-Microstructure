@@ -1,7 +1,7 @@
 {
  "created": "2026-12-24T16:11:49.870945+00:00",
  "initial_capital": 5000000.0,
- "cash": 2467607.1658603437,
+ "cash": 0.0,
  "positions": {
   "KRW-UP2": {
    "qty": 34444.723346966304,
@@ -9,8 +9,8 @@
    "entry_mid": 73.9,
    "cost": 2550183.982439344,
    "ts": 1798195519.7913597,
-   "peak": 75.5,
-   "last": 72.1,
+   "peak": 75.6,
+   "last": 73.5,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.271,
    "entry_impact_bps": 13.5,
@@ -20,6 +20,25 @@
     "vr": 1.63,
     "rank": 3,
     "bar_ts": "2026-12-25T09:00:00"
+   }
+  },
+  "KRW-BAT": {
+   "qty": 25143.045531681666,
+   "entry": 98.093685,
+   "entry_mid": 97.95,
+   "cost": 2467607.1658603437,
+   "ts": 1798200018.9959066,
+   "peak": 98.09368462397036,
+   "last": 97.4,
+   "exec_mode": "orderbook_vwap",
+   "entry_spread_pct": 0.102,
+   "entry_impact_bps": 14.7,
+   "signal": {
+    "r6": 0.065,
+    "r24": 0.1233,
+    "vr": 2.93,
+    "rank": 3,
+    "bar_ts": "2026-12-25T11:00:00"
    }
   }
  },
@@ -233,28 +252,42 @@
   [
    1798199119,
    4948588.88
+  ],
+  [
+   1798200019,
+   4975640.43
   ]
  ],
  "daily": {
   "2026-12-25": {
-   "nav": 4948588.88,
-   "ob_nav_est": 4946971.37,
-   "cash": 2467607.17,
-   "positions": 1,
-   "ts": "2026-12-25T11:45:19.254348+00:00"
+   "nav": 4975640.43,
+   "ob_nav_est": 4980804.89,
+   "cash": 0.0,
+   "positions": 2,
+   "ts": "2026-12-25T12:00:18.995975+00:00"
   }
  },
- "runs": 27,
+ "runs": 28,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-25T11:45:19.254289+00:00",
+ "last_run": "2026-12-25T12:00:18.995914+00:00",
  "strategy_version": "v3-2026-12-25",
  "last_skipped_liquidity": [
   {
    "m": "KRW-SUPER",
-   "spread_pct": 0.697,
-   "impact_bps": 34.8
+   "spread_pct": 0.707,
+   "impact_bps": 35.3
+  },
+  {
+   "m": "KRW-POD",
+   "spread_pct": 0.206,
+   "impact_bps": 27.4
+  },
+  {
+   "m": "KRW-HOME",
+   "spread_pct": 0.866,
+   "impact_bps": 43.3
   }
  ],
- "ob_nav_est": 4946971.37
+ "ob_nav_est": 4980804.89
 }
