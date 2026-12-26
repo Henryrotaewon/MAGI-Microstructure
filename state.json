@@ -505,6 +505,10 @@
   [
    1798249515,
    4366370.82
+  ],
+  [
+   1798250415,
+   4366370.82
   ]
  ],
  "daily": {
@@ -520,13 +524,13 @@
    "ob_nav_est": 4366370.82,
    "cash": 4366370.82,
    "positions": 0,
-   "ts": "2026-12-26T01:45:15.223072+00:00"
+   "ts": "2026-12-26T02:00:14.920636+00:00"
   }
  },
- "runs": 83,
+ "runs": 84,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-26T01:45:15.223045+00:00",
+ "last_run": "2026-12-26T02:00:14.920606+00:00",
  "strategy_version": "v4-risk-2026-12-26",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4366370.82,
@@ -578,6 +582,46 @@
    "bar": "2026-12-26T00:00:00",
    "momentum": false,
    "breakout": true
+  },
+  {
+   "at": 1798250414.920362,
+   "market": "KRW-MOVE",
+   "price": 6.45,
+   "bar": "2026-12-26T01:00:00",
+   "momentum": false,
+   "breakout": true
+  },
+  {
+   "at": 1798250414.920362,
+   "market": "KRW-WET",
+   "price": 57.0,
+   "bar": "2026-12-26T01:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798250414.920362,
+   "market": "KRW-ME",
+   "price": 43.3,
+   "bar": "2026-12-26T01:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798250414.920362,
+   "market": "KRW-MOCA",
+   "price": 6.79,
+   "bar": "2026-12-26T01:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798250414.920362,
+   "market": "KRW-T",
+   "price": 4.87,
+   "bar": "2026-12-26T01:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
