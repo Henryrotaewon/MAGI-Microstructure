@@ -54,7 +54,8 @@ def patch(n_qual):
     S.tickers = lambda ms: {m: {"trade_price": PRICES[m], "acc_trade_price_24h": 1e12}
                             for m in ms}
     S.bars = bars
-    S.bars_15m = lambda m, n=16: []
+    from test_reclaim import sample
+    S.bars_15m = lambda m, n=16: sample(PRICES[m])
     S.orderbooks = lambda ms: {
         m: [{"ask_price": PRICES[m] * 1.0005, "ask_size": 1e8,
              "bid_price": PRICES[m] * 0.9995, "bid_size": 1e8}]
@@ -102,5 +103,16 @@ for dt in (0, 900, 3601):
     R.observe(st, {"A": f}, {"A": 110 if dt else 100}, now+dt)
 assert len(st["shadow_1h"]) == 1 and round(st["shadow_1h"][0]["gross"],4) == 0.1
 
+patch(1)
+st = fresh_state()
+R.cycle(st)
+p = st["positions"]["KRW-A"]
+p["peak"] = 1060
+R.cycle(st)
+assert not st["positions"] and st["trades"][-1]["why"] == "trail"
+S.bars_15m = lambda *args: []
+st = fresh_state()
+R.cycle(st)
+assert not st["positions"]
 print("\nRESULT:", "PASS" if ok else "FAIL")
 sys.exit(0 if ok else 1)

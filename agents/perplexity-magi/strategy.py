@@ -13,7 +13,7 @@ import math, time, urllib.request, urllib.parse, json
 
 FEE = 0.0005          # Upbit spot fee, each side
 SLIP = 0.0005         # fallback modelling slippage when orderbook unavailable
-STRATEGY_VERSION = "v4-risk-2026-12-26"
+STRATEGY_VERSION = "v5-reclaim-2026-12-27"
 MAX_POS = 3
 MAX_WEIGHT = 0.25
 TRAIL = 0.10          # trailing stop from peak
@@ -145,6 +145,21 @@ def features(cs, use_closed=True):
 
 def momentum(f):
     return MIN_R6 <= f["r6"] <= MAX_R6 and 0 < f["r24"] <= MAX_R24 and f["vr"] >= MIN_VOL_RATIO
+
+def trail_width(entry, peak):
+    return 0.04 if peak >= entry * 1.05 else TRAIL
+
+def reclaim(cs, now):
+    """Newest first; require three consecutive completed quarters ending now."""
+    from datetime import datetime, timezone
+    end = int(now // 900) * 900
+    bars = {int(datetime.fromisoformat(c["candle_date_time_utc"]).replace(tzinfo=timezone.utc).timestamp()): c for c in cs}
+    a,b,c = [bars.get(end-i*900) for i in (3,2,1)]
+    if not all((a,b,c)): return None
+    if not (b["trade_price"] < a["trade_price"] and c["trade_price"] > b["high_price"]
+            and c["candle_acc_trade_price"] > b["candle_acc_trade_price"] > 0):
+        return None
+    return {"break_level": b["high_price"], "close": c["trade_price"], "end": end}
 
 def score(f):
     return f["r6"] + 0.5*f["r24"] + 0.3*min(f["vr"], 5.0)

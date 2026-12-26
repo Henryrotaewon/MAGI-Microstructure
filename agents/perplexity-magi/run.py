@@ -56,8 +56,8 @@ def high_since_entry(m, entry_ts):
     for c in cs:
         try:
             dt = datetime.fromisoformat(c["candle_date_time_utc"]).replace(tzinfo=timezone.utc)
-            # Include any candle whose 15m window overlaps entry_ts
-            if dt.timestamp() + 900 >= entry_ts:
+            # Never include a high that might have occurred before entry.
+            if dt.timestamp() >= entry_ts:
                 hi = max(hi, float(c["high_price"]))
         except Exception:
             continue
@@ -121,6 +121,7 @@ def cycle(st):
     ob_targets = list(dict.fromkeys(held + ranked[:12]))
     obs = S.orderbooks(ob_targets)
 
+    exited = set()
     # --- exits ---
     for m in list(st["positions"]):
         p = st["positions"][m]
@@ -132,7 +133,7 @@ def cycle(st):
         chg = price/p["entry"] - 1
         why = None
         if chg <= -S.HARD_STOP: why = "hard_stop"
-        elif price <= p["peak"]*(1-S.TRAIL): why = "trail"
+        elif price <= p["peak"]*(1-S.trail_width(p["entry"], p["peak"])): why = "trail"
         elif (time.time()-p["ts"])/3600 >= S.MAX_HOLD_H: why = "timeout"
         elif m not in uni_set: why = "universe_drop"
         elif m in rank and rank[m] > S.DROP_RANK: why = "rank_drop"
@@ -159,6 +160,7 @@ def cycle(st):
                 "exec_mode": exec_mode, "impact_bps": impact_bps, "spread_pct": spread_pct,
                 "peak": p["peak"], "version": S.STRATEGY_VERSION,
             })
+            exited.add(m)
             del st["positions"][m]
 
     # --- entries ---
@@ -176,11 +178,21 @@ def cycle(st):
 
     cands = []
     skipped_liquidity = []
-    for m in ranked:
+    confirms = {}
+    checked = []
+    opened = []
+    for m in ranked[:12]:
         if len(cands) >= slots: break
-        if m in st["positions"] or m in blocked: continue
+        if m in st["positions"] or m in blocked or m in exited: continue
         f = feats[m]
         if not S.momentum(f): continue
+        checked.append(m)
+        try:
+            confirm = S.reclaim(S.bars_15m(m, 5), now)
+        except (KeyError, ValueError, TypeError):
+            confirm = None
+        if not confirm or px.get(m,0) <= confirm["break_level"]: continue
+        confirms[m] = confirm
         # Liquidity / spread pre-check on estimated position size
         est_budget = min(nav_now * S.MAX_WEIGHT, st["cash"] / max(1, slots))
         if est_budget < max(S.MIN_ORDER_KRW, nav_now * 0.05):
@@ -194,28 +206,39 @@ def cycle(st):
             continue
         cands.append(m)
 
+    if cands:
+        refreshed = S.orderbooks(cands)
+        for m in cands:
+            obs[m] = refreshed.get(m, [])
     for i, m in enumerate(cands):
         f = feats[m]
         price = px.get(m) or f["price"]
         remaining = len(cands) - i
         budget = min(nav_now*S.MAX_WEIGHT, st["cash"]/remaining)
         if budget < max(S.MIN_ORDER_KRW, nav_now*0.05): break
-        fill = S.walk_orderbook(obs.get(m), budget, side="buy")
+        book = obs.get(m)
+        if not book or book[0]["bid_price"] <= confirms[m]["break_level"]: continue
+        fill = S.walk_orderbook(book, budget, side="buy")
         if not fill or fill["filled_ratio"] < 0.999 or fill["spread"] > S.MAX_SPREAD or fill["impact"] > S.MAX_IMPACT:
             continue
+        if fill["vwap"] > confirms[m]["close"] * 1.01: continue
         eff = fill["vwap"] * (1 + S.FEE)
         qty = budget / eff
         st["cash"] -= budget
+        opened.append(m)
         st["positions"][m] = {
             "qty": qty, "entry": round(fill["vwap"], 6), "entry_mid": round(fill["mid"], 6),
             "cost": budget, "ts": time.time(), "peak": max(price, fill["vwap"]), "last": price,
             "exec_mode": "orderbook_vwap",
             "entry_spread_pct": round(fill["spread"]*100, 3),
             "entry_impact_bps": round(fill["impact"]*10000, 1),
+            "entry_version": S.STRATEGY_VERSION, "reclaim": confirms[m],
             "signal": {"r6": round(f["r6"], 4), "r24": round(f["r24"], 4),
                        "vr": round(f["vr"], 2), "rank": rank.get(m), "bar_ts": f["ts"]},
         }
 
+    st["v5_log"] = (st.get("v5_log", []) + [dict(at=now, regime_ok=regime_ok,
+        paused=pause, checked=checked, confirmed=list(confirms), opened=opened)])[-500:]
     st["runs"] += 1
     st["strategy_version"] = S.STRATEGY_VERSION
     st["last_run"] = now_iso()

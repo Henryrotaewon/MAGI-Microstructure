@@ -100,9 +100,8 @@ def test_cycle_universe_drop_and_liquidity_gate():
             return out
 
         S.bars = fake_bars
-        S.bars_15m = lambda m, n=16: [
-            {"candle_date_time_utc": "2026-12-25T08:30:00", "high_price": 101.0}
-        ]
+        from test_reclaim import sample
+        S.bars_15m = lambda m, n=16: sample(100)
         S.orderbooks = lambda ms: {
             # KRW-C0 has wide spread (0.80%) -> must be skipped!
             "KRW-C0": [{"ask_price": 100.4, "ask_size": 100_000, "bid_price": 99.6, "bid_size": 100_000}],
