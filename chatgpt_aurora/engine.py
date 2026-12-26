@@ -14,7 +14,7 @@ QUOTES={"upbit":"KRW","bithumb":"KRW","binance":"USDT"}
 SLIP=.0005
 MAX_POS=.45
 RISK=.0175
-STRATEGY_VERSION="1.1.0"
+STRATEGY_VERSION="1.2.0"
 # Preserve the original state schema; risk brake is latched by recorded MDD.
 BRAKE_MDD=.08
 BRAKE_MAX_POS=.25
@@ -68,6 +68,22 @@ def features(rows,btc):
     atr=statistics.mean((r[2]-r[3])/r[4] for r in rows[-15:])
     stop=max(.025,min(.045,atr*3))
     return {"score":r5-br+min(vr,5)*.004,"stop":stop,"close":p,"level":level,"bar":rows[-1][0]}
+
+def pause_until(s):
+    last=s["trades"][-3:]
+    if len(last)==3 and all(t["proceeds"] < t["cost"] for t in last):
+        return last[-1]["exit"]+3600
+    return 0
+
+def confirmed(rows,btc):
+    # Signal on the prior closed minute; require a retest on the next.
+    if len(rows)<33 or len(btc)<33 or rows[-1][0]!=btc[-1][0]: return None
+    f=features(rows[:-1],btc[:-1])
+    if not f or ret(btc,15)<0: return None
+    bar=rows[-1]; level=f["level"]
+    if not (level*.997 <= bar[3] <= level*1.004 and
+            level < bar[4] <= level*1.012 and bar[4] > bar[1]): return None
+    return dict(f,bar=bar[0],close=bar[4])
 
 def fresh_book(ex,sym):
     t=time.time(); b=ex.fetch_order_book(sym,limit=20) if ex.id=="binance" else ex.fetch_order_book(sym)
@@ -133,8 +149,8 @@ def snapshot(now):
             "holdings":holdings,"valid":not stale,"stale_venues":stale,"terminal":STATE.get("terminal"),
             "trades":sum(len(s["trades"]) for s in STATE["sleeves"].values()),
             "mdd_pct":round(STATE["mdd"]*100,3),"fx_krw_usdt_fixed":STATE["fx"],
-            "venues":{v:{"cycles":s["cycles"],"errors":s["errors"],"last_error":s["last_error"],"candidate_count":s["candidates"],"signals":s["signals"],"rejected":s["rejects"],"trade_summary":trade_summary(s)} for v,s in STATE["sleeves"].items()},
-            "strategy":"Liquidity-filtered alt breakout, BTC-relative strength and volume confirmation; two concentrated slots per venue; volatility stop; uncapped trailing winners; fee-aware 10% displayed-depth paper fills; MDD risk brake on new entries only."}
+            "venues":{v:{"cycles":s["cycles"],"errors":s["errors"],"last_error":s["last_error"],"candidate_count":s["candidates"],"signals":s["signals"],"rejected":s["rejects"],"pause_until":stamp(pause_until(s)) if pause_until(s)>now else None,"trade_summary":trade_summary(s)} for v,s in STATE["sleeves"].items()},
+            "strategy":"Retest after breakout; nonnegative BTC 15m; 60m venue pause after 3 losses; one slot per venue; volatility stop; uncapped trailing winners; fee-aware 10% displayed-depth paper fills; MDD risk brake on new entries only."}
 
 def update_terminal(now):
     if STATE.get("terminal") and STATE.get("final_snapshot"): return STATE["final_snapshot"]
@@ -223,8 +239,8 @@ def worker(v):
                     update_terminal(time.time()); save()
             with LOCK:
                 if STATE.get("terminal"): return
-                remaining=2-len(s["positions"])
-                can_enter=remaining>0 and time.time()<STATE["start"]+WINDOW-120 and fresh(s,time.time())
+                remaining=1-len(s["positions"])
+                can_enter=remaining>0 and time.time()>=pause_until(s) and time.time()<STATE["start"]+WINDOW-120 and fresh(s,time.time())
             if can_enter:
                 old=next((prices for ts,prices in history if 120<=now-ts<=300),None)
                 if old:
@@ -236,19 +252,19 @@ def worker(v):
                             for _,sym in movers:
                                 with LOCK:
                                     if sym in s["positions"] or s["cooldown"].get(sym,0)>time.time(): continue
-                                try: f=features(closed(ex.fetch_ohlcv(sym,"1m",limit=45),time.time()*1000),btc)
+                                try: f=confirmed(closed(ex.fetch_ohlcv(sym,"1m",limit=45),time.time()*1000),btc)
                                 except Exception: continue
                                 if f: signals.append((f["score"],sym,f))
                             for _,sym,f in sorted(signals,reverse=True):
                                 with LOCK:
-                                    if STATE.get("terminal") or len(s["positions"])>=2: break
+                                    if STATE.get("terminal") or len(s["positions"])>=1: break
                                     if s["last_signal"].get(sym)==f["bar"]: continue
                                     s["last_signal"][sym]=f["bar"]; s["signals"]+=1
                                 try: b=fresh_book(ex,sym)
                                 except Exception: b=None
                                 with LOCK:
                                     if STATE.get("terminal") or time.time()>=STATE["start"]+WINDOW-120: break
-                                    if not b or not buy(s,sym,b,fee,f,time.time()): s["rejects"]+=1
+                                    if not b or time.time()*1000-f["bar"]-60000>60000 or not buy(s,sym,b,fee,f,time.time()): s["rejects"]+=1
                                     update_terminal(time.time()); save()
             with LOCK:
                 if STATE.get("terminal"): return
