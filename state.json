@@ -557,6 +557,10 @@
   [
    1798261215,
    4366370.82
+  ],
+  [
+   1798262115,
+   4366370.82
   ]
  ],
  "daily": {
@@ -572,13 +576,13 @@
    "ob_nav_est": 4366370.82,
    "cash": 4366370.82,
    "positions": 0,
-   "ts": "2026-12-26T05:00:14.552299+00:00"
+   "ts": "2026-12-26T05:15:14.713811+00:00"
   }
  },
- "runs": 96,
+ "runs": 97,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-26T05:00:14.552271+00:00",
+ "last_run": "2026-12-26T05:15:14.713789+00:00",
  "strategy_version": "v4-risk-2026-12-26",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4366370.82,
@@ -749,7 +753,9 @@
    "price": 57.2,
    "bar": "2026-12-26T03:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.0034965034965035446,
+   "age": 4499
   },
   {
    "at": 1798257615.2709358,
@@ -757,7 +763,9 @@
    "price": 43.3,
    "bar": "2026-12-26T03:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.07159353348729791,
+   "age": 4499
   },
   {
    "at": 1798257615.2709358,
@@ -765,7 +773,9 @@
    "price": 6.8,
    "bar": "2026-12-26T03:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.03529411764705892,
+   "age": 4499
   },
   {
    "at": 1798258514.956973,
@@ -827,6 +837,22 @@
    "at": 1798261214.5519946,
    "market": "KRW-ORCA",
    "price": 1406.0,
+   "bar": "2026-12-26T04:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798262114.71357,
+   "market": "KRW-T",
+   "price": 4.9,
+   "bar": "2026-12-26T04:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798262114.71357,
+   "market": "KRW-AUCTION",
+   "price": 2888.0,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
    "breakout": false
