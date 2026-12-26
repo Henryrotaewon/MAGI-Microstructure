@@ -1,28 +1,8 @@
 {
  "created": "2026-12-24T16:11:49.870945+00:00",
  "initial_capital": 5000000.0,
- "cash": 3274965.9543489674,
- "positions": {
-  "KRW-PIEVERSE": {
-   "qty": 186.9832359056145,
-   "entry": 5835.0,
-   "entry_mid": 5830.0,
-   "cost": 1091592.705100015,
-   "ts": 1798297215.935172,
-   "peak": 6285.0,
-   "last": 5935.0,
-   "exec_mode": "orderbook_vwap",
-   "entry_spread_pct": 0.172,
-   "entry_impact_bps": 8.6,
-   "signal": {
-    "r6": 0.0421,
-    "r24": 0.0738,
-    "vr": 13.2,
-    "rank": 2,
-    "bar_ts": "2026-12-26T14:00:00"
-   }
-  }
- },
+ "cash": 4382730.257366178,
+ "positions": {},
  "trades": [
   {
    "market": "KRW-BABY",
@@ -208,6 +188,23 @@
    "spread_pct": 0.563,
    "peak": 91.3,
    "version": "v4-risk-2026-12-26"
+  },
+  {
+   "market": "KRW-PIEVERSE",
+   "entry": 5835.0,
+   "exit": 5940.0,
+   "exec_exit": 5927.368071,
+   "cost": 1091592.705100015,
+   "proceeds": 1107764.3030172102,
+   "pnl": 0.014814681191656964,
+   "why": "trail",
+   "closed": "2026-12-26T23:30:17.061234+00:00",
+   "hold_h": 8.5,
+   "exec_mode": "orderbook_vwap",
+   "impact_bps": 17.1,
+   "spread_pct": 0.084,
+   "peak": 6285.0,
+   "version": "v5-reclaim-2026-12-27"
   }
  ],
  "nav_log": [
@@ -886,6 +883,10 @@
   [
    1798326917,
    4383601.99
+  ],
+  [
+   1798327817,
+   4382730.26
   ]
  ],
  "daily": {
@@ -904,20 +905,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4383601.99,
-   "ob_nav_est": 4382472.32,
-   "cash": 3274965.95,
-   "positions": 1,
-   "ts": "2026-12-26T23:15:17.466573+00:00"
+   "nav": 4382730.26,
+   "ob_nav_est": 4382730.26,
+   "cash": 4382730.26,
+   "positions": 0,
+   "ts": "2026-12-26T23:30:17.061638+00:00"
   }
  },
- "runs": 169,
+ "runs": 170,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-26T23:15:17.466539+00:00",
- "strategy_version": "v4-risk-2026-12-26",
+ "last_run": "2026-12-26T23:30:17.061627+00:00",
+ "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4382472.32,
+ "ob_nav_est": 4382730.26,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -1635,5 +1636,15 @@
   "base": 4366370.82,
   "paused": false,
   "blocked": []
- }
+ },
+ "v5_log": [
+  {
+   "at": 1798327817.0612655,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [],
+   "confirmed": [],
+   "opened": []
+  }
+ ]
 }
