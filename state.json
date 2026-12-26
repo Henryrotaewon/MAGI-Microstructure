@@ -573,6 +573,10 @@
   [
    1798264742,
    4366370.82
+  ],
+  [
+   1798265718,
+   4366370.82
   ]
  ],
  "daily": {
@@ -588,13 +592,13 @@
    "ob_nav_est": 4366370.82,
    "cash": 4366370.82,
    "positions": 0,
-   "ts": "2026-12-26T05:59:02.319872+00:00"
+   "ts": "2026-12-26T06:15:18.255535+00:00"
   }
  },
- "runs": 100,
+ "runs": 101,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-26T05:59:02.319837+00:00",
+ "last_run": "2026-12-26T06:15:18.255504+00:00",
  "strategy_version": "v4-risk-2026-12-26",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4366370.82,
@@ -825,7 +829,9 @@
    "price": 7.26,
    "bar": "2026-12-26T04:00:00",
    "momentum": false,
-   "breakout": true
+   "breakout": true,
+   "gross": null,
+   "age": 4504
   },
   {
    "at": 1798261214.5519946,
@@ -833,7 +839,9 @@
    "price": 57.3,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": null,
+   "age": 4504
   },
   {
    "at": 1798261214.5519946,
@@ -841,7 +849,9 @@
    "price": 45.2,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": null,
+   "age": 4504
   },
   {
    "at": 1798261214.5519946,
@@ -849,7 +859,9 @@
    "price": 6.95,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": null,
+   "age": 4504
   },
   {
    "at": 1798261214.5519946,
@@ -857,7 +869,9 @@
    "price": 1406.0,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": null,
+   "age": 4504
   },
   {
    "at": 1798262114.71357,
@@ -865,13 +879,65 @@
    "price": 4.9,
    "bar": "2026-12-26T04:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.026530612244897833,
+   "age": 3604
   },
   {
    "at": 1798262114.71357,
    "market": "KRW-AUCTION",
    "price": 2888.0,
    "bar": "2026-12-26T04:00:00",
+   "momentum": true,
+   "breakout": false,
+   "gross": -0.004501385041551287,
+   "age": 3604
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-ME",
+   "price": 50.4,
+   "bar": "2026-12-26T05:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-WET",
+   "price": 57.4,
+   "bar": "2026-12-26T05:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-MOCA",
+   "price": 7.11,
+   "bar": "2026-12-26T05:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-T",
+   "price": 5.03,
+   "bar": "2026-12-26T05:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-ORCA",
+   "price": 1444.0,
+   "bar": "2026-12-26T05:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798265718.2551696,
+   "market": "KRW-AUCTION",
+   "price": 2875.0,
+   "bar": "2026-12-26T05:00:00",
    "momentum": true,
    "breakout": false
   }
