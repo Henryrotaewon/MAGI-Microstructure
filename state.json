@@ -489,6 +489,10 @@
   [
    1798245916,
    4366370.82
+  ],
+  [
+   1798246815,
+   4366370.82
   ]
  ],
  "daily": {
@@ -504,17 +508,34 @@
    "ob_nav_est": 4366370.82,
    "cash": 4366370.82,
    "positions": 0,
-   "ts": "2026-12-26T00:45:15.563482+00:00"
+   "ts": "2026-12-26T01:00:15.498091+00:00"
   }
  },
- "runs": 79,
+ "runs": 80,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-26T00:45:15.563454+00:00",
+ "last_run": "2026-12-26T01:00:15.498063+00:00",
  "strategy_version": "v4-risk-2026-12-26",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4366370.82,
- "shadow_1h": [],
+ "shadow_1h": [
+  {
+   "at": 1798246815.497822,
+   "market": "KRW-WET",
+   "price": 62.1,
+   "bar": "2026-12-26T00:00:00",
+   "momentum": false,
+   "breakout": true
+  },
+  {
+   "at": 1798246815.497822,
+   "market": "KRW-XCN",
+   "price": 6.07,
+   "bar": "2026-12-26T00:00:00",
+   "momentum": false,
+   "breakout": true
+  }
+ ],
  "pause_day": "2026-12-26",
  "entry_guard": {
   "base": 4461828.13,
