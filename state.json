@@ -9,8 +9,8 @@
    "entry_mid": 6.085,
    "cost": 1095682.5643415444,
    "ts": 1798352126.031287,
-   "peak": 6.27,
-   "last": 6.26,
+   "peak": 6.45,
+   "last": 6.21,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.164,
    "entry_impact_bps": 8.2,
@@ -1053,6 +1053,10 @@
   [
    1798359319,
    4411627.54
+  ],
+  [
+   1798360221,
+   4402645.27
   ]
  ],
  "daily": {
@@ -1071,20 +1075,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4411627.54,
-   "ob_nav_est": 4410392.76,
+   "nav": 4402645.27,
+   "ob_nav_est": 4399608.64,
    "cash": 3287047.69,
    "positions": 1,
-   "ts": "2026-12-27T08:15:18.950465+00:00"
+   "ts": "2026-12-27T08:30:21.321689+00:00"
   }
  },
- "runs": 205,
+ "runs": 206,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T08:15:18.950397+00:00",
+ "last_run": "2026-12-27T08:30:21.321623+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4410392.76,
+ "ob_nav_est": 4399608.64,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2132,7 +2136,9 @@
    "price": 89.2,
    "bar": "2026-12-27T06:00:00",
    "momentum": true,
-   "breakout": true
+   "breakout": true,
+   "gross": -0.026905829596412634,
+   "age": 4497
   },
   {
    "at": 1798355723.0604367,
@@ -2140,7 +2146,9 @@
    "price": 5585.0,
    "bar": "2026-12-27T06:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.00895255147717089,
+   "age": 4497
   },
   {
    "at": 1798355723.0604367,
@@ -2148,7 +2156,9 @@
    "price": 5.84,
    "bar": "2026-12-27T06:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.06335616438356162,
+   "age": 4497
   },
   {
    "at": 1798358421.1679916,
@@ -2636,6 +2646,18 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798360220.3845847,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-POKT",
+    "KRW-STRK",
+    "KRW-PROM"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -2836,7 +2858,18 @@
     "ts": 1798355723.161,
     "bid_size": 18673.0,
     "ask_size": 25105.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK-USDT-SWAP",
+    "bid": 0.06419,
+    "ask": 0.0642,
+    "ts": 1798360220.669,
+    "bid_size": 43349.0,
+    "ask_size": 53.0
+   },
+   "short_move": 0.02815622161671205,
+   "stress_before_funding": 0.026184377838328762
   },
   {
    "venue": "OKX",
@@ -2850,7 +2883,18 @@
     "ts": 1798355723.091,
     "bid_size": 23.0,
     "ask_size": 9382.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA-USDT-SWAP",
+    "bid": 0.004418,
+    "ask": 0.00442,
+    "ts": 1798360220.665,
+    "bid_size": 27.0,
+    "ask_size": 1038.0
+   },
+   "short_move": -0.03780230100962689,
+   "stress_before_funding": -0.03984010331063652
   },
   {
    "venue": "Gate",
@@ -2865,7 +2909,19 @@
     "bid_size": 34174.0,
     "ask_size": 103077.0,
     "funding_snapshot": "0.0000927"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK_USDT",
+    "bid": 0.06409,
+    "ask": 0.06411,
+    "ts": 1798360221.477,
+    "bid_size": 38971.0,
+    "ask_size": 18840.0,
+    "funding_snapshot": "0.0001786"
+   },
+   "short_move": 0.027899924184988545,
+   "stress_before_funding": 0.025927824109173533
   },
   {
    "venue": "Gate",
@@ -2880,7 +2936,19 @@
     "bid_size": 3450.0,
     "ask_size": 983.0,
     "funding_snapshot": "0.0010219"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "PROM_USDT",
+    "bid": 4.167,
+    "ask": 4.169,
+    "ts": 1798360221.477,
+    "bid_size": 411.0,
+    "ask_size": 252.0,
+    "funding_snapshot": "0.0010101"
+   },
+   "short_move": -0.004820438659917992,
+   "stress_before_funding": -0.00682525909857791
   },
   {
    "venue": "Gate",
@@ -2895,7 +2963,19 @@
     "bid_size": 764.0,
     "ask_size": 20073.0,
     "funding_snapshot": "-0.0142859"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00439,
+    "ask": 0.0044,
+    "ts": 1798360221.477,
+    "bid_size": 455.0,
+    "ask_size": 2341.0,
+    "funding_snapshot": "-0.02"
+   },
+   "short_move": -0.030444964871194413,
+   "stress_before_funding": -0.03247540983606561
   },
   {
    "venue": "OKX",
@@ -2974,11 +3054,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798359319.1441395
+   "at": 1798360221.514413
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798359320.2001078
+   "at": 1798360222.5792384
   }
  }
 }
