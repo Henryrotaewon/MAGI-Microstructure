@@ -9,8 +9,8 @@
    "entry_mid": 72.85,
    "cost": 1094510.1045419686,
    "ts": 1798368318.5569127,
-   "peak": 73.1,
-   "last": 72.9,
+   "peak": 74.5,
+   "last": 71.3,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.137,
    "entry_impact_bps": 16.7,
@@ -1114,6 +1114,10 @@
   [
    1798369219,
    4375323.83
+  ],
+  [
+   1798370118,
+   4351361.28
   ]
  ],
  "daily": {
@@ -1132,20 +1136,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4375323.83,
-   "ob_nav_est": 4375775.29,
+   "nav": 4351361.28,
+   "ob_nav_est": 4351895.47,
    "cash": 3283530.31,
    "positions": 1,
-   "ts": "2026-12-27T11:00:19.018875+00:00"
+   "ts": "2026-12-27T11:15:18.177748+00:00"
   }
  },
- "runs": 216,
+ "runs": 217,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T11:00:19.018812+00:00",
+ "last_run": "2026-12-27T11:15:18.177693+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4375775.29,
+ "ob_nav_est": 4351895.47,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2312,6 +2316,14 @@
    "bar": "2026-12-27T10:00:00",
    "momentum": true,
    "breakout": true
+  },
+  {
+   "at": 1798370117.9850295,
+   "market": "KRW-STRK",
+   "price": 86.5,
+   "bar": "2026-12-27T10:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -2894,6 +2906,16 @@
    "paused": false,
    "checked": [
     "KRW-PROM",
+    "KRW-STRK"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798370117.9850295,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
     "KRW-STRK"
    ],
    "confirmed": [],
@@ -3538,16 +3560,31 @@
     "ask_size": 59.0,
     "funding_snapshot": "0.00005"
    }
+  },
+  {
+   "venue": "Gate",
+   "asset": "STRK",
+   "bar": "2026-12-27T10:00:00",
+   "at": 1798370119.7354329,
+   "start": {
+    "contract": "STRK_USDT",
+    "bid": 0.06418,
+    "ask": 0.06419,
+    "ts": 1798370118.795,
+    "bid_size": 3581.0,
+    "ask_size": 274984.0,
+    "funding_snapshot": "0.00005"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798369219.2281344
+   "at": 1798370118.3823867
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798369220.708898
+   "at": 1798370119.7330022
   }
  }
 }
