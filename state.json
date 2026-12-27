@@ -1179,6 +1179,10 @@
   [
    1798380018,
    4324897.11
+  ],
+  [
+   1798380918,
+   4324897.11
   ]
  ],
  "daily": {
@@ -1198,19 +1202,19 @@
   },
   "2026-12-27": {
    "nav": 4324897.11,
-   "ob_nav_est": 4322203.17,
+   "ob_nav_est": 4323783.7,
    "cash": 3296005.28,
    "positions": 1,
-   "ts": "2026-12-27T14:00:18.048021+00:00"
+   "ts": "2026-12-27T14:15:17.897086+00:00"
   }
  },
- "runs": 228,
+ "runs": 229,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T14:00:18.047963+00:00",
+ "last_run": "2026-12-27T14:15:17.897030+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4322203.17,
+ "ob_nav_est": 4323783.7,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2428,7 +2432,9 @@
    "price": 69.8,
    "bar": "2026-12-27T12:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.015759312320916874,
+   "age": 4500
   },
   {
    "at": 1798376417.876534,
@@ -2436,7 +2442,9 @@
    "price": 6.35,
    "bar": "2026-12-27T12:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.03307086614173227,
+   "age": 4500
   },
   {
    "at": 1798380017.6734042,
@@ -3159,6 +3167,17 @@
   },
   {
    "at": 1798380017.6734042,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-HOLO",
+    "KRW-SAHARA"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798380917.5094917,
    "regime_ok": true,
    "paused": false,
    "checked": [
@@ -3975,7 +3994,18 @@
     "ts": 1798376418.465,
     "bid_size": 25.0,
     "ask_size": 371.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "CASHCAT-USDT-SWAP",
+    "bid": 0.05098,
+    "ask": 0.05099,
+    "ts": 1798380917.965,
+    "bid_size": 2.0,
+    "ask_size": 88.0
+   },
+   "short_move": 0.01696549064970121,
+   "stress_before_funding": 0.01498245614035091
   },
   {
    "venue": "OKX",
@@ -3989,7 +4019,18 @@
     "ts": 1798376418.364,
     "bid_size": 3442.0,
     "ask_size": 27719.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA-USDT-SWAP",
+    "bid": 0.004703,
+    "ask": 0.004704,
+    "ts": 1798380917.872,
+    "bid_size": 2.0,
+    "ask_size": 7027.0
+   },
+   "short_move": -0.037494486104984626,
+   "stress_before_funding": -0.03953198059108961
   },
   {
    "venue": "Gate",
@@ -4004,7 +4045,19 @@
     "bid_size": 63.0,
     "ask_size": 63.0,
     "funding_snapshot": "0.00005"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "CASHCAT_USDT",
+    "bid": 0.0509,
+    "ask": 0.05097,
+    "ts": 1798380918.035,
+    "bid_size": 58.0,
+    "ask_size": 59.0,
+    "funding_snapshot": "0.00005"
+   },
+   "short_move": 0.015262751159196286,
+   "stress_before_funding": 0.013278013910355482
   },
   {
    "venue": "Gate",
@@ -4019,7 +4072,19 @@
     "bid_size": 1611.0,
     "ask_size": 4538.0,
     "funding_snapshot": "-0.02"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00467,
+    "ask": 0.00469,
+    "ts": 1798380918.035,
+    "bid_size": 3345.0,
+    "ask_size": 25987.0,
+    "funding_snapshot": "-0.02"
+   },
+   "short_move": -0.04454342984409787,
+   "stress_before_funding": -0.04658797327394197
   },
   {
    "venue": "Gate",
@@ -4055,11 +4120,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798380018.2747092
+   "at": 1798380918.3017352
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798380019.6652048
+   "at": 1798380919.7823057
   }
  }
 }
