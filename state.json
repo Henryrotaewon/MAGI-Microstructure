@@ -979,6 +979,10 @@
   [
    1798348524,
    4382730.26
+  ],
+  [
+   1798349421,
+   4382730.26
   ]
  ],
  "daily": {
@@ -1001,13 +1005,13 @@
    "ob_nav_est": 4382730.26,
    "cash": 4382730.26,
    "positions": 0,
-   "ts": "2026-12-27T05:15:24.395574+00:00"
+   "ts": "2026-12-27T05:30:21.198353+00:00"
   }
  },
- "runs": 193,
+ "runs": 194,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T05:15:24.395510+00:00",
+ "last_run": "2026-12-27T05:30:21.198297+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4382730.26,
@@ -2260,6 +2264,19 @@
   },
   {
    "at": 1798348523.4054463,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-CFG",
+    "KRW-PROM",
+    "KRW-SAHARA",
+    "KRW-ID"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798349420.4320178,
    "regime_ok": true,
    "paused": false,
    "checked": [
