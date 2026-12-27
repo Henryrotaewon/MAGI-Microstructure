@@ -10,7 +10,7 @@
    "cost": 1094510.1045419686,
    "ts": 1798368318.5569127,
    "peak": 74.5,
-   "last": 69.8,
+   "last": 69.1,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.137,
    "entry_impact_bps": 16.7,
@@ -34,8 +34,8 @@
    "entry_mid": 6.375,
    "cost": 1082224.0993769884,
    "ts": 1798376418.4118502,
-   "peak": 6.38,
-   "last": 6.35,
+   "peak": 6.64,
+   "last": 6.62,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.157,
    "entry_impact_bps": 7.8,
@@ -1171,6 +1171,10 @@
   [
    1798376418,
    4322192.94
+  ],
+  [
+   1798377318,
+   4357440.13
   ]
  ],
  "daily": {
@@ -1189,20 +1193,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4322192.94,
-   "ob_nav_est": 4326643.08,
+   "nav": 4357440.13,
+   "ob_nav_est": 4341965.27,
    "cash": 2201306.21,
    "positions": 2,
-   "ts": "2026-12-27T13:00:18.411944+00:00"
+   "ts": "2026-12-27T13:15:17.708219+00:00"
   }
  },
- "runs": 224,
+ "runs": 225,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T13:00:18.411872+00:00",
+ "last_run": "2026-12-27T13:15:17.708180+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4326643.08,
+ "ob_nav_est": 4341965.27,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -3100,6 +3104,14 @@
    "opened": [
     "KRW-SAHARA"
    ]
+  },
+  {
+   "at": 1798377317.7074635,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -3855,7 +3867,19 @@
     "bid_size": 64.0,
     "ask_size": 39.0,
     "funding_snapshot": "0.00005"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "CASHCAT_USDT",
+    "bid": 0.05121,
+    "ask": 0.05131,
+    "ts": 1798377317.836,
+    "bid_size": 69.0,
+    "ask_size": 127.0,
+    "funding_snapshot": "0.00005"
+   },
+   "short_move": 0.004462553356616272,
+   "stress_before_funding": 0.0024670159099728886
   },
   {
    "venue": "Gate",
@@ -3870,7 +3894,19 @@
     "bid_size": 766.0,
     "ask_size": 3895.0,
     "funding_snapshot": "-0.02"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00465,
+    "ask": 0.00466,
+    "ts": 1798377317.836,
+    "bid_size": 662.0,
+    "ask_size": 7565.0,
+    "funding_snapshot": "-0.02"
+   },
+   "short_move": -0.03325942350332589,
+   "stress_before_funding": -0.035292682926829216
   },
   {
    "venue": "OKX",
@@ -3934,11 +3970,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798376418.6219983
+   "at": 1798377317.8990512
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798376419.9976156
+   "at": 1798377319.2933824
   }
  }
 }
