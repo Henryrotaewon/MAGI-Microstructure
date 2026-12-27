@@ -9,8 +9,8 @@
    "entry_mid": 72.85,
    "cost": 1094510.1045419686,
    "ts": 1798368318.5569127,
-   "peak": 72.97183984047935,
-   "last": 72.8,
+   "peak": 73.1,
+   "last": 72.9,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.137,
    "entry_impact_bps": 16.7,
@@ -1110,6 +1110,10 @@
   [
    1798368319,
    4373826.17
+  ],
+  [
+   1798369219,
+   4375323.83
   ]
  ],
  "daily": {
@@ -1128,20 +1132,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4373826.17,
-   "ob_nav_est": 4374371.59,
+   "nav": 4375323.83,
+   "ob_nav_est": 4375775.29,
    "cash": 3283530.31,
    "positions": 1,
-   "ts": "2026-12-27T10:45:18.557003+00:00"
+   "ts": "2026-12-27T11:00:19.018875+00:00"
   }
  },
- "runs": 215,
+ "runs": 216,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T10:45:18.556936+00:00",
+ "last_run": "2026-12-27T11:00:19.018812+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4374371.59,
+ "ob_nav_est": 4375775.29,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2279,7 +2283,9 @@
    "price": 5605.0,
    "bar": "2026-12-27T09:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.001784121320249854,
+   "age": 3602
   },
   {
    "at": 1798365616.7803237,
@@ -2287,13 +2293,23 @@
    "price": 86.3,
    "bar": "2026-12-27T09:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.0069524913093858,
+   "age": 3602
   },
   {
    "at": 1798368317.5949647,
    "market": "KRW-CASHCAT",
    "price": 72.8,
    "bar": "2026-12-27T09:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798369218.5990524,
+   "market": "KRW-CASHCAT",
+   "price": 72.9,
+   "bar": "2026-12-27T10:00:00",
    "momentum": true,
    "breakout": true
   }
@@ -2871,6 +2887,17 @@
    "opened": [
     "KRW-CASHCAT"
    ]
+  },
+  {
+   "at": 1798369218.5990524,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-PROM",
+    "KRW-STRK"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -3387,7 +3414,18 @@
     "ts": 1798365617.064,
     "bid_size": 3599.0,
     "ask_size": 54288.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK-USDT-SWAP",
+    "bid": 0.06343,
+    "ask": 0.06344,
+    "ts": 1798369218.766,
+    "bid_size": 4383.0,
+    "ask_size": 9055.0
+   },
+   "short_move": 0.007354091691441078,
+   "stress_before_funding": 0.005361445783132519
   },
   {
    "venue": "Gate",
@@ -3402,7 +3440,19 @@
     "bid_size": 4.0,
     "ask_size": 2409.0,
     "funding_snapshot": "0.0007852"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "PROM_USDT",
+    "bid": 4.165,
+    "ask": 4.168,
+    "ts": 1798369219.09,
+    "bid_size": 4.0,
+    "ask_size": 2398.0,
+    "funding_snapshot": "0.0010179"
+   },
+   "short_move": -0.004821600771456325,
+   "stress_before_funding": -0.006826422372227781
   },
   {
    "venue": "Gate",
@@ -3417,7 +3467,19 @@
     "bid_size": 26986.0,
     "ask_size": 117828.0,
     "funding_snapshot": "0.00005"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK_USDT",
+    "bid": 0.06331,
+    "ask": 0.06334,
+    "ts": 1798369219.09,
+    "bid_size": 50355.0,
+    "ask_size": 122509.0,
+    "funding_snapshot": "0.00005"
+   },
+   "short_move": 0.0068987143305112575,
+   "stress_before_funding": 0.004905613044841769
   },
   {
    "venue": "OKX",
@@ -3447,16 +3509,45 @@
     "ask_size": 969.0,
     "funding_snapshot": "0.00005"
    }
+  },
+  {
+   "venue": "OKX",
+   "asset": "CASHCAT",
+   "bar": "2026-12-27T10:00:00",
+   "at": 1798369219.2295568,
+   "start": {
+    "contract": "CASHCAT-USDT-SWAP",
+    "bid": 0.05373,
+    "ask": 0.05378,
+    "ts": 1798369218.766,
+    "bid_size": 287.0,
+    "ask_size": 1442.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "CASHCAT",
+   "bar": "2026-12-27T10:00:00",
+   "at": 1798369220.7112849,
+   "start": {
+    "contract": "CASHCAT_USDT",
+    "bid": 0.0537,
+    "ask": 0.05377,
+    "ts": 1798369219.09,
+    "bid_size": 50.0,
+    "ask_size": 59.0,
+    "funding_snapshot": "0.00005"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798368318.7759871
+   "at": 1798369219.2281344
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798368320.1422222
+   "at": 1798369220.708898
   }
  }
 }
