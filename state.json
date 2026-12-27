@@ -1238,6 +1238,10 @@
   [
    1798395319,
    4310427.73
+  ],
+  [
+   1798396220,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1267,13 +1271,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-27T18:15:18.767885+00:00"
+   "ts": "2026-12-27T18:30:20.483462+00:00"
   }
  },
- "runs": 245,
+ "runs": 246,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T18:15:18.767839+00:00",
+ "last_run": "2026-12-27T18:30:20.483430+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2593,6 +2597,14 @@
    "bar": "2026-12-27T17:00:00",
    "momentum": false,
    "breakout": true
+  },
+  {
+   "at": 1798396220.0034602,
+   "market": "KRW-HOME",
+   "price": 11.7,
+   "bar": "2026-12-27T17:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -3469,6 +3481,17 @@
    "paused": false,
    "checked": [
     "KRW-CARDS"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798396220.0034602,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-CARDS",
+    "KRW-HOME"
    ],
    "confirmed": [],
    "opened": []
@@ -4493,16 +4516,45 @@
     "funding_snapshot": "-0.0048007"
    },
    "status": "missing"
+  },
+  {
+   "venue": "OKX",
+   "asset": "HOME",
+   "bar": "2026-12-27T17:00:00",
+   "at": 1798396220.7554228,
+   "start": {
+    "contract": "HOME-USDT-SWAP",
+    "bid": 0.008719,
+    "ask": 0.00872,
+    "ts": 1798396220.463,
+    "bid_size": 576.0,
+    "ask_size": 83.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOME",
+   "bar": "2026-12-27T17:00:00",
+   "at": 1798396221.9121525,
+   "start": {
+    "contract": "HOME_USDT",
+    "bid": 0.008685,
+    "ask": 0.00869,
+    "ts": 1798396220.442,
+    "bid_size": 51.0,
+    "ask_size": 1130.0,
+    "funding_snapshot": "0.00005"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798395319.0468755
+   "at": 1798396220.754072
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798395320.2076027
+   "at": 1798396221.9097936
   }
  }
 }
