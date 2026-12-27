@@ -1202,6 +1202,10 @@
   [
    1798387219,
    4310427.73
+  ],
+  [
+   1798388119,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1231,13 +1235,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-27T16:00:18.759521+00:00"
+   "ts": "2026-12-27T16:15:19.012571+00:00"
   }
  },
- "runs": 236,
+ "runs": 237,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T16:00:18.759489+00:00",
+ "last_run": "2026-12-27T16:15:19.012546+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2508,7 +2512,9 @@
    "price": 6.47,
    "bar": "2026-12-27T14:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": null,
+   "age": 4500
   },
   {
    "at": 1798384518.5192895,
@@ -2516,7 +2522,9 @@
    "price": 46.5,
    "bar": "2026-12-27T14:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.004301075268817289,
+   "age": 3600
   }
  ],
  "pause_day": "2026-12-26",
@@ -3305,6 +3313,14 @@
   },
   {
    "at": 1798387218.7586052,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798388119.0117416,
    "regime_ok": true,
    "paused": false,
    "checked": [],
@@ -4276,7 +4292,18 @@
     "ts": 1798383619.167,
     "bid_size": 3714.0,
     "ask_size": 3295.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA-USDT-SWAP",
+    "bid": 0.004482,
+    "ask": 0.004483,
+    "ts": 1798388118.862,
+    "bid_size": 7413.0,
+    "ask_size": 1.0
+   },
+   "short_move": 0.03839553839553844,
+   "stress_before_funding": 0.03643393393393398
   },
   {
    "venue": "Gate",
@@ -4291,7 +4318,19 @@
     "bid_size": 469.0,
     "ask_size": 6170.0,
     "funding_snapshot": "-0.02"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00444,
+    "ask": 0.00445,
+    "ts": 1798388118.824,
+    "bid_size": 9301.0,
+    "ask_size": 893.0,
+    "funding_snapshot": "-0.0015622"
+   },
+   "short_move": 0.043010752688172005,
+   "stress_before_funding": 0.041053763440860175
   },
   {
    "venue": "Gate",
@@ -4312,11 +4351,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798387219.0139322
+   "at": 1798388119.26332
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798387220.1973631
+   "at": 1798388120.4320567
   }
  }
 }
