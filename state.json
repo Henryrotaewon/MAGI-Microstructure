@@ -1037,6 +1037,10 @@
   [
    1798355724,
    4336176.49
+  ],
+  [
+   1798356623,
+   4336176.49
   ]
  ],
  "daily": {
@@ -1056,19 +1060,19 @@
   },
   "2026-12-27": {
    "nav": 4336176.49,
-   "ob_nav_est": 4334903.97,
+   "ob_nav_est": 4336701.32,
    "cash": 3287047.69,
    "positions": 1,
-   "ts": "2026-12-27T07:15:23.765481+00:00"
+   "ts": "2026-12-27T07:30:22.676168+00:00"
   }
  },
- "runs": 201,
+ "runs": 202,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T07:15:23.765412+00:00",
+ "last_run": "2026-12-27T07:30:22.676099+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4334903.97,
+ "ob_nav_est": 4336701.32,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2076,7 +2080,9 @@
    "price": 5560.0,
    "bar": "2026-12-27T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.0,
+   "age": 4497
   },
   {
    "at": 1798352124.793981,
@@ -2084,7 +2090,9 @@
    "price": 28.7,
    "bar": "2026-12-27T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.017421602787456414,
+   "age": 4497
   },
   {
    "at": 1798354822.387719,
@@ -2530,6 +2538,19 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798356621.8762176,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-BIGTIME",
+    "KRW-POKT",
+    "KRW-STRK",
+    "KRW-PROM"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -2625,7 +2646,19 @@
     "bid_size": 1.0,
     "ask_size": 1000.0,
     "funding_snapshot": "0.0012231"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "PROM_USDT",
+    "bid": 4.126,
+    "ask": 4.128,
+    "ts": 1798356622.51,
+    "bid_size": 2426.0,
+    "ask_size": 978.0,
+    "funding_snapshot": "0.0008872"
+   },
+   "short_move": -0.00291545189504383,
+   "stress_before_funding": -0.004918367346938874
   },
   {
    "venue": "Gate",
@@ -2640,7 +2673,19 @@
     "bid_size": 47837.0,
     "ask_size": 9881.0,
     "funding_snapshot": "-0.011297"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "ID_USDT",
+    "bid": 0.02032,
+    "ask": 0.02033,
+    "ts": 1798356622.51,
+    "bid_size": 2291.0,
+    "ask_size": 49224.0,
+    "funding_snapshot": "-0.0110065"
+   },
+   "short_move": 0.004894762604013669,
+   "stress_before_funding": 0.002899657366617683
   },
   {
    "venue": "OKX",
@@ -2748,11 +2793,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798355723.9630296
+   "at": 1798356622.8860633
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798355725.1265383
+   "at": 1798356624.0603297
   }
  }
 }
