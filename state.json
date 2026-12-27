@@ -10,7 +10,7 @@
    "cost": 1094510.1045419686,
    "ts": 1798368318.5569127,
    "peak": 74.5,
-   "last": 68.0,
+   "last": 68.7,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.137,
    "entry_impact_bps": 16.7,
@@ -1175,6 +1175,10 @@
   [
    1798379118,
    4314413.49
+  ],
+  [
+   1798380018,
+   4324897.11
   ]
  ],
  "daily": {
@@ -1193,20 +1197,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4314413.49,
-   "ob_nav_est": 4314922.95,
+   "nav": 4324897.11,
+   "ob_nav_est": 4322203.17,
    "cash": 3296005.28,
    "positions": 1,
-   "ts": "2026-12-27T13:45:17.577392+00:00"
+   "ts": "2026-12-27T14:00:18.048021+00:00"
   }
  },
- "runs": 227,
+ "runs": 228,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T13:45:17.577366+00:00",
+ "last_run": "2026-12-27T14:00:18.047963+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4314922.95,
+ "ob_nav_est": 4322203.17,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2433,6 +2437,30 @@
    "bar": "2026-12-27T12:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798380017.6734042,
+   "market": "KRW-HOLO",
+   "price": 53.3,
+   "bar": "2026-12-27T13:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798380017.6734042,
+   "market": "KRW-CASHCAT",
+   "price": 68.7,
+   "bar": "2026-12-27T13:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798380017.6734042,
+   "market": "KRW-SAHARA",
+   "price": 6.49,
+   "bar": "2026-12-27T13:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -3126,6 +3154,17 @@
    "regime_ok": true,
    "paused": false,
    "checked": [],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798380017.6734042,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-HOLO",
+    "KRW-SAHARA"
+   ],
    "confirmed": [],
    "opened": []
   }
@@ -3981,16 +4020,46 @@
     "ask_size": 4538.0,
     "funding_snapshot": "-0.02"
    }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOLO",
+   "bar": "2026-12-27T13:00:00",
+   "at": 1798380019.6675627,
+   "start": {
+    "contract": "HOLO_USDT",
+    "bid": 0.0383,
+    "ask": 0.03834,
+    "ts": 1798380018.821,
+    "bid_size": 3675.0,
+    "ask_size": 3675.0,
+    "funding_snapshot": "-0.0032745"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "CASHCAT",
+   "bar": "2026-12-27T13:00:00",
+   "at": 1798380019.6675627,
+   "start": {
+    "contract": "CASHCAT_USDT",
+    "bid": 0.05075,
+    "ask": 0.05085,
+    "ts": 1798380018.821,
+    "bid_size": 54.0,
+    "ask_size": 72.0,
+    "funding_snapshot": "0.00005"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798379117.77385
+   "at": 1798380018.2747092
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798379119.1812606
+   "at": 1798380019.6652048
   }
  }
 }
