@@ -14,7 +14,7 @@ QUOTES={"upbit":"KRW","bithumb":"KRW","binance":"USDT"}
 SLIP=.0005
 MAX_POS=.45
 RISK=.0175
-STRATEGY_VERSION="1.2.0"
+STRATEGY_VERSION="1.3.0"
 # Preserve the original state schema; risk brake is latched by recorded MDD.
 BRAKE_MDD=.08
 BRAKE_MAX_POS=.25
@@ -150,7 +150,8 @@ def snapshot(now):
             "trades":sum(len(s["trades"]) for s in STATE["sleeves"].values()),
             "mdd_pct":round(STATE["mdd"]*100,3),"fx_krw_usdt_fixed":STATE["fx"],
             "venues":{v:{"cycles":s["cycles"],"errors":s["errors"],"last_error":s["last_error"],"candidate_count":s["candidates"],"signals":s["signals"],"rejected":s["rejects"],"pause_until":stamp(pause_until(s)) if pause_until(s)>now else None,"trade_summary":trade_summary(s)} for v,s in STATE["sleeves"].items()},
-            "strategy":"Retest after breakout; nonnegative BTC 15m; 60m venue pause after 3 losses; one slot per venue; volatility stop; uncapped trailing winners; fee-aware 10% displayed-depth paper fills; MDD risk brake on new entries only."}
+            "bithumb_policy":policy_report(STATE["bithumb_policy_v13"]) if "bithumb_policy_v13" in STATE else None,
+            "strategy":"Upbit/Binance v1.2 retest; Bithumb cost-adjusted forward shadow with automatic limited pilot; existing exits and MDD caps; 10% displayed-depth paper fills."}
 
 def update_terminal(now):
     if STATE.get("terminal") and STATE.get("final_snapshot"): return STATE["final_snapshot"]
@@ -167,11 +168,11 @@ def update_terminal(now):
         STATE["final_snapshot"]=snapshot(now)
     return snap
 
-def buy(s,sym,b,fee,f,now):
+def buy(s,sym,b,fee,f,now,limit_factor=1.):
     price=b["asks"][0][0]; bid=b["bids"][0][0]
     if price/bid-1>.0025 or abs(price/f["close"]-1)>.01 or price<f["level"]: return False
     if now-b["_receipt"]>5 or now*1000-f["bar"]-60000>125000: return False
-    nav=sleeve_nav(s); pos_cap,risk=risk_limits(); spend=min(s["cash"],nav*pos_cap,nav*risk/(f["stop"]+2*(fee+SLIP)))
+    nav=sleeve_nav(s); pos_cap,risk=risk_limits(); spend=min(s["cash"],nav*pos_cap*limit_factor,nav*risk*limit_factor/(f["stop"]+2*(fee+SLIP)))
     if spend<nav*.03: return False
     fill=walk(b,"buy",spend/((1+SLIP)*(1+fee)))
     if not fill: return False
@@ -193,6 +194,91 @@ def exit_reason(p,now):
         if r<=p["high"]-trail: return "trailing"
     if now-p["entry"]>=45*60 and r<.005: return "no_follow_through"
     return None
+
+# Research on Bithumb uses a separate virtual sleeve. Only STATE["sleeves"] is
+# scored by snapshot(). Existing positions/trades/cash are never reset.
+def new_bithumb_policy(s,now,epochs=()):
+    seed=float(s["cash"])
+    return {"mode":"shadow","start":now,"seed":seed,"peak":seed,"mdd":0.,"pilot_start":len(s["trades"]),
+            "epochs":list(epochs),"shadow":{"fx":s["fx"],"cash":seed,"positions":{},"trades":[],
+                       "cooldown":{},"last_signal":{},"last_feed":now,"signals":0,"rejects":0}}
+
+def policy_init(s,now):
+    if "bithumb_policy_v13" not in STATE:
+        STATE["bithumb_policy_v13"]=new_bithumb_policy(s,now)
+    return STATE["bithumb_policy_v13"]
+
+def pnl_list(trades): return [t["proceeds"]-t["cost"] for t in trades]
+def qualifies(trades):
+    pnls=pnl_list(trades)
+    return len(pnls)>=3 and sum(pnls)>0 and sum(x>0 for x in pnls[-3:])>=2 and sum(pnls[-3:])>0
+
+def policy_report(p):
+    sh=p["shadow"]
+    return {"mode":p["mode"],"started_at":stamp(p["start"]),"shadow_closed":len(sh["trades"]),
+            "shadow_net":round(sleeve_nav(sh)-p["seed"],2),"shadow_mdd_pct":round(100*p["mdd"],3),
+            "pilot_start_trades":p["pilot_start"],"epoch_count":len(p["epochs"])}
+
+def report_transition(p,reason):
+    print("AURORA_BITHUMB_POLICY "+json.dumps(dict(policy_report(p),reason=reason),separators=(",",":")),flush=True)
+
+def policy_tick(s,now):
+    p=policy_init(s,now)
+    sh=p["shadow"]
+    if p["mode"]=="shadow":
+        nav=sleeve_nav(sh)
+        if p["peak"]>0:
+            p["peak"]=max(p["peak"],nav); p["mdd"]=max(p["mdd"],1-nav/p["peak"])
+        if not sh["positions"] and not s["positions"] and p["mdd"]<=.03 and qualifies(sh["trades"]):
+            p["mode"]="pilot"; p["pilot_start"]=len(s["trades"])
+            report_transition(p,"shadow_forward_net_positive")
+    else:
+        # Each 3-close live sample either confirms the pilot or returns to research.
+        sample=s["trades"][p["pilot_start"]:]
+        pnls=pnl_list(sample)
+        if not s["positions"] and ((len(pnls)>=2 and all(x<0 for x in pnls[-2:])) or
+                                    (len(pnls)>=3 and not qualifies(sample))):
+            archive=(p["epochs"]+[dict(policy_report(p),live_closed=len(sample),live_net=sum(pnls))])[-32:]
+            p=new_bithumb_policy(s,now,archive); STATE["bithumb_policy_v13"]=p
+            report_transition(p,"live_sample_failed")
+        elif not s["positions"] and len(pnls)>=3 and qualifies(sample):
+            p["mode"]="active"; p["pilot_start"]=len(s["trades"])
+            report_transition(p,"live_sample_confirmed")
+    return p
+
+def fee_confirmed(rows,btc,fee):
+    f=confirmed(rows,btc)
+    # Require excess closed-bar momentum to clear twice the modeled round-trip
+    # fee/slippage. This is a prospective candidate, not a return prediction.
+    if not f or ret(rows,5)-ret(btc,5)<4*(fee+SLIP): return None
+    return f
+
+def update_shadow(ex,p,fee,now):
+    sh=p["shadow"]
+    with LOCK:
+        if STATE.get("terminal"): return
+        sh["last_feed"]=now
+        symbols=list(sh["positions"])
+    for sym in symbols:
+        try: b=fresh_book(ex,sym)
+        except Exception: continue
+        with LOCK:
+            if STATE.get("terminal"): return
+            pos=sh["positions"].get(sym)
+            if pos is None: continue
+            m=value(pos,b,fee)
+            if m is None: continue
+            pos["mark"]=m;pos["mark_at"]=time.time()
+            reason=exit_reason(pos,pos["mark_at"])
+            if reason:
+                sh["cash"]+=m
+                sh["trades"].append({"symbol":sym,"entry":pos["entry"],"exit":pos["mark_at"],"cost":pos["cost"],"proceeds":m,"reason":reason})
+                del sh["positions"][sym];sh["cooldown"][sym]=time.time()+1800
+            nav=sleeve_nav(sh)
+            if p["peak"]>0:
+                p["peak"]=max(p["peak"],nav); p["mdd"]=max(p["mdd"],1-nav/p["peak"])
+            if reason: report_transition(p,"shadow_close")
+            save()
 
 def worker(v):
     quote=QUOTES[v]; fee=FEES[v]; ex=exchange(v); markets=None
@@ -237,10 +323,26 @@ def worker(v):
                         s["trades"].append({"symbol":sym,"entry":p["entry"],"exit":p["mark_at"],"cost":p["cost"],"proceeds":m,"reason":reason})
                         del s["positions"][sym]; s["cooldown"][sym]=time.time()+1800
                     update_terminal(time.time()); save()
+            # Bithumb's fee-adjusted candidate is evaluated independently before
+            # actual pilot entry. Other venue workers retain v1.2 entry behavior.
+            policy=None;target=s;factor=1.
+            if v=="bithumb":
+                with LOCK:
+                    if STATE.get("terminal"): return
+                    policy=policy_init(s,time.time())
+                if policy["mode"]=="shadow":
+                    # Shadow has its own ledger; fetching a public book cannot touch live cash.
+                    update_shadow(ex,policy,fee,time.time())
+                with LOCK:
+                    if STATE.get("terminal"): return
+                    policy=policy_tick(s,time.time())
+                    target=policy["shadow"] if policy["mode"]=="shadow" else s
+                    factor=.5 if policy["mode"] in ("shadow","pilot") else 1.
+                    save()
             with LOCK:
                 if STATE.get("terminal"): return
-                remaining=1-len(s["positions"])
-                can_enter=remaining>0 and time.time()>=pause_until(s) and time.time()<STATE["start"]+WINDOW-120 and fresh(s,time.time())
+                remaining=1-len(target["positions"])
+                can_enter=remaining>0 and not (target is not s and s["positions"]) and time.time()>=pause_until(target) and time.time()<STATE["start"]+WINDOW-120 and fresh(target,time.time())
             if can_enter:
                 old=next((prices for ts,prices in history if 120<=now-ts<=300),None)
                 if old:
@@ -251,20 +353,22 @@ def worker(v):
                             signals=[]
                             for _,sym in movers:
                                 with LOCK:
-                                    if sym in s["positions"] or s["cooldown"].get(sym,0)>time.time(): continue
-                                try: f=confirmed(closed(ex.fetch_ohlcv(sym,"1m",limit=45),time.time()*1000),btc)
+                                    if sym in target["positions"] or target["cooldown"].get(sym,0)>time.time(): continue
+                                try:
+                                    rows=closed(ex.fetch_ohlcv(sym,"1m",limit=45),time.time()*1000)
+                                    f=fee_confirmed(rows,btc,fee) if v=="bithumb" else confirmed(rows,btc)
                                 except Exception: continue
                                 if f: signals.append((f["score"],sym,f))
                             for _,sym,f in sorted(signals,reverse=True):
                                 with LOCK:
-                                    if STATE.get("terminal") or len(s["positions"])>=1: break
-                                    if s["last_signal"].get(sym)==f["bar"]: continue
-                                    s["last_signal"][sym]=f["bar"]; s["signals"]+=1
+                                    if STATE.get("terminal") or len(target["positions"])>=1: break
+                                    if target["last_signal"].get(sym)==f["bar"]: continue
+                                    target["last_signal"][sym]=f["bar"]; target["signals"]+=1
                                 try: b=fresh_book(ex,sym)
                                 except Exception: b=None
                                 with LOCK:
                                     if STATE.get("terminal") or time.time()>=STATE["start"]+WINDOW-120: break
-                                    if not b or time.time()*1000-f["bar"]-60000>60000 or not buy(s,sym,b,fee,f,time.time()): s["rejects"]+=1
+                                    if not b or time.time()*1000-f["bar"]-60000>60000 or not buy(target,sym,b,fee,f,time.time(),factor): target["rejects"]+=1
                                     update_terminal(time.time()); save()
             with LOCK:
                 if STATE.get("terminal"): return
@@ -326,6 +430,9 @@ def main():
         except Exception as e:
             print("AURORA_RESEARCH_ERROR "+type(e).__name__+": "+str(e)[:180],flush=True)
     threading.Thread(target=observe,daemon=True).start()
+    if "bithumb" in STATE["sleeves"]:
+        policy_init(STATE["sleeves"]["bithumb"],time.time()); save()
+        report_transition(STATE["bithumb_policy_v13"],"startup")
     for v in QUOTES: threading.Thread(target=worker,args=(v,),daemon=True).start()
     while True:
         with LOCK:

@@ -20,7 +20,7 @@ class RiskBrakeTests(unittest.TestCase):
                 e.FILE=Path(d)/"state.json"; e.initialize(1345.5,100)
                 s=e.STATE["sleeves"]["upbit"]; s["trades"]=[{"cost":1000,"proceeds":900,"reason":"volatility_stop"},{"cost":1000,"proceeds":1200,"reason":"trailing"}]
                 e.STATE["mdd"]=.11351; before=copy.deepcopy(e.STATE); snap=e.snapshot(101)
-                self.assertEqual(e.STATE,before); self.assertEqual(snap["version"],"1.2.0"); self.assertEqual(snap["state_schema"],"1.0.0")
+                self.assertEqual(e.STATE,before); self.assertEqual(snap["version"],"1.3.0"); self.assertEqual(snap["state_schema"],"1.0.0")
                 self.assertEqual(snap["start"],e.stamp(100)); self.assertTrue(snap["risk_brake"]["active"]); self.assertEqual(snap["trades"],2)
                 self.assertEqual(snap["venues"]["upbit"]["trade_summary"]["net_realized_krw"],100)
             finally: e.FILE=old; e.STATE=oldstate
