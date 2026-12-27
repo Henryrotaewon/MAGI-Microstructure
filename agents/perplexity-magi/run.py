@@ -289,6 +289,12 @@ def main():
         except Exception as e:
             st["errors"].append({"t": now_iso(), "e": str(e)[:200]})
             st["errors"] = st["errors"][-50:]
+        else:
+            try:
+                import overseas
+                overseas.collect(st)
+            except Exception as e:
+                st["overseas_health"] = {"error": type(e).__name__}
         save(a.state, st)
     print(report(load(a.state)))
 
