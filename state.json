@@ -983,6 +983,10 @@
   [
    1798349421,
    4382730.26
+  ],
+  [
+   1798350320,
+   4382730.26
   ]
  ],
  "daily": {
@@ -1005,15 +1009,21 @@
    "ob_nav_est": 4382730.26,
    "cash": 4382730.26,
    "positions": 0,
-   "ts": "2026-12-27T05:30:21.198353+00:00"
+   "ts": "2026-12-27T05:45:19.639372+00:00"
   }
  },
- "runs": 194,
+ "runs": 195,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T05:30:21.198297+00:00",
+ "last_run": "2026-12-27T05:45:19.639319+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
- "last_skipped_liquidity": [],
+ "last_skipped_liquidity": [
+  {
+   "m": "KRW-SAHARA",
+   "spread_pct": 0.354,
+   "impact_bps": 17.7
+  }
+ ],
  "ob_nav_est": 4382730.26,
  "shadow_1h": [
   {
@@ -2287,6 +2297,32 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798350318.872888,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-CFG",
+    "KRW-PROM",
+    "KRW-SAHARA",
+    "KRW-ID"
+   ],
+   "confirmed": [
+    "KRW-SAHARA"
+   ],
+   "opened": []
   }
- ]
+ ],
+ "overseas_shadow": [],
+ "overseas_health": {
+  "OKX": {
+   "fresh": 560,
+   "at": 1798350319.834214
+  },
+  "Gate": {
+   "fresh": 1029,
+   "at": 1798350320.9344323
+  }
+ }
 }
