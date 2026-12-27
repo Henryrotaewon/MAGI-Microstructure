@@ -1230,6 +1230,10 @@
   [
    1798393522,
    4310427.73
+  ],
+  [
+   1798394419,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1259,13 +1263,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-27T17:45:22.433621+00:00"
+   "ts": "2026-12-27T18:00:19.187548+00:00"
   }
  },
- "runs": 243,
+ "runs": 244,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T17:45:22.433581+00:00",
+ "last_run": "2026-12-27T18:00:19.187504+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2567,6 +2571,22 @@
    "bar": "2026-12-27T16:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798394418.943538,
+   "market": "KRW-CARDS",
+   "price": 214.0,
+   "bar": "2026-12-27T17:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798394418.943538,
+   "market": "KRW-ETH",
+   "price": 2169000.0,
+   "bar": "2026-12-27T17:00:00",
+   "momentum": false,
+   "breakout": true
   }
  ],
  "pause_day": "2026-12-26",
@@ -3419,6 +3439,16 @@
   },
   {
    "at": 1798393522.1904223,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-CARDS"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798394418.943538,
    "regime_ok": true,
    "paused": false,
    "checked": [
@@ -4452,11 +4482,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798393522.6978104
+   "at": 1798394419.4426389
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798393523.8821507
+   "at": 1798394420.596433
   }
  }
 }
