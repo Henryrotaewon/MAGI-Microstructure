@@ -907,6 +907,10 @@
   [
    1798332317,
    4382730.26
+  ],
+  [
+   1798333217,
+   4382730.26
   ]
  ],
  "daily": {
@@ -929,13 +933,13 @@
    "ob_nav_est": 4382730.26,
    "cash": 4382730.26,
    "positions": 0,
-   "ts": "2026-12-27T00:45:17.335326+00:00"
+   "ts": "2026-12-27T01:00:17.018155+00:00"
   }
  },
- "runs": 175,
+ "runs": 176,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T00:45:17.335298+00:00",
+ "last_run": "2026-12-27T01:00:17.018111+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4382730.26,
@@ -1649,6 +1653,30 @@
    "breakout": false,
    "gross": null,
    "age": 4501
+  },
+  {
+   "at": 1798333216.6028497,
+   "market": "KRW-BIGTIME",
+   "price": 6.58,
+   "bar": "2026-12-27T00:00:00",
+   "momentum": false,
+   "breakout": true
+  },
+  {
+   "at": 1798333216.6028497,
+   "market": "KRW-DIA",
+   "price": 220.0,
+   "bar": "2026-12-27T00:00:00",
+   "momentum": true,
+   "breakout": true
+  },
+  {
+   "at": 1798333216.6028497,
+   "market": "KRW-CFG",
+   "price": 83.0,
+   "bar": "2026-12-27T00:00:00",
+   "momentum": true,
+   "breakout": true
   }
  ],
  "pause_day": "2026-12-26",
@@ -1703,6 +1731,17 @@
    "regime_ok": true,
    "paused": false,
    "checked": [],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798333216.6028497,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-DIA",
+    "KRW-CFG"
+   ],
    "confirmed": [],
    "opened": []
   }
