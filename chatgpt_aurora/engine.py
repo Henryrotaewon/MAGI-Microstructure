@@ -319,6 +319,13 @@ def main():
         initialize(next(x["fx"] for x in r if x["venue"]=="upbit"),time.time())
     if STATE.get("terminal"):
         print("AURORA_FINAL "+json.dumps(STATE["final_snapshot"],separators=(",",":")),flush=True); return
+    def observe():
+        try:
+            import observer
+            observer.run(lambda: bool(STATE.get("terminal")) or time.time()>=STATE["start"]+WINDOW)
+        except Exception as e:
+            print("AURORA_RESEARCH_ERROR "+type(e).__name__+": "+str(e)[:180],flush=True)
+    threading.Thread(target=observe,daemon=True).start()
     for v in QUOTES: threading.Thread(target=worker,args=(v,),daemon=True).start()
     while True:
         with LOCK:
