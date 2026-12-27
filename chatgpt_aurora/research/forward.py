@@ -3,6 +3,7 @@ Two independent counterfactual ledgers, same initial capital, never combine P&L.
 Input JSONL snapshots from Binance USD-M BTCUSDT public endpoints.
 """
 import json, math, statistics, sys, time, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 FEE=.001  # conservative research assumption per side; verify before deployment
@@ -21,9 +22,9 @@ def fetch(path):
 
 def collect():
     start=time.time()
-    kl=fetch("/fapi/v1/klines?symbol=BTCUSDT&interval=1m&limit=65")
-    pm=fetch("/fapi/v1/premiumIndex?symbol=BTCUSDT")
-    book=fetch("/fapi/v1/depth?symbol=BTCUSDT&limit=20")
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        kl,pm,book=ex.map(fetch, ("/fapi/v1/klines?symbol=BTCUSDT&interval=1m&limit=65",
+            "/fapi/v1/premiumIndex?symbol=BTCUSDT","/fapi/v1/depth?symbol=BTCUSDT&limit=20"))
     now=time.time()
     if now-start>8: raise ValueError("collection delay")
     return dict(t=now,book_t=book["E"]/1000,mark_t=pm["time"]/1000,
