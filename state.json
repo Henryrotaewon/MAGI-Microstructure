@@ -10,7 +10,7 @@
    "cost": 1095682.5643415444,
    "ts": 1798352126.031287,
    "peak": 6.09,
-   "last": 5.8,
+   "last": 5.96,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.164,
    "entry_impact_bps": 8.2,
@@ -1045,6 +1045,10 @@
   [
    1798357521,
    4328990.68
+  ],
+  [
+   1798358422,
+   4357733.93
   ]
  ],
  "daily": {
@@ -1063,20 +1067,20 @@
    "ts": "2026-12-26T14:45:16.146410+00:00"
   },
   "2026-12-27": {
-   "nav": 4328990.68,
-   "ob_nav_est": 4327714.56,
+   "nav": 4357733.93,
+   "ob_nav_est": 4360066.9,
    "cash": 3287047.69,
    "positions": 1,
-   "ts": "2026-12-27T07:45:20.519324+00:00"
+   "ts": "2026-12-27T08:00:21.714697+00:00"
   }
  },
- "runs": 203,
+ "runs": 204,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T07:45:20.519258+00:00",
+ "last_run": "2026-12-27T08:00:21.714631+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4327714.56,
+ "ob_nav_est": 4360066.9,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -2137,6 +2141,38 @@
    "bar": "2026-12-27T06:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798358421.1679916,
+   "market": "KRW-POKT",
+   "price": 6.4,
+   "bar": "2026-12-27T07:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798358421.1679916,
+   "market": "KRW-STRK",
+   "price": 87.8,
+   "bar": "2026-12-27T07:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798358421.1679916,
+   "market": "KRW-PROM",
+   "price": 5605.0,
+   "bar": "2026-12-27T07:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798358421.1679916,
+   "market": "KRW-SAHARA",
+   "price": 5.96,
+   "bar": "2026-12-27T07:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -2568,6 +2604,18 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798358421.1679916,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-POKT",
+    "KRW-STRK",
+    "KRW-PROM"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -2805,16 +2853,89 @@
     "ask_size": 20073.0,
     "funding_snapshot": "-0.0142859"
    }
+  },
+  {
+   "venue": "OKX",
+   "asset": "STRK",
+   "bar": "2026-12-27T07:00:00",
+   "at": 1798358421.906648,
+   "start": {
+    "contract": "STRK-USDT-SWAP",
+    "bid": 0.06499,
+    "ask": 0.065,
+    "ts": 1798358421.471,
+    "bid_size": 583.0,
+    "ask_size": 32830.0
+   }
+  },
+  {
+   "venue": "OKX",
+   "asset": "SAHARA",
+   "bar": "2026-12-27T07:00:00",
+   "at": 1798358421.906648,
+   "start": {
+    "contract": "SAHARA-USDT-SWAP",
+    "bid": 0.004258,
+    "ask": 0.004262,
+    "ts": 1798358421.467,
+    "bid_size": 6288.0,
+    "ask_size": 331.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "STRK",
+   "bar": "2026-12-27T07:00:00",
+   "at": 1798358422.9871387,
+   "start": {
+    "contract": "STRK_USDT",
+    "bid": 0.06487,
+    "ask": 0.06488,
+    "ts": 1798358421.808,
+    "bid_size": 14958.0,
+    "ask_size": 8124.0,
+    "funding_snapshot": "0.000055"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "PROM",
+   "bar": "2026-12-27T07:00:00",
+   "at": 1798358422.9871387,
+   "start": {
+    "contract": "PROM_USDT",
+    "bid": 4.164,
+    "ask": 4.165,
+    "ts": 1798358421.808,
+    "bid_size": 3.0,
+    "ask_size": 672.0,
+    "funding_snapshot": "0.0009639"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "SAHARA",
+   "bar": "2026-12-27T07:00:00",
+   "at": 1798358422.9871387,
+   "start": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00425,
+    "ask": 0.00426,
+    "ts": 1798358421.808,
+    "bid_size": 740.0,
+    "ask_size": 27493.0,
+    "funding_snapshot": "-0.0134269"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798357520.7299037
+   "at": 1798358421.9057071
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798357521.7715077
+   "at": 1798358422.9856486
   }
  }
 }
