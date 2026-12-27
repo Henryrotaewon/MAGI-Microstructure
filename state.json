@@ -1052,6 +1052,10 @@
   [
    1798361124,
    4378040.42
+  ],
+  [
+   1798362022,
+   4378040.42
   ]
  ],
  "daily": {
@@ -1074,13 +1078,13 @@
    "ob_nav_est": 4378040.42,
    "cash": 4378040.42,
    "positions": 0,
-   "ts": "2026-12-27T08:45:24.123591+00:00"
+   "ts": "2026-12-27T09:00:22.155950+00:00"
   }
  },
- "runs": 207,
+ "runs": 208,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T08:45:24.123541+00:00",
+ "last_run": "2026-12-27T09:00:22.155892+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4378040.42,
@@ -2161,7 +2165,9 @@
    "price": 6.4,
    "bar": "2026-12-27T07:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.021874999999999867,
+   "age": 3600
   },
   {
    "at": 1798358421.1679916,
@@ -2169,7 +2175,9 @@
    "price": 87.8,
    "bar": "2026-12-27T07:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.01480637813211838,
+   "age": 3600
   },
   {
    "at": 1798358421.1679916,
@@ -2177,7 +2185,9 @@
    "price": 5605.0,
    "bar": "2026-12-27T07:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.00535236396074934,
+   "age": 3600
   },
   {
    "at": 1798358421.1679916,
@@ -2185,7 +2195,9 @@
    "price": 5.96,
    "bar": "2026-12-27T07:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": 0.030201342281879207,
+   "age": 3600
   }
  ],
  "pause_day": "2026-12-26",
@@ -2665,6 +2677,18 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798362021.6354392,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-POKT",
+    "KRW-STRK",
+    "KRW-PROM"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -2996,7 +3020,18 @@
     "ts": 1798358421.471,
     "bid_size": 583.0,
     "ask_size": 32830.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK-USDT-SWAP",
+    "bid": 0.06421,
+    "ask": 0.06422,
+    "ts": 1798362021.689,
+    "bid_size": 795.0,
+    "ask_size": 3961.0
+   },
+   "short_move": 0.011847976611786493,
+   "stress_before_funding": 0.00985982458839828
   },
   {
    "venue": "OKX",
@@ -3010,7 +3045,18 @@
     "ts": 1798358421.467,
     "bid_size": 6288.0,
     "ask_size": 331.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA-USDT-SWAP",
+    "bid": 0.004411,
+    "ask": 0.004415,
+    "ts": 1798362021.569,
+    "bid_size": 20519.0,
+    "ask_size": 841.0
+   },
+   "short_move": -0.03687177078440573,
+   "stress_before_funding": -0.03890864255519014
   },
   {
    "venue": "Gate",
@@ -3025,7 +3071,19 @@
     "bid_size": 14958.0,
     "ask_size": 8124.0,
     "funding_snapshot": "0.000055"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "STRK_USDT",
+    "bid": 0.06411,
+    "ask": 0.06413,
+    "ts": 1798362022.377,
+    "bid_size": 115505.0,
+    "ask_size": 4619.0,
+    "funding_snapshot": "0.000129"
+   },
+   "short_move": 0.011407430245105488,
+   "stress_before_funding": 0.009418837675350593
   },
   {
    "venue": "Gate",
@@ -3040,7 +3098,19 @@
     "bid_size": 3.0,
     "ask_size": 672.0,
     "funding_snapshot": "0.0009639"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "PROM_USDT",
+    "bid": 4.134,
+    "ask": 4.136,
+    "ts": 1798362022.377,
+    "bid_size": 3.0,
+    "ask_size": 3311.0,
+    "funding_snapshot": "0.0007671"
+   },
+   "short_move": 0.006724303554274669,
+   "stress_before_funding": 0.004731027857828944
   },
   {
    "venue": "Gate",
@@ -3055,17 +3125,29 @@
     "bid_size": 740.0,
     "ask_size": 27493.0,
     "funding_snapshot": "-0.0134269"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "SAHARA_USDT",
+    "bid": 0.00437,
+    "ask": 0.00438,
+    "ts": 1798362022.377,
+    "bid_size": 850.0,
+    "ask_size": 3095.0,
+    "funding_snapshot": "-0.02"
+   },
+   "short_move": -0.030588235294117583,
+   "stress_before_funding": -0.0326188235294117
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798361124.568941
+   "at": 1798362022.3482378
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798361125.603811
+   "at": 1798362023.395769
   }
  }
 }
