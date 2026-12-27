@@ -1298,6 +1298,10 @@
   [
    1798408816,
    4310427.73
+  ],
+  [
+   1798409715,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1327,13 +1331,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-27T22:00:15.826152+00:00"
+   "ts": "2026-12-27T22:15:15.454629+00:00"
   }
  },
- "runs": 260,
+ "runs": 261,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-27T22:00:15.826121+00:00",
+ "last_run": "2026-12-27T22:15:15.454581+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2705,6 +2709,14 @@
    "bar": "2026-12-27T20:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798409715.2918513,
+   "market": "KRW-HOME",
+   "price": 12.3,
+   "bar": "2026-12-27T21:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -3732,6 +3744,16 @@
    "regime_ok": true,
    "paused": false,
    "checked": [],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798409715.2918513,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-HOME"
+   ],
    "confirmed": [],
    "opened": []
   }
@@ -4786,16 +4808,31 @@
     "funding_snapshot": "0.00005"
    },
    "status": "missing"
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOME",
+   "bar": "2026-12-27T21:00:00",
+   "at": 1798409716.721235,
+   "start": {
+    "contract": "HOME_USDT",
+    "bid": 0.009219,
+    "ask": 0.009223,
+    "ts": 1798409715.63,
+    "bid_size": 400.0,
+    "ask_size": 1951.0,
+    "funding_snapshot": "0.00005"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798408815.9967139
+   "at": 1798409715.659736
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798408817.016413
+   "at": 1798409716.718838
   }
  }
 }
