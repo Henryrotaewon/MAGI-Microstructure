@@ -23,7 +23,8 @@ jobs:
           def get(path):
               started = time.time()
               try:
-                  with urllib.request.urlopen(root+path, timeout=8) as r:
+                  request = urllib.request.Request(root+path, headers={'User-Agent': 'MAGI-AURORA-PublicDataProbe/1.0', 'Accept': 'application/json'})
+                  with urllib.request.urlopen(request, timeout=8) as r:
                       result = json.load(r)
                       emit('HTTP', endpoint=path, status=r.status, api_code=result.get('code'), api_msg=result.get('msg'), elapsed_ms=round((time.time()-started)*1000))
               except urllib.error.HTTPError as e:
