@@ -10,7 +10,7 @@
    "cost": 1077606.9320319341,
    "ts": 1798440320.4850655,
    "peak": 98.7,
-   "last": 96.8,
+   "last": 95.8,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.103,
    "entry_impact_bps": 5.2,
@@ -1472,6 +1472,10 @@
   [
    1798442120,
    4306593.86
+  ],
+  [
+   1798443020,
+   4295501.16
   ]
  ],
  "daily": {
@@ -1497,20 +1501,20 @@
    "ts": "2026-12-27T14:45:18.018002+00:00"
   },
   "2026-12-28": {
-   "nav": 4306593.86,
-   "ob_nav_est": 4307131.01,
+   "nav": 4295501.16,
+   "ob_nav_est": 4298252.41,
    "cash": 3232820.8,
    "positions": 1,
-   "ts": "2026-12-28T07:15:20.321998+00:00"
+   "ts": "2026-12-28T07:30:20.132826+00:00"
   }
  },
- "runs": 297,
+ "runs": 298,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T07:15:20.321930+00:00",
+ "last_run": "2026-12-28T07:30:20.132770+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4307131.01,
+ "ob_nav_est": 4298252.41,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -3158,7 +3162,9 @@
    "price": 96.1,
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.003121748178980255,
+   "age": 4500
   },
   {
    "at": 1798439418.9393365,
@@ -3166,7 +3172,9 @@
    "price": 460.0,
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.050000000000000044,
+   "age": 3600
   },
   {
    "at": 1798441219.481961,
@@ -3191,6 +3199,14 @@
    "bar": "2026-12-28T06:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798443019.2377777,
+   "market": "KRW-TRUST",
+   "price": 118.0,
+   "bar": "2026-12-28T06:00:00",
+   "momentum": true,
+   "breakout": true
   }
  ],
  "pause_day": "2026-12-26",
@@ -4657,6 +4673,19 @@
    "regime_ok": true,
    "paused": false,
    "checked": [
+    "KRW-META2",
+    "KRW-POD",
+    "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798443019.2377777,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-TRUST",
     "KRW-META2",
     "KRW-POD",
     "KRW-HOLO"
@@ -6171,16 +6200,45 @@
     "ask_size": 53.0,
     "funding_snapshot": "-0.0033974"
    }
+  },
+  {
+   "venue": "OKX",
+   "asset": "TRUST",
+   "bar": "2026-12-28T06:00:00",
+   "at": 1798443020.5841956,
+   "start": {
+    "contract": "TRUST-USDT-SWAP",
+    "bid": 0.08754,
+    "ask": 0.08763,
+    "ts": 1798443019.879,
+    "bid_size": 371.0,
+    "ask_size": 2.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "TRUST",
+   "bar": "2026-12-28T06:00:00",
+   "at": 1798443022.1194518,
+   "start": {
+    "contract": "TRUST_USDT",
+    "bid": 0.08784,
+    "ask": 0.08789,
+    "ts": 1798443021.369,
+    "bid_size": 471.0,
+    "ask_size": 476.0,
+    "funding_snapshot": "0.0002206"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798442120.7140055
+   "at": 1798443020.5833154
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798442122.0139186
+   "at": 1798443022.1180532
   }
  }
 }
