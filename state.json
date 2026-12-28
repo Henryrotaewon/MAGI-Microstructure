@@ -1616,6 +1616,10 @@
   [
    1798472720,
    4235140.21
+  ],
+  [
+   1798473619,
+   4235140.21
   ]
  ],
  "daily": {
@@ -1652,13 +1656,13 @@
    "ob_nav_est": 4235140.21,
    "cash": 4235140.21,
    "positions": 0,
-   "ts": "2026-12-28T15:45:20.436016+00:00"
+   "ts": "2026-12-28T16:00:19.043899+00:00"
   }
  },
- "runs": 331,
+ "runs": 332,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T15:45:20.435964+00:00",
+ "last_run": "2026-12-28T16:00:19.043846+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4235140.21,
@@ -3604,6 +3608,22 @@
    "bar": "2026-12-28T14:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798473618.68044,
+   "market": "KRW-TRUST",
+   "price": 142.0,
+   "bar": "2026-12-28T15:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798473618.68044,
+   "market": "KRW-MEME2",
+   "price": 0.521,
+   "bar": "2026-12-28T15:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -5470,6 +5490,17 @@
     "KRW-MEME2",
     "KRW-CAP",
     "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798473618.68044,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-TRUST",
+    "KRW-MEME2"
    ],
    "confirmed": [],
    "opened": []
@@ -7626,16 +7657,31 @@
     "ask_size": 7746.0,
     "funding_snapshot": "-0.0062465"
    }
+  },
+  {
+   "venue": "Gate",
+   "asset": "TRUST",
+   "bar": "2026-12-28T15:00:00",
+   "at": 1798473620.2849958,
+   "start": {
+    "contract": "TRUST_USDT",
+    "bid": 0.10527,
+    "ask": 0.10529,
+    "ts": 1798473619.068,
+    "bid_size": 68.0,
+    "ask_size": 7431.0,
+    "funding_snapshot": "0.0011752"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798472720.736918
+   "at": 1798473619.2388606
   },
   "Gate": {
    "fresh": 1028,
-   "at": 1798472721.7768512
+   "at": 1798473620.2835877
   }
  }
 }
