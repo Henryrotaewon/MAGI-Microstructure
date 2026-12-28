@@ -9,8 +9,8 @@
    "entry_mid": 96.95,
    "cost": 1077606.9320319341,
    "ts": 1798440320.4850655,
-   "peak": 97.1,
-   "last": 97.1,
+   "peak": 98.7,
+   "last": 96.8,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.103,
    "entry_impact_bps": 5.2,
@@ -1468,6 +1468,10 @@
   [
    1798441220,
    4309921.66
+  ],
+  [
+   1798442120,
+   4306593.86
   ]
  ],
  "daily": {
@@ -1493,20 +1497,20 @@
    "ts": "2026-12-27T14:45:18.018002+00:00"
   },
   "2026-12-28": {
-   "nav": 4309921.66,
-   "ob_nav_est": 4311570.31,
+   "nav": 4306593.86,
+   "ob_nav_est": 4307131.01,
    "cash": 3232820.8,
    "positions": 1,
-   "ts": "2026-12-28T07:00:20.493847+00:00"
+   "ts": "2026-12-28T07:15:20.321998+00:00"
   }
  },
- "runs": 296,
+ "runs": 297,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T07:00:20.493789+00:00",
+ "last_run": "2026-12-28T07:15:20.321930+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4311570.31,
+ "ob_nav_est": 4307131.01,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -3124,7 +3128,9 @@
    "price": 3457.0,
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.02082730691350887,
+   "age": 4499
   },
   {
    "at": 1798437620.849016,
@@ -3132,7 +3138,9 @@
    "price": 0.542,
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.023985239852398532,
+   "age": 4499
   },
   {
    "at": 1798437620.849016,
@@ -3140,7 +3148,9 @@
    "price": 0.49,
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.006122448979591799,
+   "age": 4499
   },
   {
    "at": 1798438519.706597,
@@ -4641,6 +4651,18 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798442119.6341574,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-META2",
+    "KRW-POD",
+    "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -6096,7 +6118,19 @@
     "bid_size": 3387.0,
     "ask_size": 19808.0,
     "funding_snapshot": "-0.0019003"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "VTHO_USDT",
+    "bid": 0.0003922,
+    "ask": 0.0003923,
+    "ts": 1798442120.363,
+    "bid_size": 31.0,
+    "ask_size": 22301.0,
+    "funding_snapshot": "-0.0017761"
+   },
+   "short_move": 0.015311244979919647,
+   "stress_before_funding": 0.013326556224899568
   },
   {
    "venue": "OKX",
@@ -6110,7 +6144,18 @@
     "ts": 1798438520.074,
     "bid_size": 677.0,
     "ask_size": 271.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "AXIS-USDT-SWAP",
+    "bid": 0.07128,
+    "ask": 0.07137,
+    "ts": 1798442120.266,
+    "bid_size": 54.0,
+    "ask_size": 50.0
+   },
+   "short_move": -0.009476661951909549,
+   "stress_before_funding": -0.011486138613861458
   },
   {
    "venue": "Gate",
@@ -6131,11 +6176,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798441220.8225753
+   "at": 1798442120.7140055
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798441222.0903683
+   "at": 1798442122.0139186
   }
  }
 }
