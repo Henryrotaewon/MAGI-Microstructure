@@ -153,6 +153,25 @@ def snapshot(now):
             "bithumb_policy":policy_report(STATE["bithumb_policy_v13"]) if "bithumb_policy_v13" in STATE else None,
             "strategy":"Upbit/Binance v1.2 retest; Bithumb cost-adjusted forward shadow with automatic limited pilot; existing exits and MDD caps; 10% displayed-depth paper fills."}
 
+def audit(now,snap):
+    """Read-only reconciliation of the scored ledger; never repairs or resets it."""
+    failures=[]; drift={}
+    for v,s in STATE["sleeves"].items():
+        fx=s["fx"]
+        expected=START_KRW/3+sum((t["proceeds"]-t["cost"])*fx for t in s["trades"])
+        actual=(s["cash"]+sum(p["cost"] for p in s["positions"].values()))*fx
+        drift[v]=round(actual-expected,6)
+        if not math.isfinite(actual) or abs(actual-expected)>.1: failures.append(v+":cost_basis_drift")
+        if s["cash"]<-1e-6 or any(not good(p["qty"]) or not good(p["cost"]) or not good(p["mark"]) for p in s["positions"].values()):
+            failures.append(v+":negative_or_invalid_inventory")
+    if not snap["valid"]: failures.append("stale_valuation")
+    if abs(snap["nav_krw"]-snap["cash_krw"]-sum(h["value_krw"] for h in snap["holdings"]))>.1:
+        failures.append("nav_components")
+    if abs(snap["net_return_pct"]-(snap["nav_krw"]/START_KRW-1)*100)>.00006:
+        failures.append("return_mismatch")
+    return dict(asof=stamp(now),ok=not failures,failures=failures,drift_krw=drift,
+                trades=snap["trades"],nav_krw=snap["nav_krw"],start=snap["start"],read_only=True)
+
 def update_terminal(now):
     if STATE.get("terminal") and STATE.get("final_snapshot"): return STATE["final_snapshot"]
     snap=snapshot(now)
@@ -426,7 +445,7 @@ def main():
     def observe():
         try:
             import observer
-            observer.run(lambda: bool(STATE.get("terminal")) or time.time()>=STATE["start"]+WINDOW)
+            observer.run(lambda: bool(STATE.get("terminal")) or time.time()>=STATE["start"]+WINDOW, path=DATA/"aurora_futures_shadow_v1.json")
         except Exception as e:
             print("AURORA_RESEARCH_ERROR "+type(e).__name__+": "+str(e)[:180],flush=True)
     threading.Thread(target=observe,daemon=True).start()
@@ -434,11 +453,18 @@ def main():
         policy_init(STATE["sleeves"]["bithumb"],time.time()); save()
         report_transition(STATE["bithumb_policy_v13"],"startup")
     for v in QUOTES: threading.Thread(target=worker,args=(v,),daemon=True).start()
+    last_audit=0
     while True:
         with LOCK:
             update_terminal(time.time()); save()
             snap=STATE["final_snapshot"] if STATE.get("terminal") else snapshot(time.time())
             print(("AURORA_FINAL " if STATE.get("terminal") else "AURORA_STATUS ")+json.dumps(snap,separators=(",",":")),flush=True)
+            if time.time()-last_audit>=60:
+                try:
+                    print("AURORA_LEDGER_AUDIT "+json.dumps(audit(time.time(),snap),separators=(",",":"),allow_nan=False),flush=True)
+                except Exception as e:
+                    print("AURORA_LEDGER_AUDIT_ERROR "+type(e).__name__+": "+str(e)[:180],flush=True)
+                last_audit=time.time()
             if STATE.get("terminal"): return
         time.sleep(30)
 
