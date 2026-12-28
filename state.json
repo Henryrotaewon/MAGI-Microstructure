@@ -1398,6 +1398,10 @@
   [
    1798431322,
    4310427.73
+  ],
+  [
+   1798432220,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1427,13 +1431,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T04:15:21.969438+00:00"
+   "ts": "2026-12-28T04:30:20.190552+00:00"
   }
  },
- "runs": 285,
+ "runs": 286,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T04:15:21.969277+00:00",
+ "last_run": "2026-12-28T04:30:20.190478+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2924,7 +2928,9 @@
    "price": 99.1,
    "bar": "2026-12-28T02:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.052472250252270314,
+   "age": 4497
   },
   {
    "at": 1798427721.8403485,
@@ -2932,7 +2938,9 @@
    "price": 0.494,
    "bar": "2026-12-28T02:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.012145748987854255,
+   "age": 4497
   },
   {
    "at": 1798430418.7797658,
@@ -4274,6 +4282,20 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798432219.0119922,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-META2",
+    "KRW-AXIS",
+    "KRW-VTHO",
+    "KRW-B3",
+    "KRW-HOME"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -5464,7 +5486,8 @@
     "bid_size": 4432.0,
     "ask_size": 5552.0,
     "funding_snapshot": "-0.007977"
-   }
+   },
+   "status": "missing"
   },
   {
    "venue": "OKX",
@@ -5478,7 +5501,18 @@
     "ts": 1798427722.07,
     "bid_size": 91.0,
     "ask_size": 243.0
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "AXIS-USDT-SWAP",
+    "bid": 0.06936,
+    "ask": 0.06942,
+    "ts": 1798432219.871,
+    "bid_size": 37.0,
+    "ask_size": 56.0
+   },
+   "short_move": 0.04629756834730048,
+   "stress_before_funding": 0.044343865915647776
   },
   {
    "venue": "OKX",
@@ -5542,11 +5576,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798431322.2641613
+   "at": 1798432220.5218492
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798431323.5368705
+   "at": 1798432221.8463137
   }
  }
 }
