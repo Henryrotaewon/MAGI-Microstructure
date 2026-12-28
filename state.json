@@ -1,34 +1,8 @@
 {
  "created": "2026-12-24T16:11:49.870945+00:00",
  "initial_capital": 5000000.0,
- "cash": 3232318.0489035957,
- "positions": {
-  "KRW-HYPER": {
-   "qty": 22296.084869253405,
-   "entry": 48.3,
-   "entry_mid": 48.25,
-   "cost": 1077439.349634532,
-   "ts": 1798461020.109526,
-   "peak": 50.3,
-   "last": 45.7,
-   "exec_mode": "orderbook_vwap",
-   "entry_spread_pct": 0.207,
-   "entry_impact_bps": 10.4,
-   "entry_version": "v5-reclaim-2026-12-27",
-   "reclaim": {
-    "break_level": 47.8,
-    "close": 48.3,
-    "end": 1798461000
-   },
-   "signal": {
-    "r6": 0.0603,
-    "r24": 0.0795,
-    "vr": 4.95,
-    "rank": 3,
-    "bar_ts": "2026-12-28T11:00:00"
-   }
-  }
- },
+ "cash": 4235140.206110441,
+ "positions": {},
  "trades": [
   {
    "market": "KRW-BABY",
@@ -298,6 +272,23 @@
    "impact_bps": 21.9,
    "spread_pct": 0.308,
    "peak": 98.7,
+   "version": "v5-reclaim-2026-12-27"
+  },
+  {
+   "market": "KRW-HYPER",
+   "entry": 48.3,
+   "exit": 45.0,
+   "exec_exit": 45.0,
+   "cost": 1077439.349634532,
+   "proceeds": 1002822.1572068451,
+   "pnl": -0.0692541927793866,
+   "why": "trail",
+   "closed": "2026-12-28T14:45:18.545708+00:00",
+   "hold_h": 2.25,
+   "exec_mode": "orderbook_vwap",
+   "impact_bps": 11.1,
+   "spread_pct": 0.222,
+   "peak": 50.3,
    "version": "v5-reclaim-2026-12-27"
   }
  ],
@@ -1605,6 +1596,10 @@
   [
    1798468220,
    4250230.45
+  ],
+  [
+   1798469119,
+   4235140.21
   ]
  ],
  "daily": {
@@ -1630,20 +1625,20 @@
    "ts": "2026-12-27T14:45:18.018002+00:00"
   },
   "2026-12-28": {
-   "nav": 4250230.45,
-   "ob_nav_est": 4245811.84,
-   "cash": 3232318.05,
-   "positions": 1,
-   "ts": "2026-12-28T14:30:19.507988+00:00"
+   "nav": 4235140.21,
+   "ob_nav_est": 4235140.21,
+   "cash": 4235140.21,
+   "positions": 0,
+   "ts": "2026-12-28T14:45:18.894006+00:00"
   }
  },
- "runs": 326,
+ "runs": 327,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T14:30:19.507923+00:00",
+ "last_run": "2026-12-28T14:45:18.893956+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4245811.84,
+ "ob_nav_est": 4235140.21,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -5353,6 +5348,17 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798469118.5457368,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-TRUST",
+    "KRW-CAP"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -7380,11 +7386,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798468219.8273647
+   "at": 1798469119.2914174
   },
   "Gate": {
    "fresh": 1028,
-   "at": 1798468220.88805
+   "at": 1798469120.3319483
   }
  }
 }
