@@ -1535,6 +1535,10 @@
   [
    1798458319,
    4309757.4
+  ],
+  [
+   1798459218,
+   4309757.4
   ]
  ],
  "daily": {
@@ -1564,13 +1568,13 @@
    "ob_nav_est": 4309757.4,
    "cash": 4309757.4,
    "positions": 0,
-   "ts": "2026-12-28T11:45:19.476753+00:00"
+   "ts": "2026-12-28T12:00:18.273659+00:00"
   }
  },
- "runs": 315,
+ "runs": 316,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T11:45:19.476676+00:00",
+ "last_run": "2026-12-28T12:00:18.273605+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4309757.4,
@@ -3376,6 +3380,46 @@
    "bar": "2026-12-28T10:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798459217.324343,
+   "market": "KRW-TRUST",
+   "price": 138.0,
+   "bar": "2026-12-28T11:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798459217.324343,
+   "market": "KRW-HOME",
+   "price": 16.0,
+   "bar": "2026-12-28T11:00:00",
+   "momentum": false,
+   "breakout": true
+  },
+  {
+   "at": 1798459217.324343,
+   "market": "KRW-HYPER",
+   "price": 47.3,
+   "bar": "2026-12-28T11:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798459217.324343,
+   "market": "KRW-ELSA",
+   "price": 123.0,
+   "bar": "2026-12-28T11:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798459217.324343,
+   "market": "KRW-HOLO",
+   "price": 51.8,
+   "bar": "2026-12-28T11:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -5049,6 +5093,19 @@
    "checked": [
     "KRW-ELSA",
     "KRW-HOME",
+    "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798459217.324343,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-TRUST",
+    "KRW-HYPER",
+    "KRW-ELSA",
     "KRW-HOLO"
    ],
    "confirmed": [],
@@ -6818,7 +6875,19 @@
     "bid_size": 1184.0,
     "ask_size": 1219.0,
     "funding_snapshot": "0.00005"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "ELSA_USDT",
+    "bid": 0.09233,
+    "ask": 0.09242,
+    "ts": 1798459219.0,
+    "bid_size": 1116.0,
+    "ask_size": 1423.0,
+    "funding_snapshot": "0.00005"
+   },
+   "short_move": 0.006983990544751184,
+   "stress_before_funding": 0.004990974535295935
   },
   {
    "venue": "Gate",
@@ -6833,7 +6902,19 @@
     "bid_size": 314.0,
     "ask_size": 16303.0,
     "funding_snapshot": "0.00005"
-   }
+   },
+   "status": "observed",
+   "end": {
+    "contract": "HOME_USDT",
+    "bid": 0.011833,
+    "ask": 0.011837,
+    "ts": 1798459219.0,
+    "bid_size": 141.0,
+    "ask_size": 146.0,
+    "funding_snapshot": "0.00005"
+   },
+   "short_move": -0.17910150413387793,
+   "stress_before_funding": -0.18128060563801182
   },
   {
    "venue": "Gate",
@@ -6848,17 +6929,103 @@
     "bid_size": 6165.0,
     "ask_size": 16.0,
     "funding_snapshot": "-0.0077678"
+   },
+   "status": "observed",
+   "end": {
+    "contract": "HOLO_USDT",
+    "bid": 0.03705,
+    "ask": 0.03711,
+    "ts": 1798459219.0,
+    "bid_size": 7583.0,
+    "ask_size": 7578.0,
+    "funding_snapshot": "-0.0075373"
+   },
+   "short_move": 0.03056426332288409,
+   "stress_before_funding": 0.02859482758620697
+  },
+  {
+   "venue": "OKX",
+   "asset": "TRUST",
+   "bar": "2026-12-28T11:00:00",
+   "at": 1798459218.5471992,
+   "start": {
+    "contract": "TRUST-USDT-SWAP",
+    "bid": 0.10334,
+    "ask": 0.1034,
+    "ts": 1798459217.873,
+    "bid_size": 17.0,
+    "ask_size": 1.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "TRUST",
+   "bar": "2026-12-28T11:00:00",
+   "at": 1798459219.8658948,
+   "start": {
+    "contract": "TRUST_USDT",
+    "bid": 0.10319,
+    "ask": 0.10334,
+    "ts": 1798459219.0,
+    "bid_size": 110.0,
+    "ask_size": 155.0,
+    "funding_snapshot": "0.0013389"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HYPER",
+   "bar": "2026-12-28T11:00:00",
+   "at": 1798459219.8658948,
+   "start": {
+    "contract": "HYPER_USDT",
+    "bid": 0.0346,
+    "ask": 0.0347,
+    "ts": 1798459219.0,
+    "bid_size": 7369.0,
+    "ask_size": 7861.0,
+    "funding_snapshot": "-0.0025122"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "ELSA",
+   "bar": "2026-12-28T11:00:00",
+   "at": 1798459219.8658948,
+   "start": {
+    "contract": "ELSA_USDT",
+    "bid": 0.09233,
+    "ask": 0.09242,
+    "ts": 1798459219.0,
+    "bid_size": 1116.0,
+    "ask_size": 1423.0,
+    "funding_snapshot": "0.00005"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOLO",
+   "bar": "2026-12-28T11:00:00",
+   "at": 1798459219.8658948,
+   "start": {
+    "contract": "HOLO_USDT",
+    "bid": 0.03705,
+    "ask": 0.03711,
+    "ts": 1798459219.0,
+    "bid_size": 7583.0,
+    "ask_size": 7578.0,
+    "funding_snapshot": "-0.0075373"
    }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798458319.7249856
+   "at": 1798459218.5459087
   },
   "Gate": {
    "fresh": 1028,
-   "at": 1798458321.052165
+   "at": 1798459219.8637013
   }
  }
 }
