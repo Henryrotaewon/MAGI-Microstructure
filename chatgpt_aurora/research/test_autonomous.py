@@ -1,4 +1,4 @@
-import json, tempfile, unittest
+import json, tempfile, unittest, urllib.error
 from pathlib import Path
 from unittest.mock import patch
 import autonomous as a
@@ -71,6 +71,16 @@ class RuntimeTests(unittest.TestCase):
     def test_binance_direct_no_unverified_high_leverage(self):
         r=a.new("binance","trend",8);self.entry(r)
         self.assertIsNone(r["pos"]);self.assertIn("bracket",r["blocked"])
+    def test_access_denied_backoff_is_source_specific_and_persistent(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"state.json";b=a.Books(p)
+            with patch("autonomous.time.time",return_value=100):
+                b.failure("okx",urllib.error.HTTPError("https://www.okx.com/api/v5/public/instruments",403,"Forbidden",{},None))
+            b.save();c=a.Books(p)
+            self.assertFalse(c.can_poll("okx",101))
+            self.assertTrue(c.can_poll("binance",101))
+            self.assertTrue(c.can_poll("okx",3700))
+            self.assertEqual(c.state["health"]["okx"]["http_status"],403)
     def test_okx_quantity_conversion(self):
         inst=dict(instId=a.SYMBOL,ctType="linear",settleCcy="USDT",ctValCcy="BTC",state="live",
                   ctVal=".01",ctMult="1",lotSz="1",minSz="1")

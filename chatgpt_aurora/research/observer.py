@@ -27,7 +27,8 @@ def run(stop, emit=print, path=None):
                 except Exception as e:
                     emit("AURORA_RESEARCH_STORAGE_ERROR "+type(e).__name__+": "+str(e)[:180],flush=True)
                     time.sleep(30);continue
-            jobs={"binance":pool.submit(forward.collect),"okx":pool.submit(okx.collect)}
+            jobs={source:pool.submit(collect) for source,collect in
+                  (("binance",forward.collect),("okx",okx.collect)) if books.can_poll(source,tick)}
             for source,future in jobs.items():
                 if stop(): return
                 try:

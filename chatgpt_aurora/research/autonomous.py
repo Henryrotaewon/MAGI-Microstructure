@@ -1,5 +1,5 @@
 """Persistent isolated counterfactual futures books. Public data only, never the contest ledger."""
-import copy, json, math, os, time, urllib.request
+import copy, json, math, os, time, urllib.request, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import forward
@@ -194,11 +194,17 @@ class Books:
             if r["source"]==source: update(r,o)
         self.state["books"]=working
         self.state["health"][source]=dict(ok=True,t=o["t"],mark=o["mark"],
-              next_funding=o["next_funding"],max_leverage=max(x["lever"] for x in o["meta"]["tiers"]) if source=="okx" else None)
+              next_funding=o["next_funding"],book_age_s=round(o["t"]-o["book_t"],3),mark_age_s=round(o["t"]-o["mark_t"],3),max_leverage=max(x["lever"] for x in o["meta"]["tiers"]) if source=="okx" else None)
     def failure(self,source,e):
         prev=self.state["health"].get(source,{})
-        self.state["health"][source]=dict(ok=False,t=time.time(),last_good=prev.get("t") if prev.get("ok") else prev.get("last_good"),
-                                          error=(type(e).__name__+": "+str(e))[:180])
+        code=getattr(e,"code",None);now=time.time()
+        endpoint=urllib.parse.urlsplit(getattr(e,"url","") or "").path
+        retry_after=now+3600 if code==403 else now+900 if code==429 else 0
+        self.state["health"][source]=dict(ok=False,t=now,last_good=prev.get("t") if prev.get("ok") else prev.get("last_good"),
+                                          error=(type(e).__name__+": "+str(e))[:180],http_status=code,
+                                          endpoint=endpoint or None,retry_after=retry_after)
+    def can_poll(self,source,now):
+        return now>=self.state["health"].get(source,{}).get("retry_after",0)
     def report(self):
         rows=[]
         for r in self.state["books"]:
