@@ -1,0 +1,62 @@
+name: AURORA OKX public futures connectivity probe
+on:
+  push:
+    branches: [aurora-okx-probe-20261228]
+    paths: ['.github/workflows/aurora-okx-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe official OKX public SWAP market data
+        shell: bash
+        run: |
+          python3 -u - <<'PY'
+          import datetime, json, sys, time, urllib.request, urllib.error
+          root = 'https://www.okx.com/api/v5/'
+          symbol = 'BTC-USDT-SWAP'
+          def emit(event, **values):
+              print(json.dumps(dict(event=event, utc=datetime.datetime.now(datetime.timezone.utc).isoformat(), **values), ensure_ascii=False))
+          def get(path):
+              started = time.time()
+              try:
+                  with urllib.request.urlopen(root+path, timeout=8) as r:
+                      result = json.load(r)
+                      emit('HTTP', endpoint=path, status=r.status, api_code=result.get('code'), api_msg=result.get('msg'), elapsed_ms=round((time.time()-started)*1000))
+              except urllib.error.HTTPError as e:
+                  emit('HTTP_ERROR', endpoint=path, status=e.code, detail=e.read(512).decode('utf-8','replace'))
+                  raise
+              if result.get('code') != '0' or not result.get('data'):
+                  raise ValueError('API error or empty result')
+              return result['data']
+          try:
+              i=get('public/instruments?instType=SWAP&instId='+symbol)[0]
+              emit('INSTRUMENT', **{k:i.get(k) for k in ('instId','instType','state','ctType','ctVal','ctMult','ctValCcy','settleCcy','lotSz','minSz')})
+              assert i['instId']==symbol and i['instType']=='SWAP' and i['ctType']=='linear' and i['settleCcy']=='USDT' and i['state']=='live'
+              b=get('market/books?instId='+symbol+'&sz=20')[0]
+              book_age=round(time.time()-float(b['ts'])/1000,3)
+              emit('BOOK', bid=b['bids'][0][:2], ask=b['asks'][0][:2], bid_levels=len(b['bids']), ask_levels=len(b['asks']), exchange_ts=b['ts'], age_s=book_age)
+              assert 0 < float(b['bids'][0][0]) < float(b['asks'][0][0]) and -2 <= book_age <= 5
+              m=get('public/mark-price?instType=SWAP&instId='+symbol)[0]
+              mark_age=round(time.time()-float(m['ts'])/1000,3)
+              emit('MARK', symbol=m['instId'], mark=m['markPx'], exchange_ts=m['ts'], age_s=mark_age)
+              assert m['instId']==symbol and float(m['markPx'])>0 and -2 <= mark_age <= 5
+              f=get('public/funding-rate?instId='+symbol)[0]
+              emit('FUNDING', symbol=f['instId'], rate=f['fundingRate'], funding_time=f['fundingTime'], next_funding_time=f.get('nextFundingTime'))
+              assert f['instId']==symbol
+              c=get('market/candles?instId='+symbol+'&bar=1m&limit=65')
+              closed=[v for v in c if v[8]=='1']
+              emit('CANDLES', count=len(c), closed_count=len(closed), newest_closed=closed[0][:5] if closed else None)
+              assert len(closed)>=60
+              tiers=get('public/position-tiers?instType=SWAP&tdMode=isolated&instFamily=BTC-USDT')
+              matched=[r for r in tiers if r.get('instFamily',r.get('uly'))=='BTC-USDT']
+              emit('TIERS', count=len(matched), first_three=[{k:r.get(k) for k in ('tier','minSz','maxSz','maxLever','imr','mmr')} for r in matched[:3]])
+              assert matched
+              emit('RESULT', success=True, note='Public data only; no account, orders, trading or relay.')
+          except Exception as e:
+              emit('RESULT', success=False, error_type=type(e).__name__, error=str(e)[:300])
+              sys.exit(1)
+          PY
