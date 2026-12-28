@@ -1648,6 +1648,10 @@
   [
    1798479919,
    4235140.21
+  ],
+  [
+   1798480818,
+   4235140.21
   ]
  ],
  "daily": {
@@ -1684,13 +1688,13 @@
    "ob_nav_est": 4235140.21,
    "cash": 4235140.21,
    "positions": 0,
-   "ts": "2026-12-28T17:45:19.268836+00:00"
+   "ts": "2026-12-28T18:00:18.253426+00:00"
   }
  },
- "runs": 339,
+ "runs": 340,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T17:45:19.268785+00:00",
+ "last_run": "2026-12-28T18:00:18.253376+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4235140.21,
@@ -3680,6 +3684,14 @@
    "bar": "2026-12-28T16:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798480818.0779033,
+   "market": "KRW-HOME",
+   "price": 20.3,
+   "bar": "2026-12-28T17:00:00",
+   "momentum": false,
+   "breakout": true
   }
  ],
  "pause_day": "2026-12-26",
@@ -5631,6 +5643,16 @@
    "checked": [
     "KRW-CTC",
     "KRW-MEME2"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798480818.0779033,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-CTC"
    ],
    "confirmed": [],
    "opened": []
@@ -7857,11 +7879,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798479919.4627943
+   "at": 1798480818.4618902
   },
   "Gate": {
    "fresh": 1028,
-   "at": 1798479920.5219002
+   "at": 1798480819.5108395
   }
  }
 }
