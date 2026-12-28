@@ -1390,6 +1390,10 @@
   [
    1798429520,
    4310427.73
+  ],
+  [
+   1798430420,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1419,13 +1423,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T03:45:20.318079+00:00"
+   "ts": "2026-12-28T04:00:19.994707+00:00"
   }
  },
- "runs": 283,
+ "runs": 284,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T03:45:20.318019+00:00",
+ "last_run": "2026-12-28T04:00:19.994650+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2886,7 +2890,9 @@
    "price": 53.7,
    "bar": "2026-12-28T01:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.005586592178770999,
+   "age": 4497
   },
   {
    "at": 1798426819.6154735,
@@ -2917,6 +2923,46 @@
    "market": "KRW-B3",
    "price": 0.494,
    "bar": "2026-12-28T02:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798430418.7797658,
+   "market": "KRW-META2",
+   "price": 3640.0,
+   "bar": "2026-12-28T03:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798430418.7797658,
+   "market": "KRW-AXIS",
+   "price": 98.3,
+   "bar": "2026-12-28T03:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798430418.7797658,
+   "market": "KRW-VTHO",
+   "price": 0.548,
+   "bar": "2026-12-28T03:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798430418.7797658,
+   "market": "KRW-B3",
+   "price": 0.493,
+   "bar": "2026-12-28T03:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798430418.7797658,
+   "market": "KRW-HOME",
+   "price": 13.0,
+   "bar": "2026-12-28T03:00:00",
    "momentum": true,
    "breakout": false
   }
@@ -4192,6 +4238,20 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798430418.7797658,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-META2",
+    "KRW-AXIS",
+    "KRW-VTHO",
+    "KRW-B3",
+    "KRW-HOME"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -5397,16 +5457,74 @@
     "bid_size": 91.0,
     "ask_size": 243.0
    }
+  },
+  {
+   "venue": "OKX",
+   "asset": "AXIS",
+   "bar": "2026-12-28T03:00:00",
+   "at": 1798430420.3980637,
+   "start": {
+    "contract": "AXIS-USDT-SWAP",
+    "bid": 0.07264,
+    "ask": 0.07271,
+    "ts": 1798430419.17,
+    "bid_size": 70.0,
+    "ask_size": 50.0
+   }
+  },
+  {
+   "venue": "OKX",
+   "asset": "HOME",
+   "bar": "2026-12-28T03:00:00",
+   "at": 1798430420.3980637,
+   "start": {
+    "contract": "HOME-USDT-SWAP",
+    "bid": 0.009628,
+    "ask": 0.00963,
+    "ts": 1798430419.209,
+    "bid_size": 207.0,
+    "ask_size": 927.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "VTHO",
+   "bar": "2026-12-28T03:00:00",
+   "at": 1798430421.8244426,
+   "start": {
+    "contract": "VTHO_USDT",
+    "bid": 0.0004012,
+    "ask": 0.0004015,
+    "ts": 1798430420.826,
+    "bid_size": 4959.0,
+    "ask_size": 312.0,
+    "funding_snapshot": "-0.0065714"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOME",
+   "bar": "2026-12-28T03:00:00",
+   "at": 1798430421.8244426,
+   "start": {
+    "contract": "HOME_USDT",
+    "bid": 0.009614,
+    "ask": 0.009617,
+    "ts": 1798430420.826,
+    "bid_size": 1.0,
+    "ask_size": 917.0,
+    "funding_snapshot": "0.0000231"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798429520.607233
+   "at": 1798430420.3970344
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798429521.821861
+   "at": 1798430421.8227243
   }
  }
 }
