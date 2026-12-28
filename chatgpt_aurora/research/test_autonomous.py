@@ -81,6 +81,25 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(c.can_poll("binance",101))
             self.assertTrue(c.can_poll("okx",3700))
             self.assertEqual(c.state["health"]["okx"]["http_status"],403)
+    def test_public_client_identifies_itself(self):
+        from io import BytesIO
+        with patch("autonomous.urllib.request.urlopen",return_value=BytesIO(b'{"code":"0","data":[{"instId":"BTC-USDT-SWAP"}]}')) as get:
+            self.assertEqual(a.okx_get("public/instruments")[0]["instId"],a.SYMBOL)
+        req=get.call_args.args[0]
+        self.assertEqual(req.get_header("User-agent"),a.OKX_CLIENT)
+        self.assertEqual(req.get_header("Accept"),"application/json")
+        self.assertEqual(req.full_url,"https://www.okx.com/api/v5/public/instruments")
+    def test_one_corrected_client_probe_preserves_backoff(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"state.json";b=a.Books(p)
+            b.state["health"]["okx"]={"ok":False,"http_status":403,"retry_after":3700}
+            b.save();c=a.Books(p)
+            self.assertTrue(c.can_poll("okx",101))
+            with patch("autonomous.time.time",return_value=101):
+                c.failure("okx",urllib.error.HTTPError("https://www.okx.com/api/v5/public/instruments",403,"Forbidden",{},None))
+            c.save();z=a.Books(p)
+            self.assertFalse(z.can_poll("okx",102))
+            self.assertEqual(z.state["health"]["okx"]["client"],a.OKX_CLIENT)
     def test_okx_quantity_conversion(self):
         inst=dict(instId=a.SYMBOL,ctType="linear",settleCcy="USDT",ctValCcy="BTC",state="live",
                   ctVal=".01",ctMult="1",lotSz="1",minSz="1")

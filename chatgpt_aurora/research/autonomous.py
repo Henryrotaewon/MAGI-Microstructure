@@ -5,6 +5,7 @@ from pathlib import Path
 import forward
 
 SYMBOL="BTC-USDT-SWAP"
+OKX_CLIENT="MAGI-AURORA-PublicDataProbe/1.0"
 MODEL="futures-shadow-v1"
 LEVERAGES=(1,8,10,20,50,75)
 FEE=forward.FEE  # conservative research assumption, NOT a verified Binance account fee
@@ -13,7 +14,10 @@ STOP=forward.STOP
 MAX_GAP=90
 
 def okx_get(path):
-    with urllib.request.urlopen("https://www.okx.com/api/v5/"+path,timeout=5) as r:
+    # Identify this application honestly, as recommended for Cloudflare 1010.
+    request=urllib.request.Request("https://www.okx.com/api/v5/"+path,
+        headers={"User-Agent":OKX_CLIENT,"Accept":"application/json"})
+    with urllib.request.urlopen(request,timeout=5) as r:
         j=json.load(r)
     if j.get("code")!="0" or not j.get("data"):
         raise ValueError("OKX API rejected or empty: "+str(j.get("code")))
@@ -195,6 +199,10 @@ class Books:
         self.state["books"]=working
         self.state["health"][source]=dict(ok=True,t=o["t"],mark=o["mark"],
               next_funding=o["next_funding"],book_age_s=round(o["t"]-o["book_t"],3),mark_age_s=round(o["t"]-o["mark_t"],3),max_leverage=max(x["lever"] for x in o["meta"]["tiers"]) if source=="okx" else None)
+        if source=="okx":
+            self.state["health"][source].update(client=OKX_CLIENT,contract_unit=o["meta"]["unit"],
+                min_contracts=o["meta"]["minimum"],lot_contracts=o["meta"]["lot"],tier_checked_at=o["meta_t"],
+                first_tier=min(o["meta"]["tiers"],key=lambda x:x["max"]))
     def failure(self,source,e):
         prev=self.state["health"].get(source,{})
         code=getattr(e,"code",None);now=time.time()
@@ -203,8 +211,13 @@ class Books:
         self.state["health"][source]=dict(ok=False,t=now,last_good=prev.get("t") if prev.get("ok") else prev.get("last_good"),
                                           error=(type(e).__name__+": "+str(e))[:180],http_status=code,
                                           endpoint=endpoint or None,retry_after=retry_after)
+        if source=="okx": self.state["health"][source]["client"]=OKX_CLIENT
     def can_poll(self,source,now):
-        return now>=self.state["health"].get(source,{}).get("retry_after",0)
+        h=self.state["health"].get(source,{})
+        # One validation of the corrected client after old anonymous-client 403.
+        # Any repeated denial is recorded with the new client, so hourly backoff applies.
+        if source=="okx" and h.get("http_status")==403 and "client" not in h: return True
+        return now>=h.get("retry_after",0)
     def report(self):
         rows=[]
         for r in self.state["books"]:
