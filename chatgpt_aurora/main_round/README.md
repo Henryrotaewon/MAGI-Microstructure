@@ -83,3 +83,30 @@ round start or reset is implemented.
 Self-tests: 13 additional scenarios; existing reference tests retained.
 Not an official common-test pass. No production deployment, ledger edits,
 fund allocation, or paid resources. Candidate remains blocked for scoring.
+
+## 2026-12-29 durable spot fixture integration
+
+`durable_spot.py` joins the common fixed fee table, executable depth accounting,
+individual coin quantities, transfer locking and the local candidate journal.
+Each command stores full inputs and its independently recomputable output;
+a restart reruns commands from the 5M genesis and compares every derived state.
+Reopening preserves depth consumed on the same snapshot, locked transfers
+and command IDs. A rehashed fake output is rejected by accounting replay.
+A process lock prevents two normal candidate writers from concurrently
+appending against an old state. No production state path or order route.
+The candidate is domestic KRW spot only (Upbit/Bithumb); other products
+fail closed. Initial cash allocation across those venues must total 5M.
+Valuation requires sufficient remaining executable depth and charges exit
+costs; locked coin is valued once at destination (candidate assumption);
+missing/stale/insufficient quotes fail rather than synthesizing NAV.
+MinuteFX remains the circulation proposal, not a verified live adapter.
+MDD requires matching post-fill samples, hourly/start/end and 07:30 records
+when completing a round. Missing sample prevents certified completeness.
+
+Local new integration tests: 10; total local tests: 90 (19 engine + 24 research
++ 24 preflight v1 + 13 readiness v2 + 10 durable fixture). No official common
+fixture, live feed adapter, actual network data, runtime disk persistence
+or independent public anchor has been verified. Full replay per event is
+O(n), so production throughput/checkpoint design remains required.
+Spot-only unit tests do not validate derivatives. Product eligibility
+remains blocked pending host rules and formal shared testing.
