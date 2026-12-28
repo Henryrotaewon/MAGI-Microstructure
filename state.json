@@ -1378,6 +1378,10 @@
   [
    1798426820,
    4310427.73
+  ],
+  [
+   1798427723,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1407,13 +1411,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T03:00:19.857068+00:00"
+   "ts": "2026-12-28T03:15:22.815954+00:00"
   }
  },
- "runs": 280,
+ "runs": 281,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T03:00:19.857010+00:00",
+ "last_run": "2026-12-28T03:15:22.815898+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2891,6 +2895,22 @@
    "bar": "2026-12-28T02:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798427721.8403485,
+   "market": "KRW-AXIS",
+   "price": 99.1,
+   "bar": "2026-12-28T02:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798427721.8403485,
+   "market": "KRW-B3",
+   "price": 0.494,
+   "bar": "2026-12-28T02:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -4128,6 +4148,18 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798427721.8403485,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-VTHO",
+    "KRW-AXIS",
+    "KRW-B3"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -5319,16 +5351,30 @@
     "ask_size": 5552.0,
     "funding_snapshot": "-0.007977"
    }
+  },
+  {
+   "venue": "OKX",
+   "asset": "AXIS",
+   "bar": "2026-12-28T02:00:00",
+   "at": 1798427723.0897305,
+   "start": {
+    "contract": "AXIS-USDT-SWAP",
+    "bid": 0.07279,
+    "ask": 0.07286,
+    "ts": 1798427722.07,
+    "bid_size": 91.0,
+    "ask_size": 243.0
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798426820.218392
+   "at": 1798427723.0888345
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798426821.7455351
+   "at": 1798427724.3890758
   }
  }
 }
