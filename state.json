@@ -9,8 +9,8 @@
    "entry_mid": 96.95,
    "cost": 1077606.9320319341,
    "ts": 1798440320.4850655,
-   "peak": 96.99999999999999,
-   "last": 96.9,
+   "peak": 97.1,
+   "last": 97.1,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.103,
    "entry_impact_bps": 5.2,
@@ -1464,6 +1464,10 @@
   [
    1798440320,
    4307703.13
+  ],
+  [
+   1798441220,
+   4309921.66
   ]
  ],
  "daily": {
@@ -1489,20 +1493,20 @@
    "ts": "2026-12-27T14:45:18.018002+00:00"
   },
   "2026-12-28": {
-   "nav": 4307703.13,
-   "ob_nav_est": 4306620.92,
+   "nav": 4309921.66,
+   "ob_nav_est": 4311570.31,
    "cash": 3232820.8,
    "positions": 1,
-   "ts": "2026-12-28T06:45:20.485153+00:00"
+   "ts": "2026-12-28T07:00:20.493847+00:00"
   }
  },
- "runs": 295,
+ "runs": 296,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T06:45:20.485089+00:00",
+ "last_run": "2026-12-28T07:00:20.493789+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4306620.92,
+ "ob_nav_est": 4311570.31,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -3153,6 +3157,30 @@
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798441219.481961,
+   "market": "KRW-META2",
+   "price": 3407.0,
+   "bar": "2026-12-28T06:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798441219.481961,
+   "market": "KRW-POD",
+   "price": 453.0,
+   "bar": "2026-12-28T06:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798441219.481961,
+   "market": "KRW-HOLO",
+   "price": 47.4,
+   "bar": "2026-12-28T06:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -4601,6 +4629,18 @@
    "opened": [
     "KRW-AXIS"
    ]
+  },
+  {
+   "at": 1798441219.481961,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-META2",
+    "KRW-POD",
+    "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -6071,16 +6111,31 @@
     "bid_size": 677.0,
     "ask_size": 271.0
    }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HOLO",
+   "bar": "2026-12-28T06:00:00",
+   "at": 1798441222.0917928,
+   "start": {
+    "contract": "HOLO_USDT",
+    "bid": 0.0349,
+    "ask": 0.03495,
+    "ts": 1798441221.246,
+    "bid_size": 6779.0,
+    "ask_size": 53.0,
+    "funding_snapshot": "-0.0033974"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798440320.7535527
+   "at": 1798441220.8225753
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798440322.099472
+   "at": 1798441222.0903683
   }
  }
 }
