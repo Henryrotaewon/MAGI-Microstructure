@@ -1430,6 +1430,10 @@
   [
    1798438521,
    4310427.73
+  ],
+  [
+   1798439420,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1459,13 +1463,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T06:15:20.684030+00:00"
+   "ts": "2026-12-28T06:30:20.187479+00:00"
   }
  },
- "runs": 293,
+ "runs": 294,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T06:15:20.683968+00:00",
+ "last_run": "2026-12-28T06:30:20.187423+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -3111,6 +3115,14 @@
    "bar": "2026-12-28T05:00:00",
    "momentum": true,
    "breakout": false
+  },
+  {
+   "at": 1798439418.9393365,
+   "market": "KRW-POD",
+   "price": 460.0,
+   "bar": "2026-12-28T05:00:00",
+   "momentum": true,
+   "breakout": false
   }
  ],
  "pause_day": "2026-12-26",
@@ -4520,6 +4532,20 @@
    "regime_ok": true,
    "paused": false,
    "checked": [
+    "KRW-META2",
+    "KRW-VTHO",
+    "KRW-AXIS",
+    "KRW-B3"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798439418.9393365,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-POD",
     "KRW-META2",
     "KRW-VTHO",
     "KRW-AXIS",
@@ -6001,11 +6027,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798438520.9988725
+   "at": 1798439420.4945157
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798438522.3102856
+   "at": 1798439422.3398306
   }
  }
 }
