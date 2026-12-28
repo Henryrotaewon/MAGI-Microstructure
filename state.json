@@ -1366,6 +1366,10 @@
   [
    1798424120,
    4310427.73
+  ],
+  [
+   1798425021,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1395,13 +1399,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T02:15:20.173188+00:00"
+   "ts": "2026-12-28T02:30:20.767406+00:00"
   }
  },
- "runs": 277,
+ "runs": 278,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T02:15:20.173135+00:00",
+ "last_run": "2026-12-28T02:30:20.767362+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -4057,6 +4061,17 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798425020.323017,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-VTHO",
+    "KRW-META2"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -5204,7 +5219,8 @@
     "bid_size": 414.0,
     "ask_size": 5541.0,
     "funding_snapshot": "-0.0078989"
-   }
+   },
+   "status": "missing"
   },
   {
    "venue": "Gate",
@@ -5225,11 +5241,11 @@
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798424120.51711
+   "at": 1798425021.0970929
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798424121.841873
+   "at": 1798425022.5971756
   }
  }
 }
