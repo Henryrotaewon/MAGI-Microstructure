@@ -1358,6 +1358,10 @@
   [
    1798422317,
    4310427.73
+  ],
+  [
+   1798423216,
+   4310427.73
   ]
  ],
  "daily": {
@@ -1387,13 +1391,13 @@
    "ob_nav_est": 4310427.73,
    "cash": 4310427.73,
    "positions": 0,
-   "ts": "2026-12-28T01:45:16.541932+00:00"
+   "ts": "2026-12-28T02:00:16.313214+00:00"
   }
  },
- "runs": 275,
+ "runs": 276,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T01:45:16.541884+00:00",
+ "last_run": "2026-12-28T02:00:16.313167+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
  "ob_nav_est": 4310427.73,
@@ -2821,6 +2825,22 @@
    "bar": "2026-12-28T00:00:00",
    "momentum": true,
    "breakout": true
+  },
+  {
+   "at": 1798423215.9832103,
+   "market": "KRW-VTHO",
+   "price": 0.586,
+   "bar": "2026-12-28T01:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798423215.9832103,
+   "market": "KRW-META2",
+   "price": 3504.0,
+   "bar": "2026-12-28T01:00:00",
+   "momentum": true,
+   "breakout": true
   }
  ],
  "pause_day": "2026-12-26",
@@ -4005,6 +4025,17 @@
    ],
    "confirmed": [],
    "opened": []
+  },
+  {
+   "at": 1798423215.9832103,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-VTHO",
+    "KRW-META2"
+   ],
+   "confirmed": [],
+   "opened": []
   }
  ],
  "overseas_shadow": [
@@ -5153,16 +5184,31 @@
     "ask_size": 5541.0,
     "funding_snapshot": "-0.0078989"
    }
+  },
+  {
+   "venue": "Gate",
+   "asset": "VTHO",
+   "bar": "2026-12-28T01:00:00",
+   "at": 1798423217.5345068,
+   "start": {
+    "contract": "VTHO_USDT",
+    "bid": 0.0004238,
+    "ask": 0.0004239,
+    "ts": 1798423216.939,
+    "bid_size": 14561.0,
+    "ask_size": 5105.0,
+    "funding_snapshot": "-0.0107453"
+   }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798422316.7314947
+   "at": 1798423216.5309863
   },
   "Gate": {
    "fresh": 1029,
-   "at": 1798422317.7786014
+   "at": 1798423217.5319927
   }
  }
 }
