@@ -10,7 +10,7 @@
    "cost": 1077439.349634532,
    "ts": 1798461020.109526,
    "peak": 50.3,
-   "last": 48.3,
+   "last": 48.1,
    "exec_mode": "orderbook_vwap",
    "entry_spread_pct": 0.207,
    "entry_impact_bps": 10.4,
@@ -1593,6 +1593,10 @@
   [
    1798465518,
    4308142.32
+  ],
+  [
+   1798466421,
+   4303687.56
   ]
  ],
  "daily": {
@@ -1618,20 +1622,20 @@
    "ts": "2026-12-27T14:45:18.018002+00:00"
   },
   "2026-12-28": {
-   "nav": 4308142.32,
-   "ob_nav_est": 4308680.5,
+   "nav": 4303687.56,
+   "ob_nav_est": 4304797.34,
    "cash": 3232318.05,
    "positions": 1,
-   "ts": "2026-12-28T13:45:17.529872+00:00"
+   "ts": "2026-12-28T14:00:21.071371+00:00"
   }
  },
- "runs": 323,
+ "runs": 324,
  "errors": [],
  "start_ts": 1798128709.8709612,
- "last_run": "2026-12-28T13:45:17.529810+00:00",
+ "last_run": "2026-12-28T14:00:21.071306+00:00",
  "strategy_version": "v5-reclaim-2026-12-27",
  "last_skipped_liquidity": [],
- "ob_nav_est": 4308680.5,
+ "ob_nav_est": 4304797.34,
  "shadow_1h": [
   {
    "at": 1798246815.497822,
@@ -3499,13 +3503,41 @@
    "price": 48.4,
    "bar": "2026-12-28T12:00:00",
    "momentum": true,
-   "breakout": false
+   "breakout": false,
+   "gross": -0.00619834710743794,
+   "age": 3602
   },
   {
    "at": 1798462818.585671,
    "market": "KRW-HOLO",
    "price": 50.8,
    "bar": "2026-12-28T12:00:00",
+   "momentum": true,
+   "breakout": false,
+   "gross": -0.021653543307086465,
+   "age": 3602
+  },
+  {
+   "at": 1798466420.7099667,
+   "market": "KRW-TRUST",
+   "price": 135.0,
+   "bar": "2026-12-28T13:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798466420.7099667,
+   "market": "KRW-CAP",
+   "price": 141.0,
+   "bar": "2026-12-28T13:00:00",
+   "momentum": true,
+   "breakout": false
+  },
+  {
+   "at": 1798466420.7099667,
+   "market": "KRW-HYPER",
+   "price": 48.1,
+   "bar": "2026-12-28T13:00:00",
    "momentum": true,
    "breakout": false
   }
@@ -5277,6 +5309,17 @@
    "paused": false,
    "checked": [
     "KRW-HOLO"
+   ],
+   "confirmed": [],
+   "opened": []
+  },
+  {
+   "at": 1798466420.7099667,
+   "regime_ok": true,
+   "paused": false,
+   "checked": [
+    "KRW-TRUST",
+    "KRW-CAP"
    ],
    "confirmed": [],
    "opened": []
@@ -7216,17 +7259,102 @@
     "bid_size": 7598.0,
     "ask_size": 8149.0,
     "funding_snapshot": "-0.0123312"
+   },
+   "status": "observed",
+   "end": {
+    "contract": "HOLO_USDT",
+    "bid": 0.03656,
+    "ask": 0.03659,
+    "ts": 1798466421.404,
+    "bid_size": 1.0,
+    "ask_size": 2121.0,
+    "funding_snapshot": "-0.0095248"
+   },
+   "short_move": 0.011081081081081079,
+   "stress_before_funding": 0.00909216216216216
+  },
+  {
+   "venue": "OKX",
+   "asset": "TRUST",
+   "bar": "2026-12-28T13:00:00",
+   "at": 1798466421.4746318,
+   "start": {
+    "contract": "TRUST-USDT-SWAP",
+    "bid": 0.09961,
+    "ask": 0.0997,
+    "ts": 1798466421.068,
+    "bid_size": 217.0,
+    "ask_size": 2.0
+   }
+  },
+  {
+   "venue": "OKX",
+   "asset": "CAP",
+   "bar": "2026-12-28T13:00:00",
+   "at": 1798466421.4746318,
+   "start": {
+    "contract": "CAP-USDT-SWAP",
+    "bid": 0.10377,
+    "ask": 0.10383,
+    "ts": 1798466420.992,
+    "bid_size": 14.0,
+    "ask_size": 5.0
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "TRUST",
+   "bar": "2026-12-28T13:00:00",
+   "at": 1798466422.5991268,
+   "start": {
+    "contract": "TRUST_USDT",
+    "bid": 0.09983,
+    "ask": 0.09995,
+    "ts": 1798466421.404,
+    "bid_size": 77.0,
+    "ask_size": 5192.0,
+    "funding_snapshot": "0.000417"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "CAP",
+   "bar": "2026-12-28T13:00:00",
+   "at": 1798466422.5991268,
+   "start": {
+    "contract": "CAP_USDT",
+    "bid": 0.10384,
+    "ask": 0.10391,
+    "ts": 1798466421.404,
+    "bid_size": 151.0,
+    "ask_size": 119.0,
+    "funding_snapshot": "0.0001106"
+   }
+  },
+  {
+   "venue": "Gate",
+   "asset": "HYPER",
+   "bar": "2026-12-28T13:00:00",
+   "at": 1798466422.5991268,
+   "start": {
+    "contract": "HYPER_USDT",
+    "bid": 0.0355,
+    "ask": 0.0356,
+    "ts": 1798466421.404,
+    "bid_size": 4489.0,
+    "ask_size": 12444.0,
+    "funding_snapshot": "-0.0035621"
    }
   }
  ],
  "overseas_health": {
   "OKX": {
    "fresh": 560,
-   "at": 1798465517.7355723
+   "at": 1798466421.4737542
   },
   "Gate": {
    "fresh": 1028,
-   "at": 1798465518.9196868
+   "at": 1798466422.5976543
   }
  }
 }
