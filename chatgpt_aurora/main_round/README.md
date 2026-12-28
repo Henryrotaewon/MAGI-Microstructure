@@ -48,3 +48,38 @@ been provided/run. Next: consume the actual shared rate/config/fixture version,
 add public-source adapters and durable independent main-round paper state;
 compare exact balances, publish missing assumptions and eligibility before the
 deadline. Do not deploy the candidate as an official runner.
+
+## 2026-12-29 readiness v2 — early-start preparation
+
+The latest locked final rules supersede the older reference routines in
+`preflight.py` for MDD and fee selection. `readiness_v2.py` is the new
+isolated candidate API. The published schedule is unchanged; a host-authorized
+alternative window can be supplied without source edits. An eligible window is
+only a pure check, not an activation, and requires explicit host start, common
+test, runtime verification, disclosure and preliminary archive. No automatic
+round start or reset is implemented.
+
+- Fixed host rates: Upbit KRW spot / Binance USDT linear / OKX USDT linear
+  0.05%; Bithumb KRW spot 0.25%; all plus 0.05% per side. Unknown products block.
+- Circulation FX proposal: previous completed 1-minute USDT/KRW close,
+  Upbit first, Bithumb only with recorded primary failure. Public API retrieval
+  and final shared-source verification still required.
+- Start, hourly, post-fill, and ending NAV are used for MDD; 07:30 snapshots
+  are also required in the journal but not included in the host's MDD series.
+  Completeness validates hourly/daily grid and caller-supplied fill timestamps.
+- Ranking: highest remaining return anchors each 1 percentage-point group,
+  MDD orders the group; zero NAV with a submitted ledger receives placement,
+  DQ/missing ledger gets zero. Exact identical return and MDD blocks for host
+  decision; equal MDD but different return uses return as secondary.
+- CandidateJournal: local fsync, single-writer locking, hash chaining, reopening
+  and verification against optional external head. Deliberate tail truncation
+  without external trusted head cannot be detected. Generic event journal,
+  not a production/accounting replay; real trade ingestion, balance recomputation,
+  external anchor, correction semantics and common audit schema still required.
+- Research cost_gate: evaluates supplied win probability and target/stop
+  after round-trip fees/slippage for either direction. Synthetic tests only;
+  no empirical probability calibration, live execution, or strategy promotion.
+
+Self-tests: 13 additional scenarios; existing reference tests retained.
+Not an official common-test pass. No production deployment, ledger edits,
+fund allocation, or paid resources. Candidate remains blocked for scoring.
