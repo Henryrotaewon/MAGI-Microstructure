@@ -15,6 +15,7 @@ SCHEDULE_NOTICE_URL = "https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c
 # Fee schedule and historical shadow ledger identity unchanged; scoring revision separate.
 RULES_VERSION = "henry-2026-12-29"
 SCORING_RULES_VERSION = "henry-2026-12-29-final-2049"
+HOST_MDD_RULES_VERSION = "henry-2026-12-30-0016"
 FIXED_RATES = {
     ("upbit", "spot", "KRW"): D("0.0005"),
     ("bithumb", "spot", "KRW"): D("0.0025"),
@@ -96,7 +97,7 @@ def schedule(windows=None):
     return windows
 
 
-def nav_snapshots(window, observations, *, complete=False, fills=()):
+def nav_snapshots(window, observations, *, complete=False, fills=(), allow_pending_fx=False):
     """Confirmed ranked MDD: start/hour/fill/07:30/end, all required slots.
     fills is the sequence of actual fill timestamps; caller must supply all fills.
     Existing journal bytes remain unchanged; the derived scoring revision is explicit.
@@ -110,7 +111,13 @@ def nav_snapshots(window, observations, *, complete=False, fills=()):
     seen_fills = []
     for at, kind, nav, fx in observations:
         at = aware(at)
-        nav, fx = dec(nav), dec(fx, positive=True)
+        nav = dec(nav)
+        # Only explicitly provided, already-computed KRW NAV may use missing FX.
+        # Default remains strict for pinned historical fixtures.
+        if fx is None:
+            require(allow_pending_fx, "unresolved FX")
+        else:
+            fx = dec(fx, positive=True)
         require(window.starts <= at <= window.ends and nav >= 0, "out-of-window or negative NAV")
         require(last is None or at >= last, "unordered snapshots")
         if last is None:

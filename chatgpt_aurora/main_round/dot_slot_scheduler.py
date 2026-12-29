@@ -108,10 +108,24 @@ class Scheduler:
             out.update(mark=mark,mark_head=markhead,score_eligible=False,recovered_pending=False)
             return out
 
+class HostMDDShadowScheduler(Scheduler):
+    """Opt-in rehearsal of host expiry policy. Legacy shadow evidence preserved."""
+    def settle(self,target,reference):
+        try:
+            return super().settle(target,reference)
+        except Blocked as exc:
+            if str(exc)!="FX grace missed; unresolved mark retained; no backfill":
+                raise
+            observed=self.clock()
+            require(observed>reference+FX_GRACE,"hold must be after the grace boundary")
+            held,head=self.runner.hold_fx("hold:"+target,target,observed)
+            return dict(held=held,head=head,score_eligible=False)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root");p.add_argument("--shadow-next-hour",action="store_true");p.add_argument("--window",type=Path)
     p.add_argument("--expected-head");p.add_argument("--max-wait",type=float,default=180)
+    p.add_argument("--host-mdd-shadow",action="store_true",help="opt-in rehearsal of 12/30 pending MDD policy")
     p.add_argument("--held-shadow",action="store_true",help="explicit one-holding rehearsal, no new orders")
     a=p.parse_args()
     root=Path(a.root);require(root.name=="aurora-shadow-r1","fixed rehearsal root")
@@ -130,7 +144,8 @@ def main():
                 and (root/"aurora-candidate-r1.jsonl").is_file(),"restart needs existing shadow journal and anchor")
         data=json.loads(a.window.read_text())
         window=RoundWindow(data["number"],timestamp(data["starts"]),timestamp(data["ends"]),data["approval_ref"])
-    s=Scheduler(root,window,allow_one_holding=a.held_shadow)
+    klass=HostMDDShadowScheduler if a.host_mdd_shadow else Scheduler
+    s=klass(root,window,allow_one_holding=a.held_shadow)
     if not a.shadow_next_hour:s.runner.replay(a.expected_head)
     print(canonical(s.run_next(a.max_wait)))
 if __name__=="__main__":main()
