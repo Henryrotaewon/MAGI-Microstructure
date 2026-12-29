@@ -6,7 +6,7 @@ from base64 import b64decode, b64encode
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-import json, os, re, tempfile
+import json, os, re, tempfile, zlib, shutil
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPRedirectHandler, Request
@@ -17,8 +17,30 @@ from dot_public_upbit import payload, millis, upbit_quote, upbit_minute_fx
 HOST = {"upbit": "https://api.upbit.com", "bithumb": "https://api.bithumb.com"}
 MAX_BYTES = 1024 * 1024
 FX_MARKET = "KRW-USDT"
+CHUNK = 24000
+
+def body_limit(venue,kind):
+    return 2*MAX_BYTES if (venue,kind)==("binance","instrument") else MAX_BYTES
+
+def unpack_large(data, limit):
+    z=zlib.decompressobj()
+    raw=z.decompress(data,limit+1)
+    require(len(raw)<=limit and z.eof and not z.unconsumed_tail and not z.unused_data,
+            "oversized or invalid compressed evidence")
+    return raw
 
 def url_for(venue, kind, market):
+    if venue == "binance":
+        require(isinstance(market,str) and re.fullmatch(r"[A-Z0-9]+USDT",market),
+                "only USDT linear futures public evidence")
+        paths = {
+            "instrument": "/fapi/v1/exchangeInfo",
+            "swap_book": "/fapi/v1/depth?symbol="+market+"&limit=20",
+            "mark": "/fapi/v1/premiumIndex?symbol="+market,
+            "funding_history": "/fapi/v1/fundingRate?symbol="+market+"&limit=5",
+        }
+        require(kind in paths,"unapproved Binance endpoint")
+        return "https://fapi.binance.com"+paths[kind]
     if venue == "okx":
         require(isinstance(market,str) and re.fullmatch(r"[A-Z0-9]+-USDT-SWAP",market),
                 "only USDT linear swap public evidence")
@@ -55,29 +77,34 @@ class Capture:
         require(aware(self.requested) <= aware(self.received), "request clock mismatch")
         require(type(self.status) is int and (self.status == 0 or 100 <= self.status <= 599),
                 "invalid HTTP status")
-        require(type(self.raw) is bytes and len(self.raw) <= MAX_BYTES, "bad body")
+        require(type(self.raw) is bytes and len(self.raw) <= body_limit(self.venue,self.kind), "bad body")
         require((self.status == 200 and not self.error) or
                 (self.status != 200 and isinstance(self.error,str) and bool(self.error)),
                 "failure evidence missing")
 
     def encode(self):
         self.validate()
+        body=(dict(raw_z=b64encode(zlib.compress(self.raw,9)).decode("ascii"))
+              if len(self.raw)>MAX_BYTES else dict(raw=b64encode(self.raw).decode("ascii")))
         return json.dumps(dict(venue=self.venue,kind=self.kind,market=self.market,url=self.url,
             requested=self.requested.isoformat(),received=self.received.isoformat(),status=self.status,
-            raw=b64encode(self.raw).decode("ascii"),raw_sha256=sha256(self.raw).hexdigest(),
+            **body,raw_sha256=sha256(self.raw).hexdigest(),
             error=self.error),sort_keys=True,separators=(",",":")).encode()
 
     @classmethod
     def decode(cls,data):
         try:
             item=json.loads(data)
-            raw=b64decode(item.pop("raw"),validate=True)
+            if "raw_z" in item:
+                require((item.get("venue"),item.get("kind"))==("binance","instrument"),"unexpected compressed source")
+                raw=unpack_large(b64decode(item.pop("raw_z"),validate=True),body_limit(item["venue"],item["kind"]))
+            else:raw=b64decode(item.pop("raw"),validate=True)
             require(item.pop("raw_sha256")==sha256(raw).hexdigest(),"raw altered")
             for k in ("requested","received"):item[k]=datetime.fromisoformat(item[k])
             result=cls(raw=raw,**item)
             require(result.encode()==data,"noncanonical evidence")
             return result
-        except (ValueError,TypeError,KeyError) as exc:
+        except (ValueError,TypeError,KeyError,zlib.error) as exc:
             raise Blocked("invalid evidence envelope") from exc
 
 class Archive:
@@ -89,6 +116,26 @@ class Archive:
         data=capture.encode()
         digest=sha256(data).hexdigest()
         target=self.path/(digest+".json")
+        # Only large Binance full exchangeInfo needs split portable files.
+        if len(capture.raw)>MAX_BYTES:
+            final=self.path/(digest+".parts")
+            tmp=Path(tempfile.mkdtemp(dir=self.path,prefix=".parts-"))
+            try:
+                for i,start in enumerate(range(0,len(data),CHUNK)):
+                    with (tmp/f"{i:04d}.part").open("xb") as f:
+                        f.write(data[start:start+CHUNK]);f.flush();os.fsync(f.fileno())
+                d=os.open(tmp,os.O_RDONLY)
+                try:os.fsync(d)
+                finally:os.close(d)
+                try:os.rename(tmp,final)
+                except OSError:
+                    require(final.is_dir() and self.read("sha256:"+digest).encode()==data,"split archive conflict")
+                d=os.open(self.path,os.O_RDONLY)
+                try:os.fsync(d)
+                finally:os.close(d)
+            finally:
+                if tmp.exists():shutil.rmtree(tmp)
+            return "sha256:"+digest
         fd,temp=tempfile.mkstemp(dir=self.path,prefix=".capture-")
         try:
             with os.fdopen(fd,"wb") as f:
@@ -105,7 +152,17 @@ class Archive:
 
     def read(self,ref):
         require(isinstance(ref,str) and re.fullmatch(r"sha256:[0-9a-f]{64}",ref),"bad evidence ID")
-        try:data=(self.path/(ref[7:]+".json")).read_bytes()
+        try:
+            target=self.path/(ref[7:]+".json")
+            parts=self.path/(ref[7:]+".parts")
+            require(not (target.exists() and parts.exists()),"ambiguous evidence")
+            if parts.is_dir():
+                files=sorted(parts.iterdir())
+                require(0<len(files)<=128 and all(p.name==f"{i:04d}.part" and p.is_file() and
+                        0<p.stat().st_size<=CHUNK and (i==len(files)-1 or p.stat().st_size==CHUNK)
+                        for i,p in enumerate(files)),"unclosed or malformed evidence parts")
+                data=b"".join(p.read_bytes() for p in files)
+            else:data=target.read_bytes()
         except OSError as exc:raise Blocked("missing evidence") from exc
         require(sha256(data).hexdigest()==ref[7:],"evidence altered")
         return Capture.decode(data)
@@ -119,17 +176,18 @@ def capture_public(archive,venue,kind,market,timeout=4):
     url=url_for(venue,kind,market)
     requested=datetime.now(timezone.utc)
     raw=b"";status=0;error=""
+    limit=body_limit(venue,kind)
     try:
         with build_opener(NoRedirect).open(Request(url,headers={"Accept":"application/json"}),timeout=timeout) as r:
-            status=r.status;raw=r.read(MAX_BYTES+1)
+            status=r.status;raw=r.read(limit+1)
             if status!=200:error="HTTP "+str(status)
     except HTTPError as exc:
         status=exc.code;error="HTTP "+str(status)
-        with exc:raw=exc.read(MAX_BYTES+1)
+        with exc:raw=exc.read(limit+1)
     except (URLError,TimeoutError,OSError) as exc:
         error=type(exc).__name__
     received=datetime.now(timezone.utc)
-    if len(raw)>MAX_BYTES:
+    if len(raw)>limit:
         # Discard oversized body explicitly; never treat it as a valid response.
         status=0;raw=b"";error="oversized response"
     return archive.save(Capture(venue,kind,market,url,requested,received,status,raw,error))

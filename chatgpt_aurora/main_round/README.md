@@ -423,3 +423,23 @@ exchange order, official score, strategy promotion or Railway operation.
   65,396,000 bid / 65,400,000 ask. Journal head
   e9ad8e6efb4dc7fdc2b3f30905cd40219130c4186642a9e58536daad6be60563.
   Not an official round, no strategy promotion.
+
+### 2026-12-29 18:58 KST — Binance USD-M public evidence verified, no promotion
+- Independent public GET candidate (exchangeInfo, depth, premiumIndex mark,
+  settled fundingRate history) from fapi.binance.com. Size-bounded (2MiB)
+  full public exchangeInfo compressed losslessly, chunked, hashed and
+  replayed; other sources retain original 1MiB limit. First attempt
+  explicitly failed size limit, not masqueraded as parsed information.
+- Second actual BTCUSDT capture: all four HTTP 200. Instrument tick 0.10,
+  LOT_SIZE / MARKET_LOT_SIZE step 0.001 BTC, minimum market qty 0.001 BTC,
+  min notional 50 USDT, exchangeInfo liquidationFee 0.012500. The fee field
+  is not a complete liquidation settlement. Top book 48650.00 / 48650.10
+  USDT, 4.101 / 8.424 BTC, exchange time 09:58:45.255Z; observed mark
+  48652.40000000. Last settled funding time 08:00Z, actual rate
+  0.00003271 and settlement mark 48492.46300725 USDT.
+- Replay verified both captures. Total 151 local tests, no official fixture.
+  Maintenance/notional brackets (user-data endpoint not accessed), all-in
+  liquidation settlement and durable integrated derivative accounting still
+  blocked. No scores or trades; do not use derivative until all gates pass.
+- Forward probe #5 (18:57 KST): both HOLD; BTC bid 65,387,000 / ask 65,407,000.
+  External head 5b70210427c07c6bed88f0c3406a1837c89b9fde0cf676db6f5cb4fb0183e254.

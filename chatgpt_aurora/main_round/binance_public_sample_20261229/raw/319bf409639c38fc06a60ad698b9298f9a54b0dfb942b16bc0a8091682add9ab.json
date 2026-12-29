@@ -1,0 +1,1 @@
+{"error":"oversized response","kind":"instrument","market":"BTCUSDT","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2026-12-29T09:58:04.903782+00:00","requested":"2026-12-29T09:58:01.538907+00:00","status":0,"url":"https://fapi.binance.com/fapi/v1/exchangeInfo","venue":"binance"}
