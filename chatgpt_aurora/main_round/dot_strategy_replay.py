@@ -128,7 +128,7 @@ def signal(strategy,history,position=None):
             choices.append((-momentum,m))
     return ("entry",max(choices)[1]) if choices else ("hold",None)
 
-def replay(times,series,start,end,strategy,impact=PRICE_IMPACT):
+def replay(times,series,start,end,strategy,impact=PRICE_IMPACT,*,decision=signal):
     require(start>=WARMUP and end-start==WINDOW,"invalid holdout")
     cash=SEED_KRW;holding=None;qty=ZERO;entry=ZERO;entry_cost=ZERO;entry_i=0
     peak=SEED_KRW;draw=ZERO;trades=[];closed=0;wins=0
@@ -137,7 +137,7 @@ def replay(times,series,start,end,strategy,impact=PRICE_IMPACT):
     for i in range(start,end):
         hist={m:series[m][:i-1] for m in MARKETS}
         pos=(holding,entry,i-entry_i) if holding else None
-        action,m=signal(strategy,hist,pos)
+        action,m=decision(strategy,hist,pos)
         if action=="exit":
             price=series[m][i][1]*(1-impact)
             gross=qty*price;net=gross*(1-FEE_EXTRA);pnl=net-entry_cost

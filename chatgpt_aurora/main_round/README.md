@@ -443,3 +443,22 @@ exchange order, official score, strategy promotion or Railway operation.
   blocked. No scores or trades; do not use derivative until all gates pass.
 - Forward probe #5 (18:57 KST): both HOLD; BTC bid 65,387,000 / ask 65,407,000.
   External head 5b70210427c07c6bed88f0c3406a1837c89b9fde0cf676db6f5cb4fb0183e254.
+
+### 2026-12-29 19:58 KST — Breadth/relative-strength independent history test
+- Binance public leverage/maintenance table search had no rows; cloud
+  browser redirected the UK public link to home with a regional service
+  availability notice. No account access, bypass or tier assumptions.
+- Predefined single candidate (two-of-three 24h positive breadth + BTC
+  above 24h mean, highest 24h relative strength, 6h momentum and volume,
+  defensive exit + 20% cash cap, 0.1% fee+extra per side); first testing
+  on separately downloaded 400-hour market windows ending where the
+  previous dataset starts. Exact evidence and prespecified code digest
+  archived; one extra hour delay and 0.1/0.2% stress per side.
+- Nov 28–Dec 5 UTC: candidate -1.1804%/-1.3364%, 4 closes,
+  MDD 1.2428%/1.3592%; Dec 5–12 UTC: +0.5721%/+0.2731%, 8 closes,
+  MDD 0.6629%/0.7016%. BTC 20% hold -5.1311%/-5.1608% then
+  +1.3844%/+1.3417%; cash 0%; candidate does not qualify, no promotion.
+- Existing trend/reversion comparisons rerun on unseen earlier dataset
+  with the same rules (not training). Total 157 tests, exact replay.
+- Forward observation #6 (19:57): both HOLD; BTC 65,033,000/65,069,000.
+  Head bca589be73d71b73ebb3b654a76d7e9483d2f590beab2643ad72ec2a2582b7ad.
