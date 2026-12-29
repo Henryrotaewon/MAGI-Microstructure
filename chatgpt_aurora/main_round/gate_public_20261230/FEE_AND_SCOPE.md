@@ -1,0 +1,10 @@
+# Gate BTC_USDT public feasibility evidence (PAPER candidate only)
+
+2026-12-30 ~05:58 KST. Gate public contract, risk tiers, orderbook and funding history responded successfully. No orders or authenticated endpoints.
+
+- Official April 9 2026 fee schedule, VIP0, USDT-margined futures group A including BTC_USDT: standard taker 0.0500% [announcement](https://www.gate.com/announcements/article/50390). [Futures FAQ](https://www.gate.com/futures) repeats the 0.050% base taker rate. No points/volume discounts assumed.
+- Raw contract API `taker_fee_rate` = 0.00075 (0.075%), inconsistent with the public VIP0 table. [API docs](https://www.gate.com/docs/developers/apiv4/en/futures/) describe that field as taker fee; [Gate initial margin](https://www.gate.com/help/futures/perpetual/22148) and [liquidation mechanism](https://www.gate.com/help/futures/futures-logic/22159/liquidation-process.) also show a 0.075% exit/liquidation example. This does not by itself establish the raw field's scope or actual VIP0 execution fee.
+- Report both, request independent participant/host confirmation of the standard execution fee versus liquidation reserve, and keep Gate excluded until cross-confirmed and entire lifecycle verified. Do not silently use the lower rate.
+- Public current terms: BTC contract multiplier 0.0001, integer count minimum 1, tier 1 risk limit 1,000,000 USDT, MMR 0.003 and leverage maximum 200. These are venue terms, not a recommended strategy or actual allowed position. API sample must be refreshed at execution and tier selected by actual notional.
+- [Gate liquidation price/settlement docs](https://www.gate.com/help/futures/futures/27724/calculation-of-estimated-liquidation-price-and-bankruptcy-price-of-contracts): reference isolated margin arithmetic only; the exact full position lifecycle/mark-at-funding, bankruptcy settlement, fee application and single consolidated ledger still need verification. No actual funding debit credited from a proxy price. No transfer planned.
+- Bybit instrument API HTTP 403; do not retry across domains or bypass. Gate uses its own documented public access only, not a substitute Bybit price.
