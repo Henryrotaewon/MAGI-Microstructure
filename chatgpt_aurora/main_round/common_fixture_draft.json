@@ -1,0 +1,102 @@
+{
+  "version": "AURORA-COMMON-DRAFT-20261229-v1",
+  "status": "PROPOSAL_NOT_OFFICIAL",
+  "base_time": "2027-01-03T09:00:00+09:00",
+  "initial_cash_krw": "5000000",
+  "final_krw_tolerance": "1",
+  "notes": "All prices, sizes, transfer network, derivative margin and settlement terms are synthetic. Each case restarts from independent all-KRW 5M. Inputs and expected amounts are exact decimal strings, no rounding until final KRW. Blocked actions must not mutate ledger or reusable depth. Funding/forced liquidation are isolated reference arithmetic, not exchange-specific runtime eligibility.",
+  "spot_cases": [
+    {
+      "id": "spot-cash-and-inventory",
+      "books": {
+        "u1": {"venue":"upbit","ts":0,"receipt":1,"bid":"99000","ask":"100000","depth":"100"},
+        "u2": {"venue":"upbit","ts":3,"receipt":4,"bid":"99000","ask":"100000","depth":"100"},
+        "expensive": {"venue":"upbit","ts":6,"receipt":7,"bid":"5999999","ask":"6000000","depth":"100"}
+      },
+      "actions": [
+        {"op":"spot","book":"u1","side":"sell","qty":"1","at":2,"signal":-1,"blocked":true},
+        {"op":"spot","book":"u1","side":"buy","qty":"1","at":2,"signal":-1,"gross":"100000","cost":"100"},
+        {"op":"spot","book":"u2","side":"sell","qty":"1","at":5,"signal":2,"gross":"99000","cost":"99"},
+        {"op":"spot","book":"expensive","side":"buy","qty":"1","at":8,"signal":5,"blocked":true}
+      ],
+      "expected_balances":{"upbit/KRW":"4998801"},
+      "expected_final_cash_krw":"4998801","expected_final_pnl_krw":"-1199"
+    },
+    {
+      "id": "spot-depth-no-reuse",
+      "books":{
+        "u1":{"venue":"upbit","ts":0,"receipt":1,"bid":"99000","ask":"100000","depth":"10"},
+        "u2":{"venue":"upbit","ts":3,"receipt":4,"bid":"99000","ask":"100000","depth":"10"}
+      },
+      "actions":[
+        {"op":"spot","book":"u1","side":"buy","qty":"1.1","at":2,"signal":-1,"blocked":true},
+        {"op":"spot","book":"u1","side":"buy","qty":"0.6","at":2,"signal":-1,"gross":"60000","cost":"60"},
+        {"op":"spot","book":"u1","side":"buy","qty":"0.4","at":2,"signal":-1,"gross":"40000","cost":"40"},
+        {"op":"spot","book":"u1","side":"buy","qty":"0.1","at":2,"signal":-1,"blocked":true},
+        {"op":"spot","book":"u2","side":"buy","qty":"0.1","at":5,"signal":2,"gross":"10000","cost":"10"},
+        {"op":"spot","book":"u1","side":"buy","qty":"0.1","at":6,"signal":-1,"blocked":true}
+      ],
+      "expected_balances":{"upbit/KRW":"4889890","upbit/BTC":"1.1"},
+      "expected_final_cash_krw":"4889890"
+    },
+    {
+      "id": "transfer-lock-and-fee",
+      "books":{
+        "u1":{"venue":"upbit","ts":0,"receipt":1,"bid":"99000","ask":"100000","depth":"100"},
+        "b1":{"venue":"bithumb","ts":3,"receipt":4,"bid":"110000","ask":"111000","depth":"100"},
+        "b2":{"venue":"bithumb","ts":603,"receipt":604,"bid":"110000","ask":"111000","depth":"100"}
+      },
+      "actions":[
+        {"op":"spot","book":"u1","side":"buy","qty":"2","at":2,"signal":-1,"gross":"200000","cost":"200"},
+        {"op":"transfer","id":"t1","src":"upbit","dest":"bithumb","asset":"BTC","qty":"2","fee":"0.01","at":3,"arrival":603,"network":"SYNTHETIC","evidence":"synthetic fee and time","enabled":true,"locked":"1.99"},
+        {"op":"spot","book":"b1","side":"sell","qty":"1.99","at":5,"signal":2,"blocked":true},
+        {"op":"arrival","id":"t1","at":602,"evidence":"synthetic","blocked":true},
+        {"op":"arrival","id":"t1","at":603,"evidence":"synthetic confirmed arrival","locked":"0"},
+        {"op":"spot","book":"b2","side":"sell","qty":"1.99","at":605,"signal":602,"gross":"218900","cost":"656.7"}
+      ],
+      "expected_balances":{"upbit/KRW":"4799800","bithumb/KRW":"218243.3"},
+      "expected_final_cash_krw":"5018043.3","expected_final_pnl_krw":"18043.3"
+    },
+    {
+      "id": "one-leg-unwind",
+      "books":{
+        "u1":{"venue":"upbit","ts":0,"receipt":1,"bid":"99000","ask":"100000","depth":"100"},
+        "b1":{"venue":"bithumb","ts":0,"receipt":1,"bid":"105000","ask":"106000","depth":"100"},
+        "u2":{"venue":"upbit","ts":3,"receipt":4,"bid":"97000","ask":"98000","depth":"100"}
+      },
+      "actions":[
+        {"op":"pair","left":"u1","right":"b1","at":2,"signal":-1},
+        {"op":"spot","book":"u1","side":"buy","qty":"1","at":2,"signal":-1,"gross":"100000","cost":"100"},
+        {"op":"spot","book":"b1","side":"sell","qty":"1","at":2,"signal":-1,"blocked":true},
+        {"op":"spot","book":"u2","side":"sell","qty":"1","at":5,"signal":2,"gross":"97000","cost":"97"}
+      ],
+      "expected_balances":{"upbit/KRW":"4996803"},
+      "expected_final_cash_krw":"4996803","expected_final_pnl_krw":"-3197"
+    },
+    {
+      "id": "quote-freshness-and-pair-skew",
+      "books":{
+        "u1":{"venue":"upbit","ts":0,"receipt":1,"bid":"99000","ask":"100000","depth":"100"},
+        "b2":{"venue":"bithumb","ts":2,"receipt":3,"bid":"105000","ask":"106000","depth":"100"},
+        "b3":{"venue":"bithumb","ts":3,"receipt":4,"bid":"105000","ask":"106000","depth":"100"},
+        "u_lag":{"venue":"upbit","ts":0,"receipt":4,"bid":"99000","ask":"100000","depth":"100"}
+      },
+      "actions":[
+        {"op":"spot","book":"u1","side":"buy","qty":"1","at":2,"signal":1,"blocked":true},
+        {"op":"pair","left":"u1","right":"b2","at":4,"signal":-1},
+        {"op":"pair","left":"u1","right":"b3","at":5,"signal":-1,"blocked":true},
+        {"op":"pair","left":"u_lag","right":"b3","at":5,"signal":-1,"blocked":true},
+        {"op":"spot","book":"u1","side":"buy","qty":"1","at":6,"signal":-1,"blocked":true}
+      ],
+      "expected_balances":{"upbit/KRW":"5000000"},
+      "expected_final_cash_krw":"5000000","expected_final_pnl_krw":"0"
+    }
+  ],
+  "derivative_cases":[
+    {"id":"contract-floor","op":"contracts","requested":"0.037","unit":"0.01","lot":"1","min":"1","max":"100","leverage":"8","max_leverage":"20","mmr":"0.005","expected_quantity":"0.03"},
+    {"id":"long-funding","op":"funding","side":1,"qty":"2","mark":"100","realized_rate":"0.001","fx":"1345","expected_usdt":"-0.2","expected_krw":"-269"},
+    {"id":"short-funding","op":"funding","side":-1,"qty":"2","mark":"100","realized_rate":"0.001","fx":"1345","expected_usdt":"0.2","expected_krw":"269"},
+    {"id":"not-liquidated","op":"liquidation","side":1,"qty":"2","entry":"500","mark":"480","margin":"100","mmr":"0.005","close_fee_rate":"0.001","accrued_funding":"-1","expected_trigger":false},
+    {"id":"forced-liquidation-explicit-credit","op":"liquidation","side":1,"qty":"2","entry":"500","mark":"450","margin":"100","mmr":"0.005","close_fee_rate":"0.001","accrued_funding":"-1","expected_trigger":true,"entry_cost_usdt":"1","settlement_credit_usdt":"0","settlement_confirmed":true,"fx":"1250","expected_cash_krw":"4873750","expected_pnl_krw":"-126250"}
+  ]
+}

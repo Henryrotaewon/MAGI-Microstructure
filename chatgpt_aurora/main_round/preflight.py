@@ -152,7 +152,8 @@ def sync_pair(a,b,now,signal):
     a.validate(now,signal); b.validate(now,signal)
     require(a.venue != b.venue and a.symbol == b.symbol and a.product == b.product == "spot",
             "only matching spot contracts for this reference path")
-    require(abs(a.receipt-b.receipt)<=timedelta(seconds=2), "paired quote skew")
+    require(abs(a.receipt-b.receipt)<=timedelta(seconds=2)
+            and abs(a.venue_at-b.venue_at)<=timedelta(seconds=2), "paired quote skew")
 
 
 def encode(value):

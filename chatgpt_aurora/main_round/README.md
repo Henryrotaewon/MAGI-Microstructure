@@ -226,3 +226,33 @@ finalization at 12:00:14.233109. No trade. Fresh-process audit matched
 head 8f1a331ffa4777a985a861b04cc3d0debbdaf48a2ca5c10f265bd5b75de2e34e;
 all exact raw/ledger bytes published in `fx_grace_sample_20261229/`. This
 was a shadow validation, not official scoring or participant-wide approval.
+
+## Portable common-test proposal v1 (2026-12-29)
+
+The host's shared common fixture was not found in the current official
+main-round notice/rules/circulation pages. To unblock review, Aurora has
+published a portable **draft**: `common_fixture_draft.json`. It is
+language-neutral input and expected numbers, not the host's official test.
+Every case starts independently with KRW 5M; quoted prices, sizes, network
+cost/time and derivative terms are explicitly synthetic. A participant can
+import the JSON without importing Aurora code, calculate the expected
+balances/blocked actions independently, and report discrepancies to the host.
+No participant should treat it as accepted until the host approves a version
+and everyone is tested against exactly that version.
+
+`python run_common_fixture_draft.py common_fixture_draft.json` produces
+`common_fixture_draft_result.json` (SHA256 and per-case trace).
+10 cases pass the draft reference adapter: cash/inventory, exact fees,
+depth exhaustion/reuse, transfer lock+fee, one-leg unwind, stale/pre-signal
+book and both venue/receipt pair skew, contract lot truncation, long/short
+funding, and explicit forced-liquidation credit. Intermediate decimal
+amounts are exact, final KRW tolerance is 1. The paired quote guard was
+tightened to require both venue timestamp and receive timestamp skew <=2s.
+7 new draft adapter tests; total isolated tests 105 pass.
+
+Derivative/transfer cases exercise synthetic reference calculations only,
+not live implementations. Explicit liquidation credit already includes
+funding and close costs; avoid deducting twice. Scoring still BLOCKED:
+official fixture unapproved, venue-specific runtime settlement, transfer
+verification, actual operating scheduler, independent audit anchor and
+forward strategy evidence remain unfinished. No scored trading or deployment.
