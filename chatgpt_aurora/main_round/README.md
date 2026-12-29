@@ -114,3 +114,32 @@ remains blocked pending host rules and formal shared testing.
 ## Host schedule revision 2026-12-29
 
 [Official notice](https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c): preliminary day-5 closed, extra venue fees deadline Jan 1 18:00 KST, shared test and disclosure Jan 2 18:00 KST. Default round windows now start Jan 3/11/19 at 09:00 KST and end Jan 10/18/26. No early activation; all non-schedule gates remain mandatory. The confirmed FX basis is the previous completed Upbit KRW-USDT minute, Bithumb fallback only with failure evidence. Candidate not deployed or eligible for official score.
+
+## Dot public evidence, 2026-12-29 09:58 KST
+
+`dot_public_capture.py` adds public-only GET capture and content-addressed
+raw envelopes (exact bytes, endpoint, local request/receipt times, HTTP
+status, SHA256). The archive atomically links fsynced files and verifies
+the envelope and raw-body hashes on read. No credentials, redirects or
+order endpoints. An independent public ledger head/clock anchor remains
+necessary in a deployed runner; this archive is not proof against a writer
+rewriting history. A local caller still has to provide the actual signal time.
+
+Bithumb v1 [book](https://apidocs.bithumb.com/reference/%ED%98%B8%EA%B0%80-%EC%A1%B0%ED%9A%8C)
+and [minute candle](https://apidocs.bithumb.com/reference/%EB%B6%84minute-%EC%BA%94%EB%93%A4-%EC%A1%B0%ED%9A%8C)
+parsers use venue timestamp + receipt freshness, exact Decimal and
+the same preceding completed minute as Upbit. A Bithumb FX fallback must
+follow a recorded failed Upbit attempt in that same minute; a successful
+primary is never overridden. Bithumb remains **excluded**: both public
+GETs returned HTTP 403 (cloud access response), not live Bithumb market
+data. This is not evidence of an exchange-wide outage or authorization to
+use fallback. Synthetic Bithumb cases are tests only.
+
+Public samples (preparation only, no simulated transaction or score):
+`evidence_20261229/` contains four exact envelopes from 00:58 UTC:
+Upbit book 200, exchange time 00:58:27.023; previous full 00:57 UTC
+KRW-USDT candle close 1346; Bithumb book and candle 403. Signal time was
+not independently persisted for this sample, so it is not fill evidence.
+All 69 isolated main-round tests pass locally (11 new); common participant
+fixture, Bithumb live check, durable full runner and independent audit
+anchor remain BLOCKED. No deployment or live execution.
