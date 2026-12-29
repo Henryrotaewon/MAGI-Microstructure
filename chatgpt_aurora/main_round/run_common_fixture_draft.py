@@ -1,4 +1,4 @@
-"""Portable draft fixture adapter. It deliberately cannot certify official readiness."""
+"""Legacy v1 draft adapter. Preserve historical strict guard; v2 uses common rule."""
 from datetime import datetime,timedelta
 from pathlib import Path
 from hashlib import sha256
@@ -14,7 +14,7 @@ def final(actual,expected,tolerance,label):
     if abs(final_krw(actual)-final_krw(expected))>tolerance:
         raise AssertionError(f"{label}: rounded actual {actual}, expected {expected}")
 
-def run_spot(case,base,tolerance):
+def run_spot(case,base,tolerance,*,strict_exchange_skew=True):
     book=PaperLedger()
     def t(seconds):return base+timedelta(seconds=seconds)
     def q(ref):
@@ -41,7 +41,7 @@ def run_spot(case,base,tolerance):
             elif op=="arrival":
                 book.arrive(a["id"],at,evidence=a["evidence"])
             elif op=="pair":
-                sync_pair(q(a["left"]),q(a["right"]),at,t(a["signal"]))
+                sync_pair(q(a["left"]),q(a["right"]),at,t(a["signal"]),strict_exchange_skew=strict_exchange_skew)
             else:raise AssertionError("unknown fixture op "+op)
             if a.get("blocked"):raise AssertionError("expected rejection: "+op)
             if "locked" in a:

@@ -148,12 +148,15 @@ class Depth:
         self.current[plan[0]] = plan[1]
 
 
-def sync_pair(a,b,now,signal):
+def sync_pair(a,b,now,signal,*,strict_exchange_skew=False):
     a.validate(now,signal); b.validate(now,signal)
     require(a.venue != b.venue and a.symbol == b.symbol and a.product == b.product == "spot",
             "only matching spot contracts for this reference path")
-    require(abs(a.receipt-b.receipt)<=timedelta(seconds=2)
-            and abs(a.venue_at-b.venue_at)<=timedelta(seconds=2), "paired quote skew")
+    # Host final rule 2026-12-29: only receipt-time simultaneity is common.
+    require(abs(a.receipt-b.receipt)<=timedelta(seconds=2),
+            "paired quote skew" if strict_exchange_skew else "paired receipt skew")
+    if strict_exchange_skew:
+        require(abs(a.venue_at-b.venue_at)<=timedelta(seconds=2), "paired quote skew")
 
 
 def encode(value):
@@ -302,14 +305,16 @@ def liquidation_credit(remaining_margin, *, confirmed, evidence):
 
 
 def mdd(samples):
-    """Ordered start, 07:30 KST and post-fill NAV only; no arbitrary ticks."""
+    """Partial series helper; official complete schedule uses readiness_v2.nav_snapshots."""
     peak=None; worst=ZERO; last=None
     for at,kind,nav in samples:
         require(at.utcoffset() is not None and (last is None or at>=last),"unordered NAV")
         if last is None:
             require(kind=="start" and nav==SEED_KRW,"missing round start")
         else:
-            require(kind in ("daily","post_fill"),"invalid MDD observation")
+            require(kind in ("hourly","daily","post_fill","end"),"invalid MDD observation")
+            if kind=="hourly":
+                require((at.minute,at.second,at.microsecond)==(0,0,0),"not an hourly slot")
             if kind=="daily":
                 loc=at.astimezone(KST)
                 require((loc.hour,loc.minute,loc.second,loc.microsecond)==(7,30,0,0),"not 07:30 KST")

@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import fcntl
 from preflight import D, ZERO, SEED_KRW, PaperLedger, require, dec
-from readiness_v2 import CandidateJournal, aware, common_fee, nav_snapshots
+from readiness_v2 import CandidateJournal, aware, common_fee, nav_snapshots, SCORING_RULES_VERSION
 from durable_spot import normalize, state, executable_nav, timestamp
 from dot_public_capture import Archive, book as public_book, fx as public_fx
 from dot_fx_grace import grace_fx, FX_GRACE
@@ -194,7 +194,7 @@ class CapturedSpot:
                     value=o["fx_krw_usdt"] if o["fx_krw_usdt"] is not None else settled[p["id"]]
                     obs.append((timestamp(o["slot"]),o["kind"],dec(o["nav_krw"]),dec(value)))
             report,mdd=nav_snapshots(self.window,obs,complete=complete,fills=fills)
-            return dict(score_eligible=False,provisional_mdd=mdd,samples=len(report))
+            return dict(score_eligible=False,provisional_mdd=mdd,samples=len(report),rules_version=SCORING_RULES_VERSION)
 
 def main():
     """Read-only audit CLI; refuses to create a missing journal and needs anchor."""

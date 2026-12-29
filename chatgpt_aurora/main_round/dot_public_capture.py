@@ -231,7 +231,7 @@ def fx(archive,primary_ref,now,fallback_ref=None):
             "Upbit attempt from wrong minute")
     try:return _fx(primary,primary_ref,now)
     except Blocked:
-        if fallback_ref is None:raise
+        if fallback_ref is None or primary.status==200:raise
     fallback=archive.read(fallback_ref)
     require(fallback.venue=="bithumb" and aware(primary.received)<=aware(fallback.requested),
             "Bithumb fallback must follow failed primary attempt")

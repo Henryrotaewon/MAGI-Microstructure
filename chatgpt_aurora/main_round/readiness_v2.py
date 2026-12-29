@@ -12,7 +12,9 @@ from preflight import D, ZERO, EXTRA, KST, SEED_KRW, ROUNDS, Fee, require, dec, 
 RULES_URL = "https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78"
 CIRCULATION_URL = "https://app.notion.com/p/4441dd2a90778148a25ae4397cb4d651"
 SCHEDULE_NOTICE_URL = "https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c"
+# Fee schedule and historical shadow ledger identity unchanged; scoring revision separate.
 RULES_VERSION = "henry-2026-12-29"
+SCORING_RULES_VERSION = "henry-2026-12-29-final-2049"
 FIXED_RATES = {
     ("upbit", "spot", "KRW"): D("0.0005"),
     ("bithumb", "spot", "KRW"): D("0.0025"),
@@ -45,7 +47,7 @@ def aware(t):
 
 @dataclass(frozen=True)
 class MinuteFX:
-    """Circulation proposal: preceding completed 1m candle; NOT official live adapter."""
+    """Confirmed fixed preceding 1m candle; immediate acquisition validator."""
     venue: str
     rate: D
     candle_open: datetime
@@ -95,9 +97,9 @@ def schedule(windows=None):
 
 
 def nav_snapshots(window, observations, *, complete=False, fills=()):
-    """Validate required times and compute MDD from start/hour/fill/end only.
-    07:30 is recorded for reporting but excluded from host's defined MDD series.
+    """Confirmed ranked MDD: start/hour/fill/07:30/end, all required slots.
     fills is the sequence of actual fill timestamps; caller must supply all fills.
+    Existing journal bytes remain unchanged; the derived scoring revision is explicit.
     """
     require(bool(observations), "missing snapshots")
     last = None
@@ -131,9 +133,8 @@ def nav_snapshots(window, observations, *, complete=False, fills=()):
         if report:
             require(report[-1]["kind"]!="end", "event after end")
         last=at
-        if kind!="daily":
-            peak=max(peak,nav)
-            worst=max(worst,(peak-nav)/peak*100)
+        peak=max(peak,nav)
+        worst=max(worst,(peak-nav)/peak*100)
         report.append(dict(at=at,kind=kind,fx_krw_usdt=fx,nav_krw=nav,
                            peak_krw=peak,drawdown_pct=max(ZERO,(peak-nav)/peak*100)))
     require(seen_fills==[aware(t) for t in fills], "post-fill snapshot mismatch")

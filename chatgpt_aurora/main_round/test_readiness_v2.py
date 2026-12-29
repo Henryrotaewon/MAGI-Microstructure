@@ -56,7 +56,7 @@ class TestV2(unittest.TestCase):
         with self.assertRaises(Blocked): nav_snapshots(W,obs)
         with self.assertRaises(Blocked): nav_snapshots(W,[obs[0]],fills=[f])
 
-    def test_daily_record_not_scored_mdd(self):
+    def test_daily_included_in_ranked_mdd(self):
         w=RoundWindow(1,T,T+timedelta(days=1),RULES_URL)
         daily=T+timedelta(hours=22,minutes=30)
         obs=[snap(T,"start",5000000)]
@@ -64,7 +64,7 @@ class TestV2(unittest.TestCase):
             if h==23: obs.append(snap(daily,"daily",1000000))
             obs.append(snap(T+timedelta(hours=h),"hourly",4500000))
         obs.append(snap(w.ends,"end",4500000))
-        self.assertEqual(nav_snapshots(w,obs,complete=True)[1],10)
+        self.assertEqual(nav_snapshots(w,obs,complete=True)[1],80)
         with self.assertRaises(Blocked): nav_snapshots(w,[x for x in obs if x[1]!="daily"],complete=True)
 
     def test_invalid_observations(self):

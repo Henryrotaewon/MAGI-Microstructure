@@ -39,10 +39,10 @@ class CaptureTests(unittest.TestCase):
   b=self.capture("bithumb","fx",[candle()],requested=T-timedelta(milliseconds=900),received=T-timedelta(milliseconds=100))
   q=fx(self.a,p,T,b)
   self.assertEqual((q.venue,q.evidence,q.primary_failure_evidence),("bithumb",b,p))
- def test_fallback_after_bad_primary(self):
+ def test_missing_minute_not_proven_outage(self):
   p=self.capture("upbit","fx",[])
   b=self.capture("bithumb","fx",[candle()],requested=T-timedelta(milliseconds=900),received=T-timedelta(milliseconds=100))
-  self.assertEqual(fx(self.a,p,T,b).venue,"bithumb")
+  with self.assertRaises(Blocked):fx(self.a,p,T,b)
  def test_fallback_cannot_precede_primary(self):
   p=self.capture("upbit","fx",{},403)
   b=self.capture("bithumb","fx",[candle()])

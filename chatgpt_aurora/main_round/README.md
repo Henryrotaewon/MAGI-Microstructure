@@ -462,3 +462,28 @@ exchange order, official score, strategy promotion or Railway operation.
   with the same rules (not training). Total 157 tests, exact replay.
 - Forward observation #6 (19:57): both HOLD; BTC 65,033,000/65,069,000.
   Head bca589be73d71b73ebb3b654a76d7e9483d2f590beab2643ad72ec2a2582b7ad.
+
+### 2026-12-29 20:56 KST — host-final rules implemented (separate from official fixture approval)
+All five participants agreed; Henry confirmed the three criteria.
+Official rules: https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78
+Final notice: https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c
+- Common pair gate: receipt-time skew <=2s; independent <=5s quote
+  freshness including exact 5s, post-signal receipt. Exchange-time strict
+  guard available only as a local choice. V1 remains immutable, including
+  original strict reference result. V2 common u_lag+b3 passes.
+- Ranked MDD now includes 07:30 plus start/hour/fill/end. 07:30 can change
+  both peak and drawdown. Same sample A (+0.8%, MDD 2%) vs B (0%, 1%)
+  ranks B first; no scoring against old preliminary data. Derived report
+  identifies the new scoring rules version. Fee schedule and previously
+  recorded shadow data are unchanged.
+- FX exact prior completed minute remains fixed, max 60s receipt/finalization
+  inclusive. 60.001s rejected. Later/older minutes rejected. Bithumb fallback
+  requires recorded primary HTTP/transport failure; HTTP 200 missing a
+  fixed minute is not proof of an outage. No unverified product promotion.
+- Portable v2 draft 17 synthetic cases with outcomes, SHA256
+  fc7a3203497e17a374521df0cc45bfc44cc10600fd2c0f82b88b1ab3b23a1f74.
+  Total local tests 164 PASS, v1 exact replay preserved. This is a proposed
+  shared test set, not yet officially adopted/independently passed.
+- Forward sample #7 (20:56 KST) both HOLD, BTC 65,010,000/65,043,000,
+  fresh journal replay head 847756532147a730de13062ac2de7430f13ba012713972de368229e9f66612fb.
+- No official score, no real orders, no preliminary checks, no deployment.

@@ -1,7 +1,7 @@
 """Fixed-minute FX: allow delayed acquisition, never substitute a different minute.
 
-Proposed 60-second receipt/finalization grace for the isolated KRW PAPER
-candidate. Host-wide acceptance is still required for official scoring.
+Host-confirmed 60-second receipt/finalization grace; the candidate runner
+remains non-scoring until shared common test and operational approval.
 """
 from datetime import timedelta
 from preflight import Blocked, dec, require
@@ -45,7 +45,9 @@ def grace_fx(archive, primary_ref, reference, finalized, fallback_ref=None):
     p=checked(primary_ref,"upbit")
     try:return parse(p,primary_ref)
     except Blocked:
-        if fallback_ref is None:raise
+        # A valid HTTP 200 response missing the fixed minute is not proof of
+        # an outage (could be no trades). No preceding-minute substitution.
+        if fallback_ref is None or p.status==200:raise
     f=checked(fallback_ref,"bithumb")
     require(aware(p.received)<=aware(f.requested),"fallback precedes failed primary")
     return parse(f,fallback_ref,primary_ref)
