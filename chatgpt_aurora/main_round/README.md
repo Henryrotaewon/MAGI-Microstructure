@@ -328,3 +328,41 @@ later cutoff and publish the appended event/intent/raw files atomically.
 Existing journal requires a matching external head before new observations.
 120 isolated tests pass (6 added). Official common test, operational
 schedule and strategy promotion remain BLOCKED.
+
+## Shadow slot scheduler (2026-12-29)
+
+`dot_slot_scheduler.py` is a deliberately CASH-ONLY non-scored operational
+rehearsal entry point. It rejects any official round overlap and any traded
+or held-asset journal. It waits for each nominal start/hourly/07:30/end slot,
+records observed time (<=5s after slot; never backfills), then obtains the
+fixed preceding FX minute within the proposed 60-second grace. If restarted
+with a pending mark, it recovers only within that grace and appends settlement.
+Failed attempts retain raw capture references and error timestamps; missing
+or expired evidence stays unresolved. A process-wide nonblocking lease
+prevents two schedulers from writing the same ledger. Explicit independent
+shadow directory only, no order route or Railway deployment. Reopening
+requires the prior external expected head.
+
+`python dot_slot_scheduler.py <separate-root>/aurora-shadow-r1 --shadow-next-hour`
+is a one-slot rehearsal, not a daemon or official start. Subsequent slots
+use explicit `--window <window.json> --expected-head <hash>` arguments.
+8 new tests, total 128 local self-tests. Actual holding valuation, strategy
+scheduler integration, approved common tests, official cutover and runtime
+volume/clock verification remain separate gates; do not deploy.
+
+Forward observer research observation #2: actual signal at 15:57:53.527244 KST
+for 15:00 cutoff; both strategies HOLD, no qualified signal, both research
+accounts cash KRW5M. BTC actual public reference book at 15:57:55.777673 KST
+bid 65,706,000 / ask 65,725,000, valid. New append-only external anchor
+93f74641029f4fa853a661b05d04de1e8f15c984f7e2e3764013f2818f9a3004;
+replay of both observations succeeded. This remains two non-scored
+observations, not evidence of profitability.
+
+Actual scheduler rehearsal at 16:00 KST: process started before the slot
+and recorded 5,000,000 KRW cash at 16:00:00.000235, pending FX;
+Upbit 15:59 completed FX minute 1344 received at 16:00:02.309051,
+finalized at 16:00:02.311371. No retries or trades. Fresh-process replay
+of the published journal and raw evidence matches head
+4021e7ea654f1392ea11755fff0d738eba5a2b04ec321d61788c315181e05801.
+Sample in `scheduler_sample_20261229/`; this verifies only one cash-only
+slot on the Dot cloud, not Railway uptime or official operating approval.

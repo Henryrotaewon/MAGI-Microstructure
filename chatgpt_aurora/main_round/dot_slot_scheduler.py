@@ -1,0 +1,118 @@
+"""Cash-only shadow scheduler: exact nominal slots, measured observation times.
+
+Not an official competition runner. Explicit rehearsal window only, no
+strategy/market order routes. Includes restart recovery for pending FX;
+never fabricates an overdue snapshot. A process-wide lease prevents
+concurrent schedulers for one candidate journal.
+"""
+import argparse,fcntl,json,time,os
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+from contextlib import contextmanager
+from preflight import D,SEED_KRW,Blocked,require
+from readiness_v2 import RoundWindow,aware,canonical,schedule
+from dot_spot_runtime import CapturedSpot,OBSERVATION_LAG
+from dot_public_capture import capture_public
+from dot_fx_grace import FX_GRACE
+from durable_spot import timestamp
+
+REHEARSAL="SHADOW_CASH_ONLY_NO_HOST_APPROVAL"
+def now():return datetime.now(timezone.utc)
+
+def validate_window(window):
+    require(window.approval_ref==REHEARSAL,"only explicit non-scored shadow window")
+    require(all(window.ends<=w.starts or window.starts>=w.ends for w in schedule()),"official round windows prohibited")
+
+def sleep_until(at,clock=now,sleep=time.sleep,max_wait=None):
+    wait=(at-clock()).total_seconds()
+    if max_wait is not None:require(wait<=max_wait,"next slot beyond rehearsal wait limit")
+    while wait>0:
+        sleep(min(wait,1.0));wait=(at-clock()).total_seconds()
+
+class Scheduler:
+    def __init__(self,root,window,*,clock=now,sleep=time.sleep,capture=capture_public):
+        validate_window(window)
+        self.runner=CapturedSpot(root,window)
+        self.root=Path(root);self.window=window
+        self.clock=clock;self.sleep=sleep;self.capture=capture
+
+    @contextmanager
+    def lease(self):
+        with (self.root/"scheduler.lock").open("a") as f:
+            try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError as exc:raise Blocked("scheduler already running") from exc
+            yield
+
+    def inspect(self):
+        with self.runner._locked():
+            b,_,slots,pending,rows=self.runner._rebuild()
+            require(all(asset=="KRW" or qty==0 for (venue,asset),qty in b.balances.items())
+                    and b.balance("upbit","KRW")==SEED_KRW and not b.pending and not b.rows,
+                    "cash-only scheduler cannot handle a held asset or trade")
+            return slots,pending,rows[-1]["hash"]
+
+    def settle(self,target,reference):
+        deadline=reference+FX_GRACE
+        errors=[]
+        while self.clock()<=deadline:
+            ref=self.capture(self.runner.archive,"upbit","fx","KRW-USDT",timeout=min(4,max(.1,(deadline-self.clock()).total_seconds())))
+            observed=self.clock()
+            try:
+                result,head=self.runner.settle_fx("fx:"+target,target,ref,observed)
+                return dict(finalized=result,head=head,retries=errors)
+            except Blocked as exc:
+                failure=dict(target=target,reference=reference.isoformat(),ref=ref,observed=observed.isoformat(),reason=str(exc))
+                errors.append(failure)
+                with (self.root/"scheduler_attempts.jsonl").open("a") as f:
+                    f.write(canonical(failure)+"\n");f.flush();os.fsync(f.fileno())
+                if self.clock()>=deadline:break
+                self.sleep(min(2,max(0,(deadline-self.clock()).total_seconds())))
+        raise Blocked("FX grace missed; unresolved mark retained; no backfill")
+
+    def run_next(self,max_wait=180):
+        """One nominal slot (or pending FX recovery); no fallback to missed observations."""
+        with self.lease():
+            slots,pending,head=self.inspect()
+            if pending:
+                require(len(pending)==1,"unexpected pending marks")
+                target,reference=next(iter(pending.items()))
+                out=self.settle(target,reference);out["recovered_pending"]=True
+                return out
+            remaining=[x for x in self.runner.due(self.window.ends) if x not in slots]
+            if not remaining:return dict(complete=True,head=head,score_eligible=False)
+            kind,slot=remaining[0]
+            sleep_until(slot,self.clock,self.sleep,max_wait)
+            observed=self.clock()
+            require(timedelta(0)<=observed-slot<=OBSERVATION_LAG,"missed slot; no backfill")
+            id="slot:"+kind+":"+slot.isoformat()
+            mark,markhead=self.runner.snapshot(id,kind,slot,observed,
+                        signal=slot-timedelta(microseconds=1),books=[],fx=None)
+            out=self.settle(id,slot)
+            out.update(mark=mark,mark_head=markhead,score_eligible=False,recovered_pending=False)
+            return out
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("root");p.add_argument("--shadow-next-hour",action="store_true");p.add_argument("--window",type=Path)
+    p.add_argument("--expected-head");p.add_argument("--max-wait",type=float,default=180)
+    a=p.parse_args()
+    root=Path(a.root);require(root.name=="aurora-shadow-r1","fixed rehearsal root")
+    if a.shadow_next_hour:
+        require(not root.exists() and a.window is None,"refuse to overwrite rehearsal")
+        st=aware(now()).replace(minute=0,second=0,microsecond=0)+timedelta(hours=1)
+        window=RoundWindow(1,st,st+timedelta(hours=1),REHEARSAL)
+        validate_window(window)
+        require(not (root.parent/"window.json").exists(),"refuse existing window metadata")
+        root.mkdir(parents=True)
+        with (root.parent/"window.json").open("x") as f:
+            f.write(canonical(dict(number=1,starts=window.starts,ends=window.ends,approval_ref=REHEARSAL))+"\n")
+            f.flush();os.fsync(f.fileno())
+    else:
+        require(a.window is not None and a.expected_head is not None
+                and (root/"aurora-candidate-r1.jsonl").is_file(),"restart needs existing shadow journal and anchor")
+        data=json.loads(a.window.read_text())
+        window=RoundWindow(data["number"],timestamp(data["starts"]),timestamp(data["ends"]),data["approval_ref"])
+    s=Scheduler(root,window)
+    if not a.shadow_next_hour:s.runner.replay(a.expected_head)
+    print(canonical(s.run_next(a.max_wait)))
+if __name__=="__main__":main()
