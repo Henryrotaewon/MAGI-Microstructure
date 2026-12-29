@@ -366,3 +366,40 @@ of the published journal and raw evidence matches head
 4021e7ea654f1392ea11755fff0d738eba5a2b04ec321d61788c315181e05801.
 Sample in `scheduler_sample_20261229/`; this verifies only one cash-only
 slot on the Dot cloud, not Railway uptime or official operating approval.
+
+## One-held-asset scheduled valuation extension (2026-12-29)
+
+Default remains cash-only. An explicit `--held-shadow` switch permits ONE
+domestic Upbit spot holding in an existing non-scored rehearsal ledger only
+(legacy rehearsal identity preserved for replay). No scheduler-generated
+orders. At the nominal slot, request the held asset's fresh public book,
+record the real post-receipt observation within 5 seconds, validate remaining
+10% depth and executable liquidation NAV including costs, then settle the
+fixed preceding FX candle in a separate event. Failed/stale/late books do
+not create a mark; no backfill. Multiple venues, locked inventory and more
+than one holding fail closed. Actual official scheduling or strategy
+activation is still prohibited. 5 new tests cover held mark, cash-default
+guard, stale/late book and overnight 07:30 grid; 133 total isolated tests.
+
+Forward observer #3: 16:00 KST cutoff, 16:57:54.725201 actual signal. Both
+models HOLD: no qualified signal, each independent research account cash
+5M. Real BTC post-signal book at 16:57:56.198607 bid 65,154,000 /
+ask 65,218,000 KRW. Three-row journal replay head
+2901323ad18d63c4457b5f21379d2af222081fff577994d836de5fd75dcdbf18.
+No scored or actual trade. No strategy promotion from three observations.
+
+Actual separate held-slot rehearsal: restored the 16:00 cash-only public
+sample's exact journal and external head into a new candidate folder,
+without altering the original. At 16:58:12.090873 KST used the public
+post-signal ask to calculate a **non-scored** hypothetical BTC 0.0001
+buy at 65,200,000 KRW (gross 6,520; fee and extra 3.26 each).
+Cash 4,993,473.48, post-fill liquidation NAV 4,999,982.5644.
+17:00 nominal end mark observed at 17:00:02.312684 with fresh book,
+liquidation NAV 4,999,981.6653; FX 16:59 completed minute 1343
+finalized at 17:00:04.039980. Provisional MDD 0.000366694%, 3 samples.
+Fresh-process replay matched head
+fcb4c69c0c3e269c31c153a8f5877286a1ed2a124d32f1828774e74312565786
+and retained the exact hypothetical holding; end valuation is not a sale.
+Raw inputs and full append-only journal in `held_scheduler_sample_20261229/`.
+This proves one held valuation/FX settlement on Dot cloud only; no actual
+exchange order, official score, strategy promotion or Railway operation.

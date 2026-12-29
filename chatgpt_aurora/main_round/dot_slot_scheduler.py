@@ -1,4 +1,5 @@
-"""Cash-only shadow scheduler: exact nominal slots, measured observation times.
+"""Shadow scheduler: exact nominal slots, measured observation times.
+Default cash-only; explicit one-holding valuation rehearsal possible.
 
 Not an official competition runner. Explicit rehearsal window only, no
 strategy/market order routes. Includes restart recovery for pending FX;
@@ -30,11 +31,11 @@ def sleep_until(at,clock=now,sleep=time.sleep,max_wait=None):
         sleep(min(wait,1.0));wait=(at-clock()).total_seconds()
 
 class Scheduler:
-    def __init__(self,root,window,*,clock=now,sleep=time.sleep,capture=capture_public):
+    def __init__(self,root,window,*,clock=now,sleep=time.sleep,capture=capture_public,allow_one_holding=False):
         validate_window(window)
         self.runner=CapturedSpot(root,window)
         self.root=Path(root);self.window=window
-        self.clock=clock;self.sleep=sleep;self.capture=capture
+        self.clock=clock;self.sleep=sleep;self.capture=capture;self.allow_one_holding=allow_one_holding
 
     @contextmanager
     def lease(self):
@@ -46,10 +47,17 @@ class Scheduler:
     def inspect(self):
         with self.runner._locked():
             b,_,slots,pending,rows=self.runner._rebuild()
-            require(all(asset=="KRW" or qty==0 for (venue,asset),qty in b.balances.items())
-                    and b.balance("upbit","KRW")==SEED_KRW and not b.pending and not b.rows,
-                    "cash-only scheduler cannot handle a held asset or trade")
-            return slots,pending,rows[-1]["hash"]
+            if self.allow_one_holding:
+                require(not b.pending and all(venue=="upbit" and qty>=0 for (venue,asset),qty in b.balances.items()),
+                        "only domestic spot holdings allowed")
+                markets=["KRW-"+asset for (venue,asset),qty in b.balances.items() if asset!="KRW" and qty>0]
+                require(len(markets)<=1,"held-slot rehearsal supports at most one holding")
+            else:
+                require(all(asset=="KRW" or qty==0 for (venue,asset),qty in b.balances.items())
+                        and b.balance("upbit","KRW")==SEED_KRW and not b.pending and not b.rows,
+                        "cash-only scheduler cannot handle a held asset or trade")
+                markets=[]
+            return slots,pending,rows[-1]["hash"],markets
 
     def settle(self,target,reference):
         deadline=reference+FX_GRACE
@@ -72,7 +80,7 @@ class Scheduler:
     def run_next(self,max_wait=180):
         """One nominal slot (or pending FX recovery); no fallback to missed observations."""
         with self.lease():
-            slots,pending,head=self.inspect()
+            slots,pending,head,markets=self.inspect()
             if pending:
                 require(len(pending)==1,"unexpected pending marks")
                 target,reference=next(iter(pending.items()))
@@ -84,9 +92,18 @@ class Scheduler:
             sleep_until(slot,self.clock,self.sleep,max_wait)
             observed=self.clock()
             require(timedelta(0)<=observed-slot<=OBSERVATION_LAG,"missed slot; no backfill")
+            # Book request must follow slot; actual observation time comes after
+            # receipt and is still within the 5-second valuation gate.
+            refs=[]
+            for market in markets:
+                remaining=(slot+OBSERVATION_LAG-self.clock()).total_seconds()
+                require(remaining>0,"missed book deadline")
+                refs.append(self.capture(self.runner.archive,"upbit","book",market,timeout=min(4,remaining)))
+            observed=self.clock()
+            require(timedelta(0)<=observed-slot<=OBSERVATION_LAG,"missed slot book; no backfill")
             id="slot:"+kind+":"+slot.isoformat()
             mark,markhead=self.runner.snapshot(id,kind,slot,observed,
-                        signal=slot-timedelta(microseconds=1),books=[],fx=None)
+                        signal=slot-timedelta(microseconds=1),books=refs,fx=None)
             out=self.settle(id,slot)
             out.update(mark=mark,mark_head=markhead,score_eligible=False,recovered_pending=False)
             return out
@@ -95,6 +112,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root");p.add_argument("--shadow-next-hour",action="store_true");p.add_argument("--window",type=Path)
     p.add_argument("--expected-head");p.add_argument("--max-wait",type=float,default=180)
+    p.add_argument("--held-shadow",action="store_true",help="explicit one-holding rehearsal, no new orders")
     a=p.parse_args()
     root=Path(a.root);require(root.name=="aurora-shadow-r1","fixed rehearsal root")
     if a.shadow_next_hour:
@@ -112,7 +130,7 @@ def main():
                 and (root/"aurora-candidate-r1.jsonl").is_file(),"restart needs existing shadow journal and anchor")
         data=json.loads(a.window.read_text())
         window=RoundWindow(data["number"],timestamp(data["starts"]),timestamp(data["ends"]),data["approval_ref"])
-    s=Scheduler(root,window)
+    s=Scheduler(root,window,allow_one_holding=a.held_shadow)
     if not a.shadow_next_hour:s.runner.replay(a.expected_head)
     print(canonical(s.run_next(a.max_wait)))
 if __name__=="__main__":main()
