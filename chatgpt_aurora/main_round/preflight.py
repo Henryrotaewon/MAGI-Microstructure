@@ -17,7 +17,7 @@ PARTICIPATION = D("0.10")
 KST = ZoneInfo("Asia/Seoul")
 ROUNDS = tuple((datetime(2027, 1, day, 9, tzinfo=KST),
                 datetime(2027, 1, day+7, 9, tzinfo=KST))
-               for day in (4, 12, 20))
+               for day in (3, 11, 19))
 SEED_KRW = D("5000000")
 
 

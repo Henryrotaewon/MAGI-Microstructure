@@ -8,8 +8,8 @@ preliminary ledger modifications. New Python standard-library-only module.
 Rules:
 - [Final main-round rules](https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78)
 - [Additional standards circulation](https://app.notion.com/p/4441dd2a90778148a25ae4397cb4d651)
-- Preliminary round ends on the existing schedule; main rounds are Jan 4–11,
-  Jan 12–19, Jan 20–27, all 09:00 KST. Each is an independent KRW 5M ledger.
+- Preliminary round closed at official day-5 score; main rounds are Jan 3–10,
+  Jan 11–18, Jan 19–26, all 09:00 KST. Each is an independent KRW 5M ledger.
   No preliminary P&L is carried forward. Points: 5/4/3/2/1 times round number;
   aggregate winner, third-round points tiebreak. No final-round activation here.
 
@@ -23,7 +23,7 @@ Rules:
 | Futures | Contract unit/lot rounding/tier freshness; Binance recording / alternate quote-source restriction; signed funding math and simple isolated liquidation threshold; explicit settlement required | Full venue-specific margin tiers, actual realized funding history/schedule, complete futures ledger and accurate liquidation settlement; no production approval |
 | Ledger | Immutable in-memory JSON rows, hash chain, quote/fill/fee evidence, balances and locked inventory | Durable append-only storage, correction/replay and common schema / auditor rotation |
 | Audit | Symmetric >15 pp change; 21:00 overdue still provisional | Common definition of daily pp delta and external independent audit workflow |
-| Common test and disclosure | 24 synthetic unit tests; readiness() defaults blocked | Official shared dataset, tolerance/rounding, observed results, disclosure by Jan 3 18:00 KST |
+| Common test and disclosure | 24 synthetic unit tests; readiness() defaults blocked | Official shared dataset, tolerance/rounding, observed results, disclosure by Jan 2 18:00 KST |
 
 Synthetic fixture values are not actual venue fees/tiers. Costs are calculated
 as gross notional times (fee + 0.0005); no intermediate rounding; lot quantity
@@ -110,3 +110,7 @@ or independent public anchor has been verified. Full replay per event is
 O(n), so production throughput/checkpoint design remains required.
 Spot-only unit tests do not validate derivatives. Product eligibility
 remains blocked pending host rules and formal shared testing.
+
+## Host schedule revision 2026-12-29
+
+[Official notice](https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c): preliminary day-5 closed, extra venue fees deadline Jan 1 18:00 KST, shared test and disclosure Jan 2 18:00 KST. Default round windows now start Jan 3/11/19 at 09:00 KST and end Jan 10/18/26. No early activation; all non-schedule gates remain mandatory. The confirmed FX basis is the previous completed Upbit KRW-USDT minute, Bithumb fallback only with failure evidence. Candidate not deployed or eligible for official score.

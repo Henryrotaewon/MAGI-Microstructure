@@ -3,7 +3,7 @@ import json
 import unittest
 from preflight import *
 
-T=datetime(2027,1,4,9,tzinfo=KST)
+T=datetime(2027,1,3,9,tzinfo=KST)
 F=Fee("upbit","spot",D(".001"),"SYNTH-v1","synthetic fixture")
 def q(*,venue="upbit",seq="1",shift=0,product="spot",symbol="BTC/KRW",
       bid="99",ask="100",depth="100"):
@@ -163,7 +163,7 @@ class TestMainRound(unittest.TestCase):
         self.assertEqual(audit_state("0","15",False,t),"normal")
 
     def test_rounds_points(self):
-        self.assertEqual([x[0].day for x in ROUNDS],[4,12,20])
+        self.assertEqual([x[0].day for x in ROUNDS],[3,11,19])
         self.assertEqual([round_points(3,x) for x in range(1,6)],[15,12,9,6,3])
         self.assertEqual(round_points(3,1,ledger_submitted=False),0)
 

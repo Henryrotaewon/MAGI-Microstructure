@@ -7,7 +7,7 @@ from preflight import D, KST, Blocked, SEED_KRW, Quote
 from readiness_v2 import RoundWindow, RULES_URL, MinuteFX, canonical, hash_row
 from durable_spot import DurableSpotBook
 
-T=datetime(2027,1,4,9,tzinfo=KST)
+T=datetime(2027,1,3,9,tzinfo=KST)
 W=RoundWindow(1,T,T+timedelta(hours=2),RULES_URL)
 
 def q(*,venue="upbit",asset="BTC",seq="1",shift=0,bid="99",ask="100",depth="100"):

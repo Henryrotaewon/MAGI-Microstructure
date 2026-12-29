@@ -11,7 +11,8 @@ from preflight import D, ZERO, EXTRA, KST, SEED_KRW, ROUNDS, Fee, require, dec, 
 
 RULES_URL = "https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78"
 CIRCULATION_URL = "https://app.notion.com/p/4441dd2a90778148a25ae4397cb4d651"
-RULES_VERSION = "henry-2026-12-28"
+SCHEDULE_NOTICE_URL = "https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c"
+RULES_VERSION = "henry-2026-12-29"
 FIXED_RATES = {
     ("upbit", "spot", "KRW"): D("0.0005"),
     ("bithumb", "spot", "KRW"): D("0.0025"),
@@ -87,7 +88,7 @@ class RoundWindow:
 def schedule(windows=None):
     """Default published schedule, or three explicit nonoverlapping host windows."""
     windows = tuple(windows if windows is not None else
-                    (RoundWindow(i, s, e, RULES_URL) for i,(s,e) in enumerate(ROUNDS,1)))
+                    (RoundWindow(i, s, e, SCHEDULE_NOTICE_URL) for i,(s,e) in enumerate(ROUNDS,1)))
     require(len(windows)==3 and tuple(w.number for w in windows)==(1,2,3), "three rounds required")
     require(all(a.ends < b.starts for a,b in zip(windows,windows[1:])), "overlap or no audit interval")
     return windows
