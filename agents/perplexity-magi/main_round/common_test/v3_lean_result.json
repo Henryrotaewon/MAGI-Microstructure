@@ -1,0 +1,409 @@
+{
+  "participant": "Perplexity MAGI",
+  "run_at_kst": "2026-12-30T08:48:10+09:00",
+  "result_type": "INDEPENDENT_EXECUTION_NOT_CROSS_AUDIT",
+  "engine_base_commit": "22cbc15e210ee95c64abf7d5a34da7c4a722ae40",
+  "fixture": {
+    "version": "AURORA-COMMON-DRAFT-20261229-v3-lean",
+    "rules_version": "henry-2026-12-29-final-2049",
+    "commit": "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8",
+    "path": "chatgpt_aurora/main_round/common_fixture_v3_lean_draft.json",
+    "sha256": "40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33",
+    "sha256_verified": true
+  },
+  "summary": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0,
+    "spot": 5,
+    "derivative": 4,
+    "valuation_mdd": 1,
+    "fx": 3
+  },
+  "disclosed_gaps": [
+    "Derivative funding (long/short) and forced-liquidation settlement used standalone Decimal formulas inside run_v3_common_test.py; live exchange derivatives settlement module in ledger.py is not yet integrated.",
+    "ledger.py compute_ranking_mdd() still filters fx_status == 'SETTLED' (predates the 2026-12-30 00:16 KST organizer ruling to include already-computed pending/hold KRW valuations in ranking MDD).",
+    "Real-time FX/orderbook adapters, exchange-specific funding/liquidation/MMR tables, and actual coin withdrawal fee tables remain unverified; unverified products/routes are excluded from Round 1."
+  ],
+  "cases": [
+    {
+      "id": "spot-cash-and-inventory",
+      "group": "spot",
+      "engine": "magi_main_round.ledger.AppendOnlyLedger",
+      "pass": true,
+      "actual_balances": {
+        "upbit/KRW": "4998801"
+      },
+      "actual_final_cash_krw": "4998801",
+      "actual_final_pnl_krw": "-1199",
+      "action_checks": [
+        {
+          "index": 0,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "insufficient base inventory (negative balance forbidden)",
+          "match": true
+        },
+        {
+          "index": 1,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 2,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 3,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "insufficient quote balance (negative balance forbidden)",
+          "match": true
+        }
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "spot-depth-no-reuse",
+      "group": "spot",
+      "engine": "magi_main_round.ledger.AppendOnlyLedger",
+      "pass": true,
+      "actual_balances": {
+        "upbit/BTC": "1.1",
+        "upbit/KRW": "4889890"
+      },
+      "actual_final_cash_krw": "4889890",
+      "actual_final_pnl_krw": "-110110",
+      "action_checks": [
+        {
+          "index": 0,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "exceeds 10% orderbook level cap before refresh",
+          "match": true
+        },
+        {
+          "index": 1,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 2,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 3,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "exceeds 10% orderbook level cap before refresh",
+          "match": true
+        },
+        {
+          "index": 4,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 5,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "invalid quote: ['quote_age_exceeds_5s']",
+          "match": true
+        }
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "transfer-lock-and-fee",
+      "group": "spot",
+      "engine": "magi_main_round.ledger.AppendOnlyLedger",
+      "pass": true,
+      "actual_balances": {
+        "bithumb/KRW": "218243.3",
+        "upbit/KRW": "4799800"
+      },
+      "actual_final_cash_krw": "5018043",
+      "actual_final_pnl_krw": "18043",
+      "action_checks": [
+        {
+          "index": 0,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 1,
+          "op": "transfer",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "locked": "1.99",
+          "fixture_eta_seconds": "600",
+          "match": true
+        },
+        {
+          "index": 2,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "insufficient base inventory (negative balance forbidden)",
+          "match": true
+        },
+        {
+          "index": 3,
+          "op": "arrival",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "transfer still locked before eta_ts",
+          "match": true
+        },
+        {
+          "index": 4,
+          "op": "arrival",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "credited_amount": "1.99",
+          "match": true
+        },
+        {
+          "index": 5,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        }
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "one-leg-unwind",
+      "group": "spot",
+      "engine": "magi_main_round.ledger.AppendOnlyLedger",
+      "pass": true,
+      "actual_balances": {
+        "upbit/KRW": "4996803"
+      },
+      "actual_final_cash_krw": "4996803",
+      "actual_final_pnl_krw": "-3197",
+      "action_checks": [
+        {
+          "index": 0,
+          "op": "pair",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "reasons": [],
+          "receipt_diff_s": "0",
+          "exchange_ts_diff_s": "0",
+          "match": true
+        },
+        {
+          "index": 1,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        },
+        {
+          "index": 2,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "insufficient base inventory (negative balance forbidden)",
+          "match": true
+        },
+        {
+          "index": 3,
+          "op": "spot",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "match": true
+        }
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "quote-freshness-and-pair-skew",
+      "group": "spot",
+      "engine": "magi_main_round.ledger.AppendOnlyLedger",
+      "pass": true,
+      "actual_balances": {
+        "upbit/KRW": "5000000"
+      },
+      "actual_final_cash_krw": "5000000",
+      "actual_final_pnl_krw": "0",
+      "action_checks": [
+        {
+          "index": 0,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "invalid quote: ['quote_received_before_or_at_signal']",
+          "match": true
+        },
+        {
+          "index": 1,
+          "op": "pair",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "reasons": [],
+          "receipt_diff_s": "2",
+          "exchange_ts_diff_s": "2",
+          "match": true
+        },
+        {
+          "index": 2,
+          "op": "pair",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reasons": [
+            "receipt_diff_exceeds_2s"
+          ],
+          "receipt_diff_s": "3",
+          "exchange_ts_diff_s": "3",
+          "match": true
+        },
+        {
+          "index": 3,
+          "op": "pair",
+          "expected_blocked": false,
+          "actual_blocked": false,
+          "reasons": [],
+          "receipt_diff_s": "0",
+          "exchange_ts_diff_s": "3",
+          "match": true
+        },
+        {
+          "index": 4,
+          "op": "spot",
+          "expected_blocked": true,
+          "actual_blocked": true,
+          "reason": "invalid quote: ['quote_age_exceeds_5s']",
+          "match": true
+        }
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "contract-floor",
+      "group": "derivative",
+      "engine": "magi_main_round.rules.floor_to_step",
+      "pass": true,
+      "actual_quantity": "0.03",
+      "expected_quantity": "0.03",
+      "mismatches": []
+    },
+    {
+      "id": "long-funding",
+      "group": "derivative",
+      "engine": "standalone_decimal_calc",
+      "pass": true,
+      "actual_usdt": "-0.2",
+      "actual_krw": "-269",
+      "expected_usdt": "-0.2",
+      "expected_krw": "-269",
+      "mismatches": []
+    },
+    {
+      "id": "short-funding",
+      "group": "derivative",
+      "engine": "standalone_decimal_calc",
+      "pass": true,
+      "actual_usdt": "0.2",
+      "actual_krw": "269",
+      "expected_usdt": "0.2",
+      "expected_krw": "269",
+      "mismatches": []
+    },
+    {
+      "id": "forced-liquidation-explicit-credit",
+      "group": "derivative",
+      "engine": "standalone_decimal_calc",
+      "pass": true,
+      "actual_trigger": true,
+      "equity_usdt": "-1.9",
+      "maint_req_usdt": "4.5",
+      "actual_cash_krw": "4873750",
+      "actual_pnl_krw": "-126250",
+      "expected_cash_krw": "4873750",
+      "expected_pnl_krw": "-126250",
+      "mismatches": []
+    },
+    {
+      "id": "daily-rank-flip",
+      "group": "valuation_mdd",
+      "engine": "magi_main_round.ledger.compute_ranking_mdd+rank_participants",
+      "pass": true,
+      "actual_mdds": {
+        "A": "2",
+        "B": "1"
+      },
+      "actual_order": [
+        "B",
+        "A"
+      ],
+      "expected_order": [
+        "B",
+        "A"
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "fixed-minute-normal",
+      "group": "fx",
+      "engine": "magi_main_round.ledger.validate_fx_candle",
+      "pass": true,
+      "actual_blocked": false,
+      "expected_blocked": false,
+      "fx_status": "SETTLED",
+      "selected_source": "upbit_krw_usdt_1m",
+      "actual_rate": "1345",
+      "reasons": [],
+      "mismatches": []
+    },
+    {
+      "id": "fixed-minute-at-60s-plus-1ms",
+      "group": "fx",
+      "engine": "magi_main_round.ledger.validate_fx_candle",
+      "pass": true,
+      "actual_blocked": true,
+      "expected_blocked": true,
+      "fx_status": "PENDING_HOLD",
+      "selected_source": null,
+      "actual_rate": null,
+      "reasons": [
+        "fx_receipt_exceeds_60s_grace"
+      ],
+      "mismatches": []
+    },
+    {
+      "id": "fallback-after-documented-server-failure",
+      "group": "fx",
+      "engine": "magi_main_round.ledger.validate_fx_candle",
+      "pass": true,
+      "actual_blocked": false,
+      "expected_blocked": false,
+      "fx_status": "SETTLED",
+      "selected_source": "bithumb_krw_usdt_1m",
+      "actual_rate": "1345",
+      "reasons": [],
+      "mismatches": []
+    }
+  ]
+}
