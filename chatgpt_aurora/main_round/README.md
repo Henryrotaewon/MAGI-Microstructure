@@ -295,3 +295,36 @@ either into scoring. BTC hold is a benchmark, not selected as a strategy.
 Next: prospective timestamped signal+book shadow verification, not
 retuning on these holdouts. 9 added tests, 114 total local tests pass.
 No scored trade, real account, or deployment.
+
+## Prospective forward observer v1, 2026-12-29
+
+`dot_forward_probe.py` creates actual, append-only **research** observations
+from Upbit public hourly candles and post-signal public book snapshots.
+The two analytical models have independent KRW 5M simulated research
+accounts for comparative study only; never combine or count these in
+the official single-account arena. Fixed strategy as in historical sample,
+one-hour data delay, same 20% cap, no leverage, actual available 10% depth
+and actual fee+extra. Signals persisted as immutable intent before quote
+requests. A new observation needs a new cutoff, and carries its actual
+signal/receipt time (not an official scheduled mark). Holdings are marked
+with executable bid depth; failed/stale captures do not create fills.
+No private order endpoint, actual-money trade, official score or activation.
+A research precision of 1e-8 quantity is used, not yet confirmed for all pairs.
+
+First prospective observation cutoff 14:00 KST, real decision
+14:58:47.494568 KST: both strategies HOLD (no qualified entry), no
+fictional trades, each cash 5M. BTC reference book 14:58:49.133531
+bid 65,848,000 / ask 65,856,000 KRW, valid public post-signal evidence.
+Raw candles, intent and book plus append-only event are published in
+`aurora-forward-20261229/`. Replay matches head
+dc2249c6c76628dbb816394f229a61d6d4abf892b9875ae51ee6a46032e8589d.
+Only one prospective observation; not evidence of profitability.
+No missed hours may be reconstructed.
+
+Resume on a fresh computer by restoring the exact prior committed folder,
+then `python dot_forward_probe.py aurora-forward-20261229 --expected-head
+<previous externally recorded hash>` to verify. Add `--observe` only on a
+later cutoff and publish the appended event/intent/raw files atomically.
+Existing journal requires a matching external head before new observations.
+120 isolated tests pass (6 added). Official common test, operational
+schedule and strategy promotion remain BLOCKED.
