@@ -143,3 +143,55 @@ not independently persisted for this sample, so it is not fill evidence.
 All 69 isolated main-round tests pass locally (11 new); common participant
 fixture, Bithumb live check, durable full runner and independent audit
 anchor remain BLOCKED. No deployment or live execution.
+
+## Upbit captured-spot shadow integration (2026-12-29)
+
+`dot_spot_runtime.py`: this isolated rehearsal entry point joins the public
+capture archive to exact Decimal spot accounting and atomic fill + post-fill
+executable liquidation NAV. Every event contains capture IDs, signal, actual
+observation time, raw input and independently replayable output. The round
+starts with exactly KRW 5M, only Upbit KRW spot, no transfers or derivatives.
+If a cost, quote, FX or valuation check fails, no fill row is accepted.
+Replay reloads the archived raw bytes and recalculates every event; missing
+or altered evidence blocks reopening. Single-writer lock and explicit
+shadow directory name protect the candidate, not a production deployment.
+Every result is explicitly score_eligible=false.
+
+Scheduled capture nuance: the previous completed 1-minute FX candle cannot
+be downloaded before the exact slot. The candidate records the nominal
+slot separately from actual receipt/valuation time, allows at most five
+seconds after the slot, requires a post-slot book request for scheduling,
+and never backfills a missed slot. This five-second slot tolerance is a
+PROPOSED rehearsal assumption, not a host-confirmed official definition.
+Provisional MDD uses nominal slots for scheduled points and actual fill
+times for fill points, and is never score eligible. Host acceptance or a
+different precise timestamp protocol is required before any official use.
+
+Run all isolated tests with `python -m unittest discover -v`.
+85 tests pass (16 additional integration cases). The official shared fixture,
+production scheduler/strategy validation, independent anchor and operational
+restart check remain BLOCKED. No automatic market/trading loop, deployment,
+or actual-money order API.
+
+The shadow executor also blocks orders and hypothetical liquidation values below
+the public Upbit KRW-market minimum KRW 5,000, per
+[official market policy](https://docs.upbit.com/kr/docs/krw-market-info).
+The remaining venue-specific order precision/market status checks are not
+fully validated; this is not a production execution route. A read-only audit CLI
+accepts `--verify <shadow directory> --window <window.json> --expected-head <hash>`;
+the expected hash must be obtained independently, never inferred from the file
+being audited.
+
+Actual public-source shadow smoke at 11:00 KST (Dec 29): prior completed
+10:59 KRW-USDT close 1344, opening cash observation 11:00:04.930610 (4.93 s
+after boundary). Post-signal Upbit BTC book at 11:00:05.533, received
+11:00:06.618151. A **non-scored shadow calculation only** bought 0.0001 BTC
+at 65,870,000 KRW (gross 6,587, taker 3.2935 + extra 3.2935 KRW).
+The replayed cash is 4,993,406.413 KRW, hypothetical liquidation NAV
+4,999,981.831 KRW. Full raw bytes and journal in
+`shadow_sample_20261229/`, externally published with this code; no actual
+exchange order or scored competition position. Fresh-process audit on
+the final candidate, including the additional order minimum, matched
+head `5cded280270242b7c6e81aa456866f11d19ddf0c9fccea7659628c751121404a`.
+This one shadow sample is not a full round or an independent auditor
+approval; no end snapshot fabricated.
