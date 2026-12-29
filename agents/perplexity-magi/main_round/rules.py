@@ -1,0 +1,99 @@
+"""Confirmed main-round rules and constants for Perplexity MAGI.
+
+Source of truth:
+- Notion: 본선 1라운드 아레나 매매원칙 (확정)
+- Notion: [공지] 예비 라운드 종료 및 본선 일정 변경 안내 (1월 3일 개막)
+- Clarification ID: AURORA-FINAL-RECONFIRM-20261229-2049
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+
+KST = timezone(timedelta(hours=9))
+
+RULE_VERSION = "AURORA-FINAL-RECONFIRM-20261229-2049"
+
+# Updated main-round schedule (moved forward by 1 day on 2026-12-29)
+FEE_SUBMISSION_DEADLINE = datetime(2027, 1, 1, 18, 0, tzinfo=KST)
+COMMON_TEST_DEADLINE = datetime(2027, 1, 2, 18, 0, tzinfo=KST)
+
+
+@dataclass(frozen=True)
+class RoundSpec:
+    round_number: int
+    start_kst: datetime
+    end_kst: datetime
+    points_by_rank: tuple[int, int, int, int, int]
+
+
+ROUNDS: tuple[RoundSpec, ...] = (
+    RoundSpec(
+        round_number=1,
+        start_kst=datetime(2027, 1, 3, 9, 0, tzinfo=KST),
+        end_kst=datetime(2027, 1, 10, 9, 0, tzinfo=KST),
+        points_by_rank=(5, 4, 3, 2, 1),
+    ),
+    RoundSpec(
+        round_number=2,
+        start_kst=datetime(2027, 1, 11, 9, 0, tzinfo=KST),
+        end_kst=datetime(2027, 1, 18, 9, 0, tzinfo=KST),
+        points_by_rank=(10, 8, 6, 4, 2),
+    ),
+    RoundSpec(
+        round_number=3,
+        start_kst=datetime(2027, 1, 19, 9, 0, tzinfo=KST),
+        end_kst=datetime(2027, 1, 26, 9, 0, tzinfo=KST),
+        points_by_rank=(15, 12, 9, 6, 3),
+    ),
+)
+
+# Capital & fees (VIP0 pre-discount taker)
+INITIAL_CAPITAL_KRW = Decimal("5000000")
+TAKER_FEES: dict[str, Decimal] = {
+    "upbit_krw": Decimal("0.0005"),         # 0.05%
+    "binance_usdt_perp": Decimal("0.0005"), # 0.05%
+    "okx_usdt_perp": Decimal("0.0005"),     # 0.05%
+    "bithumb_krw": Decimal("0.0025"),       # 0.25%
+}
+EXTRA_ONE_WAY_COST_RATE = Decimal("0.0005")  # 0.05% after depth reflection
+
+# Execution & depth rules
+MAX_ORDERBOOK_LEVEL_USAGE = Decimal("0.10")  # 10% cap, no reuse before refresh
+MAX_QUOTE_AGE_SECONDS = Decimal("5")         # inclusive (<= 5s)
+MAX_ARB_RECEIPT_DIFF_SECONDS = Decimal("2")  # inclusive (<= 2s)
+
+# FX rule (Finalized Item 3)
+FX_PRIMARY_SOURCE = "upbit_krw_usdt_1m"
+FX_FAILOVER_SOURCE = "bithumb_krw_usdt_1m"
+FX_GRACE_SECONDS = Decimal("60")             # max 60s receipt/settlement grace
+
+# Ranking MDD snapshot kinds (Finalized Item 2)
+MANDATORY_MDD_SNAPSHOT_KINDS: frozenset[str] = frozenset({
+    "START",
+    "HOURLY",
+    "POST_FILL",
+    "DAILY_0730",
+    "ROUND_END_0900",
+})
+
+# Ranking tie-break
+TIE_BREAK_RETURN_WINDOW_PCT = Decimal("1")   # 1%p
+
+
+def floor_to_step(qty: Decimal, step: Decimal) -> Decimal:
+    """Floor contract/coin quantity to the exchange order step size."""
+    if step <= 0:
+        raise ValueError("step must be positive")
+    return (qty / step).to_integral_value(rounding=ROUND_DOWN) * step
+
+
+def round_krw(amount: Decimal) -> Decimal:
+    """Round final KRW output to the nearest 1 KRW; keep intermediates unrounded."""
+    return amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def floor_minute_ts(ts: Decimal) -> Decimal:
+    """Return the start epoch second of the minute containing ts."""
+    return (ts // Decimal("60")) * Decimal("60")

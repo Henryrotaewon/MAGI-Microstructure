@@ -1,0 +1,577 @@
+"""Append-only main-round accounting, validation, and MDD/ranking engine.
+
+Implements all three finalized clarifications from AURORA-FINAL-RECONFIRM-20261229-2049:
+1. Arbitrage quote simultaneity: receipt time diff <= 2s, each quote age <= 5s
+   (inclusive), received after signal. Both exchange_ts and received_ts are logged.
+   Optional exchange_ts diff <= 2s is NOT enforced as a common requirement.
+2. Ranking MDD includes START (5,000,000 KRW), HOURLY, POST_FILL, DAILY_0730,
+   and ROUND_END_0900 snapshots in one unified peak-to-trough series.
+3. USDT/KRW FX uses only the most recently completed Upbit KRW-USDT 1m candle
+   close (Bithumb only with outage evidence). Up to 60s grace after ref_ts is
+   allowed solely for receiving/settling that fixed candle; subsequent candles
+   and backdating are forbidden. Delays log append-only PROVISIONAL / SETTLED /
+   PENDING_HOLD rows.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+import hashlib
+import json
+from typing import Any
+
+from .rules import (
+    EXTRA_ONE_WAY_COST_RATE,
+    FX_FAILOVER_SOURCE,
+    FX_GRACE_SECONDS,
+    FX_PRIMARY_SOURCE,
+    INITIAL_CAPITAL_KRW,
+    MANDATORY_MDD_SNAPSHOT_KINDS,
+    MAX_ARB_RECEIPT_DIFF_SECONDS,
+    MAX_ORDERBOOK_LEVEL_USAGE,
+    MAX_QUOTE_AGE_SECONDS,
+    TAKER_FEES,
+    TIE_BREAK_RETURN_WINDOW_PCT,
+    floor_minute_ts,
+    round_krw,
+)
+
+
+def _d(value: Decimal | int | str | float) -> Decimal:
+    return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+@dataclass(frozen=True)
+class QuoteRecord:
+    exchange: str
+    symbol: str
+    book_version: str
+    side: str  # "buy" (uses ask) or "sell" (uses bid)
+    price: Decimal
+    available_qty: Decimal
+    exchange_ts: Decimal
+    received_ts: Decimal
+
+    def to_audit_dict(self) -> dict[str, str]:
+        return {
+            "exchange": self.exchange,
+            "symbol": self.symbol,
+            "book_version": self.book_version,
+            "side": self.side,
+            "price": str(self.price),
+            "available_qty": str(self.available_qty),
+            "exchange_ts": str(self.exchange_ts),
+            "received_ts": str(self.received_ts),
+        }
+
+
+@dataclass(frozen=True)
+class FxCandleRecord:
+    source: str
+    candle_start_ts: Decimal
+    candle_end_ts: Decimal
+    close_krw_per_usdt: Decimal
+    received_ts: Decimal
+    raw_ref: str
+    outage_evidence: str | None = None
+
+    def to_audit_dict(self) -> dict[str, str | None]:
+        return {
+            "source": self.source,
+            "candle_start_ts": str(self.candle_start_ts),
+            "candle_end_ts": str(self.candle_end_ts),
+            "close_krw_per_usdt": str(self.close_krw_per_usdt),
+            "received_ts": str(self.received_ts),
+            "raw_ref": self.raw_ref,
+            "outage_evidence": self.outage_evidence,
+        }
+
+
+def validate_quote(
+    quote: QuoteRecord,
+    *,
+    signal_ts: Decimal | int | float | str,
+    decision_ts: Decimal | int | float | str,
+) -> dict[str, Any]:
+    """Validate single quote causality and age (<= 5s inclusive)."""
+    sig = _d(signal_ts)
+    dec = _d(decision_ts)
+    age = dec - quote.exchange_ts
+    reasons: list[str] = []
+
+    if quote.received_ts <= sig:
+        reasons.append("quote_received_before_or_at_signal")
+    if quote.received_ts > dec:
+        reasons.append("quote_received_after_decision")
+    if age < Decimal("0"):
+        reasons.append("quote_exchange_ts_in_future")
+    if age > MAX_QUOTE_AGE_SECONDS:
+        reasons.append("quote_age_exceeds_5s")
+
+    return {
+        "ok": len(reasons) == 0,
+        "reasons": reasons,
+        "quote_age_s": age,
+        "quote": quote.to_audit_dict(),
+    }
+
+
+def validate_arbitrage_quotes(
+    quote_a: QuoteRecord,
+    quote_b: QuoteRecord,
+    *,
+    signal_ts: Decimal | int | float | str,
+    decision_ts: Decimal | int | float | str,
+    self_max_exchange_ts_diff_s: Decimal | int | float | str | None = None,
+) -> dict[str, Any]:
+    """Validate two arbitrage quotes under Finalized Item 1.
+
+    Common pass rule:
+    - Each quote independently passes causality and age <= 5s (inclusive).
+    - abs(quote_a.received_ts - quote_b.received_ts) <= 2s (inclusive).
+    - Both exchange_ts and received_ts are returned for ledger audit.
+    - Exchange issued-time diff is NOT enforced unless caller explicitly sets
+      self_max_exchange_ts_diff_s (tracked separately from common pass).
+    """
+    res_a = validate_quote(quote_a, signal_ts=signal_ts, decision_ts=decision_ts)
+    res_b = validate_quote(quote_b, signal_ts=signal_ts, decision_ts=decision_ts)
+    receipt_diff = abs(quote_a.received_ts - quote_b.received_ts)
+    exchange_diff = abs(quote_a.exchange_ts - quote_b.exchange_ts)
+
+    common_reasons: list[str] = []
+    if not res_a["ok"]:
+        common_reasons.extend(f"leg_a:{r}" for r in res_a["reasons"])
+    if not res_b["ok"]:
+        common_reasons.extend(f"leg_b:{r}" for r in res_b["reasons"])
+    if receipt_diff > MAX_ARB_RECEIPT_DIFF_SECONDS:
+        common_reasons.append("receipt_diff_exceeds_2s")
+
+    self_risk_ok = True
+    if self_max_exchange_ts_diff_s is not None:
+        self_risk_ok = exchange_diff <= _d(self_max_exchange_ts_diff_s)
+
+    return {
+        "common_ok": len(common_reasons) == 0,
+        "common_reasons": common_reasons,
+        "self_risk_ok": self_risk_ok,
+        "receipt_diff_s": receipt_diff,
+        "exchange_ts_diff_s": exchange_diff,
+        "leg_a": res_a,
+        "leg_b": res_b,
+    }
+
+
+def validate_fx_candle(
+    candle: FxCandleRecord,
+    *,
+    ref_ts: Decimal | int | float | str,
+) -> dict[str, Any]:
+    """Validate fixed previous-minute KRW-USDT candle under Finalized Item 3."""
+    ref = _d(ref_ts)
+    expected_end = floor_minute_ts(ref)
+    expected_start = expected_end - Decimal("60")
+    receipt_delay = candle.received_ts - ref
+
+    reasons: list[str] = []
+
+    if candle.source == FX_PRIMARY_SOURCE:
+        pass
+    elif candle.source == FX_FAILOVER_SOURCE:
+        if not candle.outage_evidence:
+            reasons.append("bithumb_failover_missing_outage_evidence")
+    else:
+        reasons.append("invalid_fx_source")
+
+    if candle.candle_end_ts > expected_end:
+        reasons.append("subsequent_candle_forbidden")
+    elif candle.candle_end_ts < expected_end or candle.candle_start_ts != expected_start:
+        reasons.append("not_exact_previous_completed_1m_candle")
+
+    if receipt_delay < Decimal("0"):
+        reasons.append("fx_received_before_ref_ts_backdating")
+    if candle.close_krw_per_usdt <= Decimal("0"):
+        reasons.append("non_positive_fx_rate")
+    if not candle.raw_ref:
+        reasons.append("missing_raw_evidence_ref")
+
+    status: str
+    if reasons:
+        status = "REJECTED"
+    elif receipt_delay > FX_GRACE_SECONDS:
+        status = "PENDING_HOLD"
+        reasons.append("fx_receipt_exceeds_60s_grace")
+    else:
+        status = "SETTLED"
+
+    return {
+        "ok": status == "SETTLED",
+        "status": status,
+        "reasons": reasons,
+        "ref_ts": ref,
+        "expected_candle_start_ts": expected_start,
+        "expected_candle_end_ts": expected_end,
+        "receipt_delay_s": receipt_delay,
+        "candle": candle.to_audit_dict(),
+    }
+
+
+def compute_ranking_mdd(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compute peak-to-trough MDD (%) across all mandatory snapshot kinds.
+
+    Finalized Item 2: includes START, HOURLY, POST_FILL, DAILY_0730, and
+    ROUND_END_0900 snapshots in chronological order. Ignores non-settled
+    FX provisional/hold rows so only authoritative NAV points enter MDD.
+    """
+    eligible = [
+        s for s in snapshots
+        if s.get("kind") in MANDATORY_MDD_SNAPSHOT_KINDS
+        and s.get("fx_status", "SETTLED") == "SETTLED"
+        and s.get("nav_krw") is not None
+    ]
+    eligible.sort(key=lambda s: (_d(s["ref_ts"]), s.get("seq", 0)))
+
+    peak = Decimal("0")
+    max_dd_pct = Decimal("0")
+    series: list[dict[str, str]] = []
+
+    for s in eligible:
+        nav = _d(s["nav_krw"])
+        if nav > peak:
+            peak = nav
+        if peak > Decimal("0"):
+            dd_pct = (peak - nav) / peak * Decimal("100")
+        else:
+            dd_pct = Decimal("0")
+        if dd_pct > max_dd_pct:
+            max_dd_pct = dd_pct
+        series.append({
+            "kind": s["kind"],
+            "ref_ts": str(s["ref_ts"]),
+            "nav_krw": str(nav),
+            "peak_krw": str(peak),
+            "drawdown_pct": str(dd_pct),
+        })
+
+    return {
+        "count": len(eligible),
+        "peak_krw": peak,
+        "max_drawdown_pct": max_dd_pct,
+        "series": series,
+    }
+
+
+@dataclass(frozen=True)
+class ParticipantResult:
+    name: str
+    return_pct: Decimal
+    mdd_pct: Decimal
+    ledger_submitted: bool = True
+    disqualified: bool = False
+
+
+def rank_participants(results: list[ParticipantResult]) -> list[dict[str, Any]]:
+    """Rank participants with sequential 1%p MDD tie-break groups.
+
+    - Disqualified or missing-ledger entries get 0 points and sit unranked at end.
+    - 0 KRW bust with submitted ledger enters normally at -100% return.
+    - Remaining eligible participants are grouped within 1%p of the highest
+      remaining return; ties in that group are ordered by smaller MDD first,
+      repeating until all eligible participants are placed.
+    """
+    eligible: list[ParticipantResult] = []
+    zero_point: list[ParticipantResult] = []
+
+    for r in results:
+        if r.disqualified or not r.ledger_submitted:
+            zero_point.append(r)
+        else:
+            eligible.append(r)
+
+    ordered: list[dict[str, Any]] = []
+    remaining = list(eligible)
+    rank = 1
+
+    while remaining:
+        top_ret = max(r.return_pct for r in remaining)
+        group = [r for r in remaining if (top_ret - r.return_pct) <= TIE_BREAK_RETURN_WINDOW_PCT]
+        group.sort(key=lambda r: (r.mdd_pct, -r.return_pct, r.name))
+        chosen = group[0]
+        ordered.append({
+            "rank": rank,
+            "name": chosen.name,
+            "return_pct": chosen.return_pct,
+            "mdd_pct": chosen.mdd_pct,
+            "status": "RANKED",
+        })
+        remaining.remove(chosen)
+        rank += 1
+
+    for r in sorted(zero_point, key=lambda x: x.name):
+        ordered.append({
+            "rank": None,
+            "name": r.name,
+            "return_pct": r.return_pct,
+            "mdd_pct": r.mdd_pct,
+            "status": "DISQUALIFIED" if r.disqualified else "NO_LEDGER",
+        })
+
+    return ordered
+
+
+@dataclass
+class AppendOnlyLedger:
+    """Append-only single-capital (5,000,000 KRW) round ledger."""
+
+    initial_capital_krw: Decimal = INITIAL_CAPITAL_KRW
+    events: list[dict[str, Any]] = field(default_factory=list)
+    balances: dict[str, dict[str, Decimal]] = field(default_factory=dict)
+    locked_transfers: dict[str, dict[str, Any]] = field(default_factory=dict)
+    used_book_qty: dict[tuple[str, str, str, str], Decimal] = field(default_factory=dict)
+
+    def _append(self, event_type: str, payload: dict[str, Any]) -> dict[str, Any]:
+        prev_hash = self.events[-1]["hash"] if self.events else "GENESIS"
+        entry: dict[str, Any] = {
+            "seq": len(self.events) + 1,
+            "prev_hash": prev_hash,
+            "type": event_type,
+            **payload,
+        }
+        digest = hashlib.sha256(
+            json.dumps(entry, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
+        ).hexdigest()
+        entry["hash"] = digest
+        self.events.append(entry)
+        return entry
+
+    def init_cash(self, exchange: str, amount_krw: Decimal | None = None) -> dict[str, Any]:
+        amt = self.initial_capital_krw if amount_krw is None else _d(amount_krw)
+        if amt < Decimal("0"):
+            raise ValueError("initial cash cannot be negative")
+        total_existing = sum(
+            (b.get("KRW", Decimal("0")) for b in self.balances.values()),
+            Decimal("0"),
+        )
+        if total_existing + amt > self.initial_capital_krw:
+            raise ValueError("duplicate capital across exchanges is forbidden")
+        ex_bal = self.balances.setdefault(exchange, {})
+        ex_bal["KRW"] = ex_bal.get("KRW", Decimal("0")) + amt
+        return self._append("INIT_CASH", {
+            "exchange": exchange,
+            "amount_krw": str(amt),
+            "balances_after": self._snapshot_balances(),
+        })
+
+    def _snapshot_balances(self) -> dict[str, dict[str, str]]:
+        return {
+            ex: {asset: str(amt) for asset, amt in assets.items()}
+            for ex, assets in sorted(self.balances.items())
+        }
+
+    def execute_spot_trade(
+        self,
+        *,
+        quote: QuoteRecord,
+        qty: Decimal | int | str | float,
+        signal_ts: Decimal | int | float | str,
+        decision_ts: Decimal | int | float | str,
+        base_asset: str,
+        quote_asset: str = "KRW",
+    ) -> dict[str, Any]:
+        """Execute a spot fill enforcing quote age, 10% depth cap, fees, and >=0 balance."""
+        q_check = validate_quote(quote, signal_ts=signal_ts, decision_ts=decision_ts)
+        if not q_check["ok"]:
+            raise ValueError(f"invalid quote: {q_check['reasons']}")
+
+        qty_d = _d(qty)
+        if qty_d <= Decimal("0"):
+            raise ValueError("qty must be positive")
+
+        if quote.exchange not in TAKER_FEES:
+            raise ValueError(f"unconfirmed exchange fee schedule: {quote.exchange}")
+
+        level_key = (quote.exchange, quote.symbol, quote.book_version, quote.side)
+        used = self.used_book_qty.get(level_key, Decimal("0"))
+        cap = quote.available_qty * MAX_ORDERBOOK_LEVEL_USAGE
+        if used + qty_d > cap:
+            raise ValueError("exceeds 10% orderbook level cap before refresh")
+
+        fee_rate = TAKER_FEES[quote.exchange]
+        gross = qty_d * quote.price
+        fee = gross * fee_rate
+        extra_cost = gross * EXTRA_ONE_WAY_COST_RATE
+
+        ex_bal = self.balances.setdefault(quote.exchange, {})
+        if quote.side == "buy":
+            total_debit = gross + fee + extra_cost
+            if ex_bal.get(quote_asset, Decimal("0")) < total_debit:
+                raise ValueError("insufficient quote balance (negative balance forbidden)")
+            ex_bal[quote_asset] = ex_bal.get(quote_asset, Decimal("0")) - total_debit
+            ex_bal[base_asset] = ex_bal.get(base_asset, Decimal("0")) + qty_d
+        elif quote.side == "sell":
+            if ex_bal.get(base_asset, Decimal("0")) < qty_d:
+                raise ValueError("insufficient base inventory (negative balance forbidden)")
+            net_credit = gross - fee - extra_cost
+            if net_credit < Decimal("0"):
+                raise ValueError("negative net proceeds")
+            ex_bal[base_asset] = ex_bal.get(base_asset, Decimal("0")) - qty_d
+            ex_bal[quote_asset] = ex_bal.get(quote_asset, Decimal("0")) + net_credit
+        else:
+            raise ValueError(f"invalid side: {quote.side}")
+
+        self.used_book_qty[level_key] = used + qty_d
+        return self._append("TRADE", {
+            "exchange": quote.exchange,
+            "symbol": quote.symbol,
+            "side": quote.side,
+            "qty": str(qty_d),
+            "price": str(quote.price),
+            "gross": str(gross),
+            "fee_rate": str(fee_rate),
+            "fee": str(fee),
+            "extra_cost_rate": str(EXTRA_ONE_WAY_COST_RATE),
+            "extra_cost": str(extra_cost),
+            "signal_ts": str(_d(signal_ts)),
+            "decision_ts": str(_d(decision_ts)),
+            "quote": quote.to_audit_dict(),
+            "balances_after": self._snapshot_balances(),
+        })
+
+    def start_transfer(
+        self,
+        *,
+        transfer_id: str,
+        from_exchange: str,
+        to_exchange: str,
+        asset: str,
+        amount: Decimal | int | str | float,
+        withdrawal_fee: Decimal | int | str | float,
+        start_ts: Decimal | int | float | str,
+        eta_seconds: Decimal | int | float | str,
+    ) -> dict[str, Any]:
+        amt = _d(amount)
+        fee = _d(withdrawal_fee)
+        if amt <= Decimal("0") or fee < Decimal("0") or amt <= fee:
+            raise ValueError("invalid transfer amount or withdrawal fee")
+        ex_bal = self.balances.setdefault(from_exchange, {})
+        if ex_bal.get(asset, Decimal("0")) < amt:
+            raise ValueError("insufficient balance for transfer")
+        ex_bal[asset] -= amt
+        eta_ts = _d(start_ts) + _d(eta_seconds)
+        self.locked_transfers[transfer_id] = {
+            "from_exchange": from_exchange,
+            "to_exchange": to_exchange,
+            "asset": asset,
+            "locked_amount": amt - fee,
+            "withdrawal_fee": fee,
+            "start_ts": _d(start_ts),
+            "eta_ts": eta_ts,
+        }
+        return self._append("TRANSFER_LOCK", {
+            "transfer_id": transfer_id,
+            "from_exchange": from_exchange,
+            "to_exchange": to_exchange,
+            "asset": asset,
+            "sent_amount": str(amt),
+            "withdrawal_fee": str(fee),
+            "net_in_transit": str(amt - fee),
+            "start_ts": str(_d(start_ts)),
+            "eta_ts": str(eta_ts),
+            "balances_after": self._snapshot_balances(),
+        })
+
+    def settle_transfer(
+        self,
+        *,
+        transfer_id: str,
+        now_ts: Decimal | int | float | str,
+    ) -> dict[str, Any]:
+        t = self.locked_transfers.get(transfer_id)
+        if t is None:
+            raise KeyError(f"unknown or already settled transfer: {transfer_id}")
+        if _d(now_ts) < t["eta_ts"]:
+            raise ValueError("transfer still locked before eta_ts")
+        to_bal = self.balances.setdefault(t["to_exchange"], {})
+        to_bal[t["asset"]] = to_bal.get(t["asset"], Decimal("0")) + t["locked_amount"]
+        del self.locked_transfers[transfer_id]
+        return self._append("TRANSFER_SETTLE", {
+            "transfer_id": transfer_id,
+            "to_exchange": t["to_exchange"],
+            "asset": t["asset"],
+            "credited_amount": str(t["locked_amount"]),
+            "settled_ts": str(_d(now_ts)),
+            "balances_after": self._snapshot_balances(),
+        })
+
+    def record_snapshot(
+        self,
+        *,
+        kind: str,
+        ref_ts: Decimal | int | float | str,
+        nav_krw: Decimal | int | float | str | None,
+        fx_status: str = "SETTLED",
+        fx_candle: FxCandleRecord | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        if kind not in MANDATORY_MDD_SNAPSHOT_KINDS:
+            raise ValueError(f"unknown snapshot kind: {kind}")
+        nav_rounded = str(round_krw(_d(nav_krw))) if nav_krw is not None else None
+        payload: dict[str, Any] = {
+            "kind": kind,
+            "ref_ts": str(_d(ref_ts)),
+            "fx_status": fx_status,
+            "fx_candle": fx_candle.to_audit_dict() if fx_candle else None,
+            "nav_krw": str(_d(nav_krw)) if nav_krw is not None else None,
+            "nav_krw_rounded": nav_rounded,
+            "note": note,
+        }
+        return self._append("SNAPSHOT", payload)
+
+    def record_fx_snapshot_event(
+        self,
+        *,
+        kind: str,
+        ref_ts: Decimal | int | float | str,
+        fx_candle: FxCandleRecord | None,
+        nav_krw_fn: Any,
+    ) -> dict[str, Any]:
+        """Append-only FX snapshot handling under Finalized Item 3.
+
+        - If fx_candle is None: appends a PROVISIONAL row awaiting the 60s grace.
+        - If fx_candle is valid and within 60s: appends a SETTLED row.
+        - If fx_candle is valid but > 60s late: appends a PENDING_HOLD row.
+        - If fx_candle violates candle/source/backdating rules: raises ValueError.
+        """
+        if fx_candle is None:
+            return self.record_snapshot(
+                kind=kind,
+                ref_ts=ref_ts,
+                nav_krw=None,
+                fx_status="PROVISIONAL",
+                fx_candle=None,
+                note="awaiting fixed previous-minute KRW-USDT candle within 60s grace",
+            )
+        check = validate_fx_candle(fx_candle, ref_ts=ref_ts)
+        if check["status"] == "REJECTED":
+            raise ValueError(f"invalid FX candle: {check['reasons']}")
+        if check["status"] == "PENDING_HOLD":
+            return self.record_snapshot(
+                kind=kind,
+                ref_ts=ref_ts,
+                nav_krw=None,
+                fx_status="PENDING_HOLD",
+                fx_candle=fx_candle,
+                note="FX candle exceeded 60s receipt grace; held pending review",
+            )
+        nav = _d(nav_krw_fn(fx_candle.close_krw_per_usdt))
+        return self.record_snapshot(
+            kind=kind,
+            ref_ts=ref_ts,
+            nav_krw=nav,
+            fx_status="SETTLED",
+            fx_candle=fx_candle,
+            note="settled with fixed previous-minute KRW-USDT candle",
+        )
+
+    def ranking_mdd(self) -> dict[str, Any]:
+        snaps = [e for e in self.events if e["type"] == "SNAPSHOT"]
+        return compute_ranking_mdd(snaps)
