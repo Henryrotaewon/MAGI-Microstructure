@@ -195,3 +195,34 @@ the final candidate, including the additional order minimum, matched
 head `5cded280270242b7c6e81aa456866f11d19ddf0c9fccea7659628c751121404a`.
 This one shadow sample is not a full round or an independent auditor
 approval; no end snapshot fabricated.
+
+## Fixed-minute FX grace candidate (host discussion 2026-12-29 11:56 KST)
+
+FX acquisition/finalization alone may be delayed up to 60 seconds after the
+valuation reference. Use the exact preceding completed candle at that reference,
+never the preceding candle at later receipt. No other minute, future receipt,
+missing candle, or failed primary without sequential fallback evidence can be
+used. Actual quote capture/valuation remains within the existing five-second
+limit, and post-signal entry is unchanged.
+
+For domestic KRW-only marks the NAV calculation does not itself need FX.
+`fx=None` explicitly appends a pending FX mark at the real observation time.
+`settle_fx` appends a new correction event linking the original mark ID,
+fixed reference, candle/receipt/finalization times and source. It never modifies
+the original row or moves the valuation to the receipt time. Reporting MDD
+and additional candidate fills block until settlement; exceeding 60 seconds
+leaves the event unresolved, not backfilled. End marks may finalize after
+round end without permitting a new fill. Bithumb remains blocked in this
+runtime until actual feed verification.
+
+98 isolated self-tests (13 additional) and old public sample replay match.
+60 seconds is a proposed common convention after Henry's request for FX
+flexibility, not a published shared rule. No official score/activation.
+
+Live public-source rehearsal 2026-12-29 12:00 KST: opening KRW 5M NAV
+observed at 12:00:00.000449, FX explicitly pending. Upbit HTTP 200 received
+12:00:14.232694, 11:59 completed candle close 1345 KRW; append-only
+finalization at 12:00:14.233109. No trade. Fresh-process audit matched
+head 8f1a331ffa4777a985a861b04cc3d0debbdaf48a2ca5c10f265bd5b75de2e34e;
+all exact raw/ledger bytes published in `fx_grace_sample_20261229/`. This
+was a shadow validation, not official scoring or participant-wide approval.

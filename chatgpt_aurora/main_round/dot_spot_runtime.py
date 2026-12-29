@@ -13,6 +13,7 @@ from preflight import D, ZERO, SEED_KRW, PaperLedger, require, dec
 from readiness_v2 import CandidateJournal, aware, common_fee, nav_snapshots
 from durable_spot import normalize, state, executable_nav, timestamp
 from dot_public_capture import Archive, book as public_book, fx as public_fx
+from dot_fx_grace import grace_fx, FX_GRACE
 
 OBSERVATION_LAG = timedelta(seconds=5)
 SCORE_ELIGIBLE = False
@@ -64,7 +65,7 @@ class CapturedSpot:
         return result
 
     def _mark(self,b,quotes,fx_ref,at):
-        fx=public_fx(self.archive,fx_ref,at)
+        fx=public_fx(self.archive,fx_ref,at) if fx_ref is not None else None
         by_symbol={q.symbol:q for q in quotes}
         for (venue,asset),qty in b.balances.items():
             if asset=="KRW" or qty==ZERO:continue
@@ -72,7 +73,9 @@ class CapturedSpot:
             require(q is not None,"valuation quote missing")
             gross=b.depth.plan(q,"sell",qty,at,q.receipt-timedelta(microseconds=1))[2]
             require(gross>=MIN_ORDER_KRW,"holding below executable minimum order")
-        return normalize(dict(nav_krw=executable_nav(b,quotes,at),fx_krw_usdt=fx.rate))
+        result=normalize(dict(nav_krw=executable_nav(b,quotes,at),fx_krw_usdt=fx.rate if fx else None))
+        if fx is None: result["fx_status"]="pending"
+        return result
 
     def _apply(self,b,slots,command,p,at):
         w=self.window;at=aware(at)
@@ -107,9 +110,28 @@ class CapturedSpot:
         marked=self._mark(b,quotes,p["fx"],at)
         return dict(state=state(b),post_fill=dict(marked,observed=at.isoformat()),score_eligible=False)
 
+    def _process(self,b,slots,pending,id,command,p,at):
+        """Pending FX is a mark, not new price discovery or a ledger rewrite."""
+        if command=="fx_settle":
+            target=p["target"]
+            require(target in pending,"unknown or already finalized FX target")
+            reference=pending[target]
+            fx=grace_fx(self.archive,p["primary"],reference,at,p.get("fallback"))
+            # Bithumb cloud access remains unverified, so restrict this integration.
+            require(fx.venue=="upbit","fallback feed not validated for this runner")
+            del pending[target]
+            return normalize(dict(target=target,reference=reference,finalized=at,
+                fx_krw_usdt=fx.rate,candle_open=fx.candle_open,received=fx.received_at,
+                evidence=fx.evidence,primary_failure=fx.primary_failure_evidence,score_eligible=False))
+        require(not pending,"pending FX must be finalized before new events")
+        out=self._apply(b,slots,command,p,at)
+        if p["fx"] is None:
+            pending[id]=timestamp(p["slot"]) if command=="snapshot" else at
+        return out
+
     def _rebuild(self,expected_head=None):
         rows=self.journal.replay(expected_head=expected_head)
-        b=PaperLedger();ids={"genesis"};slots=set()
+        b=PaperLedger();ids={"genesis"};slots=set();pending={}
         require(bool(rows),"missing genesis")
         first=rows[0]["body"]
         require(timestamp(first["at"])==self.window.starts and first["kind"]=="snapshot"
@@ -119,18 +141,18 @@ class CapturedSpot:
             item=row["body"];p=item["payload"]; at=timestamp(item["at"])
             require(p["id"] not in ids and isinstance(p["id"],str) and bool(p["id"]),"duplicate ID")
             ids.add(p["id"])
-            require({"fill":"trade","snapshot":"snapshot"}.get(p["command"])==item["kind"],"command mismatch")
-            output=self._apply(b,slots,p["command"],p["inputs"],at)
+            require({"fill":"trade","snapshot":"snapshot","fx_settle":"correction"}.get(p["command"])==item["kind"],"command mismatch")
+            output=self._process(b,slots,pending,p["id"],p["command"],p["inputs"],at)
             require(output==p["output"],"raw evidence/accounting replay discrepancy")
-        return b,ids,slots,rows
+        return b,ids,slots,pending,rows
 
     def _submit(self,id,command,inputs,observed):
         observed=aware(observed);inputs=normalize(inputs)
         with self._locked():
-            b,ids,slots,_=self._rebuild()
+            b,ids,slots,pending,_=self._rebuild()
             require(isinstance(id,str) and bool(id) and id not in ids,"duplicate ID")
-            output=self._apply(b,slots,command,inputs,observed)
-            head=self.journal.append(observed,"trade" if command=="fill" else "snapshot",
+            output=self._process(b,slots,pending,id,command,inputs,observed)
+            head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","fx_settle":"correction"}[command],
                             dict(id=id,command=command,inputs=inputs,output=output))
             return output,head
 
@@ -141,22 +163,36 @@ class CapturedSpot:
         return self._submit(id,"fill",dict(execution=execution,books=books,fx=fx,
              quantity=dec(quantity),side=side,signal=signal,reason=reason),observed)
 
+    def settle_fx(self,id,target,primary,finalized,*,fallback=None):
+        return self._submit(id,"fx_settle",dict(target=target,primary=primary,fallback=fallback),finalized)
+
+    def pending_fx(self):
+        with self._locked():
+            _,_,_,pending,_=self._rebuild()
+            return {key:dict(reference=at.isoformat(),deadline=(at+FX_GRACE).isoformat()) for key,at in pending.items()}
+
     def replay(self,expected_head=None):
         with self._locked():
-            b,_,_,rows=self._rebuild(expected_head)
+            b,_,_,_,rows=self._rebuild(expected_head)
             return state(b),rows[-1]["hash"]
 
     def provisional_mdd(self,complete=False):
         with self._locked():
-            _,_,_,rows=self._rebuild()
+            _,_,_,pending,rows=self._rebuild()
+            require(not pending,"unresolved FX: MDD not finalizable")
+            settled={r["body"]["payload"]["output"]["target"]:r["body"]["payload"]["output"]["fx_krw_usdt"]
+                     for r in rows[1:] if r["body"]["payload"]["command"]=="fx_settle"}
             obs=[];fills=[]
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
+                if p["command"]=="fx_settle":continue
                 if p["command"]=="fill":
                     x=o["post_fill"];t=timestamp(x["observed"]);fills.append(t)
-                    obs.append((t,"post_fill",dec(x["nav_krw"]),dec(x["fx_krw_usdt"])))
+                    value=x["fx_krw_usdt"] if x["fx_krw_usdt"] is not None else settled[p["id"]]
+                    obs.append((t,"post_fill",dec(x["nav_krw"]),dec(value)))
                 else:
-                    obs.append((timestamp(o["slot"]),o["kind"],dec(o["nav_krw"]),dec(o["fx_krw_usdt"])))
+                    value=o["fx_krw_usdt"] if o["fx_krw_usdt"] is not None else settled[p["id"]]
+                    obs.append((timestamp(o["slot"]),o["kind"],dec(o["nav_krw"]),dec(value)))
             report,mdd=nav_snapshots(self.window,obs,complete=complete,fills=fills)
             return dict(score_eligible=False,provisional_mdd=mdd,samples=len(report))
 
@@ -176,5 +212,5 @@ def main():
             and (args.verify/"raw").is_dir(),"no existing journal/evidence")
     runner=CapturedSpot(args.verify,w)
     balances,head=runner.replay(args.expected_head)
-    print(json.dumps(dict(score_eligible=False,state=balances,head=head),default=encode,sort_keys=True))
+    print(json.dumps(dict(score_eligible=False,state=balances,head=head,pending_fx=runner.pending_fx()),default=encode,sort_keys=True))
 if __name__=="__main__":main()
