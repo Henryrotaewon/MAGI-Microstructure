@@ -1,0 +1,152 @@
+{
+  "version": "AURORA-COMMON-AUDIT-SUPPLEMENT-20261229-draft1",
+  "status": "PROPOSAL_NOT_OFFICIAL",
+  "base_fixture_commit": "af0e92b83b192e33ce9d54a946ecbf5458d8faa7",
+  "base_fixture_sha256": "fc7a3203497e17a374521df0cc45bfc44cc10600fd2c0f82b88b1ab3b23a1f74",
+  "rules": "https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78",
+  "notes": "All inputs are synthetic and for independent audit only. Proposed expectations; no claim of official adoption or execution. Each case has independent starting cash; amounts are exact decimals. Simulation has no real orders. Host must decide disputed interpretation cases before scoring.",
+  "cases": [
+    {
+      "id": "A01-idempotent-restart",
+      "input": {
+        "initial_krw": "5000000",
+        "venue": "upbit",
+        "trade_id": "sim-1",
+        "side": "buy",
+        "qty": "1",
+        "ask": "100000",
+        "visible_depth": "100",
+        "fee_rate": "0.0005",
+        "extra": "0.0005",
+        "sequence": [
+          "commit fill",
+          "restart from durable journal",
+          "replay identical trade_id and payload",
+          "replay same trade_id with qty 2"
+        ]
+      },
+      "expected": {
+        "gross": "100000",
+        "fee": "50",
+        "extra_cost": "50",
+        "cash_krw": "4899900",
+        "coin_qty": "1",
+        "economic_fills": 1,
+        "duplicate_same": "no new economic fill",
+        "duplicate_conflict": "reject",
+        "head_after_duplicates": "same as after first economic fill (or separately logged non-economic rejection; no rewrite)",
+        "depth_consumed": "1"
+      }
+    },
+    {
+      "id": "A02-in-transit-once",
+      "input": {
+        "initial_krw": "5000000",
+        "venue": "upbit",
+        "buy_qty": "2",
+        "ask": "100000",
+        "fee_rate": "0.0005",
+        "extra": "0.0005",
+        "transfer": {
+          "asset": "BTC",
+          "qty": "2",
+          "fee_qty": "0.01",
+          "departure": "2027-01-03T09:01:00+09:00",
+          "arrival": "2027-01-03T09:11:00+09:00"
+        },
+        "valuation_quote": {
+          "source": "destination",
+          "venue": "bithumb",
+          "bid": "110000",
+          "visible_depth": "100",
+          "fee_rate": "0.0025",
+          "extra": "0.0005"
+        },
+        "sequence": [
+          "buy",
+          "depart",
+          "attempt sell on source and destination while locked",
+          "mark in transit using explicit supplied liquidation valuation",
+          "arrive",
+          "mark again with fresh identical price"
+        ]
+      },
+      "expected": {
+        "cash_krw": "4799800",
+        "available_source_qty": "0",
+        "available_dest_before_arrival_qty": "0",
+        "locked_before_arrival_qty": "1.99",
+        "locked_net_liquidation_krw": "218243.3",
+        "nav_once_krw": "5018043.3",
+        "prearrival_both_sells": "reject",
+        "available_dest_after_arrival_qty": "1.99",
+        "locked_after_arrival_qty": "0",
+        "nav_after_arrival_krw": "5018043.3"
+      },
+      "note": "Destination valuation is an explicit synthetic input, not a new common valuation policy. No real-world network fee/time is established."
+    },
+    {
+      "id": "A03-executable-nav-costs",
+      "input": {
+        "initial_krw": "5000000",
+        "venue": "upbit",
+        "book": {
+          "ask": "100000",
+          "bid": "99000",
+          "visible_depth": "100"
+        },
+        "buy_qty": "1",
+        "fee_rate": "0.0005",
+        "extra": "0.0005",
+        "valuation_bid": "99000",
+        "valuation_visible_depth": "100"
+      },
+      "expected": {
+        "cash_krw": "4899900",
+        "coin_qty": "1",
+        "liquidation_gross_krw": "99000",
+        "liquidation_cost_krw": "99",
+        "nav_krw": "4998801",
+        "pnl_krw": "-1199"
+      }
+    },
+    {
+      "id": "A04-missing-valuation",
+      "input": {
+        "initial_krw": "5000000",
+        "held_coin_qty": "1",
+        "cash_krw": "4899900",
+        "last_bid": "99000",
+        "required_snapshot": "daily_0730",
+        "validated_current_quote": null,
+        "alternative": "previous bid or acquisition cost",
+        "fx_krw_usdt": "1345"
+      },
+      "expected": {
+        "snapshot": "pending/unverified",
+        "fabricated_price": "reject",
+        "official_nav": "not finalizable",
+        "official_mdd": "not finalizable pending host review",
+        "rank": "provisional; do not silently omit required snapshot"
+      },
+      "note": "Pending/final-ranking procedure is proposed for host approval. Never fabricate a current mark or hide a missing mandatory snapshot."
+    }
+  ],
+  "host_decisions": [
+    {
+      "id": "H01",
+      "issue": "New genuine book update with unchanged visible price and quantity",
+      "recommendation": "Distinguish independently identified fresh market update from repeated polling of same cached snapshot; no new depth without update evidence. A stricter local restriction is separate from common eligibility."
+    },
+    {
+      "id": "H02",
+      "issue": "What qualifies as documented Upbit outage; an isolated HTTP error including access denial versus service outage",
+      "recommendation": "Require raw failure evidence, timestamp, and predetermined retry/fallback protocol within 60 seconds; distinguish local access failure from venue outage; do not equate HTTP 200 missing exact minute to outage."
+    },
+    {
+      "id": "H03",
+      "issue": "Required valuation snapshot unresolved after 60 seconds",
+      "recommendation": "Keep rank/MDD explicitly provisional, no omission or surrogate candle; host decides remediation and ranking where irrecoverable."
+    }
+  ]
+}
