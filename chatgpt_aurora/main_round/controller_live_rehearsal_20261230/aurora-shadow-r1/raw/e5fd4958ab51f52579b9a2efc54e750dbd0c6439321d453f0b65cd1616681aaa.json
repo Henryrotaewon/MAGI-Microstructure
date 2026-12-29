@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"fx","market":"KRW-USDT","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2026-12-29T18:01:00.003559+00:00","requested":"2026-12-29T18:00:59.555014+00:00","status":0,"url":"https://api.upbit.com/v1/candles/minutes/1?market=KRW-USDT&count=3","venue":"upbit"}
