@@ -77,10 +77,12 @@ class Scheduler:
                 self.sleep(min(2,max(0,(deadline-self.clock()).total_seconds())))
         raise Blocked("FX grace missed; unresolved mark retained; no backfill")
 
-    def run_next(self,max_wait=180):
+    def run_next(self,max_wait=180,*,expected_head=None):
         """One nominal slot (or pending FX recovery); no fallback to missed observations."""
         with self.lease():
             slots,pending,head,markets=self.inspect()
+            if expected_head is not None:
+                require(head==expected_head,"external head mismatch before slot write")
             if pending:
                 require(len(pending)==1,"unexpected pending marks")
                 target,reference=next(iter(pending.items()))

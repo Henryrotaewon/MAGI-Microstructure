@@ -1,0 +1,106 @@
+"""Single fail-closed PAPER preflight, shadow restart verification and slot entry.
+
+No official activation or real order routes. This candidate checks local
+readiness evidence; it does not assert host authorization from a boolean.
+A caller-supplied external head must be independently published/verified.
+"""
+import argparse,json,re
+from datetime import datetime,timezone
+from hashlib import sha256
+from pathlib import Path
+
+from preflight import D,SEED_KRW,require
+from readiness_v2 import canonical,schedule,aware,RoundWindow,HOST_MDD_RULES_VERSION
+from run_common_fixture_v2 import run
+from dot_slot_scheduler import HostMDDShadowScheduler,validate_window
+from dot_spot_runtime import CapturedSpot
+from durable_spot import timestamp
+
+ROOT=Path(__file__).resolve().parent
+FIXTURE_HASH="40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33"
+FIXTURE_COMMIT="d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
+SOURCE="https://app.notion.com/p/4441dd2a90778148a25ae4397cb4d651"
+
+def official_preflight(at,number,root=ROOT):
+    """Read-only check: actual fixed arithmetic vs pending host/runtime gates."""
+    require(number in (1,2,3),"invalid round")
+    window=schedule()[number-1];at=aware(at)
+    fixture=root/"common_fixture_v3_lean_draft.json"
+    require(sha256(fixture.read_bytes()).hexdigest()==FIXTURE_HASH,"official fixture pin mismatch")
+    got=run(fixture)
+    expected=json.loads((root/"common_fixture_v3_lean_draft_result.json").read_text())
+    require(json.loads(canonical(got))==expected and got["draft_passed"]==13,
+            "official fixture recheck mismatch")
+    report=json.loads((root/"official_v3_aurora_recheck_20261229.json").read_text())
+    require(report["fixture_commit"]==FIXTURE_COMMIT and report["source"]==SOURCE
+            and report["result"]==expected,"official execution evidence mismatch")
+    clock=("before_start" if at<window.starts else "after_end" if at>=window.ends else "within_window")
+    # These are explicit blockers, not user-controlled enabling flags.
+    # This executable is deliberately not capable of score activation.
+    blockers=["independent_cross_audit_pending","official_runtime_deployment_rehearsal_pending",
+              "host_start_and_product_scope_approval_pending","official_activation_not_implemented"]
+    if clock!="within_window":blockers.append(clock)
+    return dict(status="BLOCKED",score_eligible=False,mode="read_only_paper_preflight",
+                round=number,window=dict(starts=window.starts,ends=window.ends),clock=clock,
+                official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
+                candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
+                seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,blockers=blockers)
+
+def checked_shadow(root,metadata,expected_head):
+    root=Path(root);metadata=Path(metadata)
+    require(re.fullmatch(r"[0-9a-f]{64}",expected_head or "") is not None,"external head required")
+    require(root.is_dir() and not root.is_symlink() and metadata.is_file() and not metadata.is_symlink(),
+            "existing isolated rehearsal required")
+    require(root.parent.resolve()==metadata.parent.resolve(),"window metadata must belong to same rehearsal")
+    d=json.loads(metadata.read_text())
+    w=RoundWindow(d["number"],timestamp(d["starts"]),timestamp(d["ends"]),d["approval_ref"])
+    validate_window(w)
+    require(root.name==f"aurora-shadow-r{w.number}","shadow directory only")
+    require((root/f"aurora-candidate-r{w.number}.jsonl").is_file() and
+            (root/"raw").is_dir(),"existing journal and evidence required")
+    return w
+
+def verify_shadow(root,metadata,expected_head):
+    w=checked_shadow(root,metadata,expected_head)
+    r=CapturedSpot(root,w)
+    state,head=r.replay(expected_head)
+    with r._locked():
+        _,_,slots,pending,rows=r._rebuild(expected_head=expected_head)
+        slots=sorted(slots,key=lambda x:x[1])
+        complete=all(s in slots for s in r.due(w.ends))
+    mdd=r.host_rank_mdd(complete=complete) if slots else None
+    pending_fx=r.pending_fx()
+    # Any concurrent mutation during read-only report assembly invalidates it.
+    r.replay(expected_head)
+    return dict(mode="shadow_verify",score_eligible=False,head=head,rows=len(rows),state=state,
+                complete=complete,pending_fx=pending_fx,rank_mdd=mdd,
+                slots=[dict(kind=k,at=t) for k,t in slots])
+
+def step_shadow(root,metadata,expected_head,*,max_wait=180,allow_one_holding=False):
+    w=checked_shadow(root,metadata,expected_head)
+    s=HostMDDShadowScheduler(root,w,allow_one_holding=allow_one_holding)
+    # Anchor is checked *under scheduler lease*, before any economic row write.
+    out=s.run_next(max_wait,expected_head=expected_head)
+    return dict(mode="shadow_step",score_eligible=False,result=out)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    sub=p.add_subparsers(dest="cmd",required=True)
+    pf=sub.add_parser("preflight");pf.add_argument("--round",type=int,required=True)
+    for name in ("verify-shadow","step-shadow"):
+        t=sub.add_parser(name);t.add_argument("root",type=Path)
+        t.add_argument("--window",type=Path,required=True)
+        t.add_argument("--expected-head",required=True)
+        if name=="step-shadow":
+            t.add_argument("--max-wait",type=float,default=180)
+            t.add_argument("--held-shadow",action="store_true")
+    a=p.parse_args()
+    if a.cmd=="preflight":
+        result=official_preflight(datetime.now(timezone.utc),a.round)
+    elif a.cmd=="verify-shadow":
+        result=verify_shadow(a.root,a.window,a.expected_head)
+    else:
+        result=step_shadow(a.root,a.window,a.expected_head,max_wait=a.max_wait,allow_one_holding=a.held_shadow)
+    print(canonical(result))
+
+if __name__=="__main__": main()
