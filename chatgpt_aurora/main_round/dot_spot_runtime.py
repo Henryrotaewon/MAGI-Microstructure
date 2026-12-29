@@ -155,10 +155,10 @@ class CapturedSpot:
             require(output==p["output"],"raw evidence/accounting replay discrepancy")
         return b,ids,slots,pending,rows
 
-    def _submit(self,id,command,inputs,observed):
+    def _submit(self,id,command,inputs,observed,*,expected_head=None):
         observed=aware(observed);inputs=normalize(inputs)
         with self._locked():
-            b,ids,slots,pending,_=self._rebuild()
+            b,ids,slots,pending,_=self._rebuild(expected_head=expected_head)
             require(isinstance(id,str) and bool(id) and id not in ids,"duplicate ID")
             output=self._process(b,slots,pending,id,command,inputs,observed)
             head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction"}[command],
@@ -168,9 +168,9 @@ class CapturedSpot:
     def snapshot(self,id,kind,slot,observed,*,signal,books,fx):
         return self._submit(id,"snapshot",dict(kind=kind,slot=slot,signal=signal,books=books,fx=fx),observed)
 
-    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason):
+    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None):
         return self._submit(id,"fill",dict(execution=execution,books=books,fx=fx,
-             quantity=dec(quantity),side=side,signal=signal,reason=reason),observed)
+             quantity=dec(quantity),side=side,signal=signal,reason=reason),observed,expected_head=expected_head)
 
     def settle_fx(self,id,target,primary,finalized,*,fallback=None):
         return self._submit(id,"fx_settle",dict(target=target,primary=primary,fallback=fallback),finalized)
