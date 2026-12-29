@@ -256,3 +256,42 @@ funding and close costs; avoid deducting twice. Scoring still BLOCKED:
 official fixture unapproved, venue-specific runtime settlement, transfer
 verification, actual operating scheduler, independent audit anchor and
 forward strategy evidence remain unfinished. No scored trading or deployment.
+
+## Fixed strategy historical research, 2026-12-29
+
+`dot_strategy_replay.py` compares cash, 20%-allocated BTC buy and hold,
+trend breakout (12h high, positive BTC regime, momentum and volume),
+and range/reversion (BTC stable, 6h drop then rebound). One 20% slot, no
+leverage, fixed exit and holding-time limits. Two independent contiguous
+168-hour samples, each KRW 5M. Parameters were coded before reading
+strategy results; no parameter search or retrospective selection. This is
+historical research, not prospective forward evidence or official score.
+
+Raw public Upbit 1h OHLCV: 400 bars each for BTC, ETH, SOL;
+12/12 12:00 UTC through 12/29 04:00 UTC (last interval ends at cutoff).
+All 6 exact compressed raw responses, hashes, request/receipt metadata and
+full replay outputs are published in `strategy_sample_20261229/`.
+`python dot_strategy_replay.py strategy_sample_20261229` reproduces the result.
+A first raw-fetch validation found the documented last-tick *storage*
+timestamp crossed an hour by 13–48ms on 5 BTC bars; no result was calculated.
+For RESEARCH only, before computing strategy returns, max 1 second storage
+lag was admitted, with one full extra hour of signal delay; the strict live
+FX/book freshness code is unchanged. Strategy uses history ending an hour
+before execution (no open/current-bar lookahead); an assumed 0.1%/side price
+impact stress-tested at 0.2%/side, in addition to host 0.1%/side costs.
+These simulated open/close prices do not prove orderbook depth or fillability.
+Actual live fee/lot/market and risk tests still needed.
+
+| Strategy | 12/15–22 UTC return at .1% / .2% impact | 12/22–29 UTC return at .1% / .2% impact |
+|--|--:|--:|
+| Cash | 0 / 0% | 0 / 0% |
+| BTC hold (20%) | +0.2301 / +0.1897% | +1.2044 / +1.1621% |
+| Trend | +0.5028 / +0.4378% | -1.6119 / -1.8450% |
+| Reversion | +0.2556 / -0.3070% | +0.9110 / +0.5373% |
+
+Neither active strategy passes the predeclared positive-both-windows,
+both-impact-levels, <=3% MDD and >=4 exits per window gate. Do not promote
+either into scoring. BTC hold is a benchmark, not selected as a strategy.
+Next: prospective timestamped signal+book shadow verification, not
+retuning on these holdouts. 9 added tests, 114 total local tests pass.
+No scored trade, real account, or deployment.

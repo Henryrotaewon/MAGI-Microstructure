@@ -1,0 +1,73 @@
+{
+  "cutoff": "2026-12-29T04:00:00+00:00",
+  "source": "https://docs.upbit.com/kr/reference/list-candles-minutes",
+  "pages": [
+    {
+      "market": "KRW-BTC",
+      "page": 0,
+      "cutoff": "2026-12-29T04:00:00+00:00",
+      "requested": "2026-12-29T04:58:55.962789+00:00",
+      "received": "2026-12-29T04:58:57.659606+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-BTC&count=200&to=2026-12-29T04%3A00%3A00%2B00%3A00",
+      "file": "KRW-BTC-0.json.gz.b64",
+      "raw_sha256": "5762de8cc517f64499fe9c2d0aa31562032d795ecc23972de433c1273cb327a9"
+    },
+    {
+      "market": "KRW-BTC",
+      "page": 1,
+      "cutoff": "2026-12-20T20:00:00+00:00",
+      "requested": "2026-12-29T04:58:57.672269+00:00",
+      "received": "2026-12-29T04:59:00.747311+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-BTC&count=200&to=2026-12-20T20%3A00%3A00%2B00%3A00",
+      "file": "KRW-BTC-1.json.gz.b64",
+      "raw_sha256": "812b25ff3f66ff3cf9f2fedba769556c422567a73e0fff9bf9c3d58e64f2f09a"
+    },
+    {
+      "market": "KRW-ETH",
+      "page": 0,
+      "cutoff": "2026-12-29T04:00:00+00:00",
+      "requested": "2026-12-29T04:59:00.762571+00:00",
+      "received": "2026-12-29T04:59:03.066823+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-ETH&count=200&to=2026-12-29T04%3A00%3A00%2B00%3A00",
+      "file": "KRW-ETH-0.json.gz.b64",
+      "raw_sha256": "670d4252f50974ad15de40f638800245b379da43ed77e28b0a65419d42174c47"
+    },
+    {
+      "market": "KRW-ETH",
+      "page": 1,
+      "cutoff": "2026-12-20T20:00:00+00:00",
+      "requested": "2026-12-29T04:59:03.084124+00:00",
+      "received": "2026-12-29T04:59:05.607227+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-ETH&count=200&to=2026-12-20T20%3A00%3A00%2B00%3A00",
+      "file": "KRW-ETH-1.json.gz.b64",
+      "raw_sha256": "fbb465d8142f66c1e98d82c0c7e6aa442b40395d7db7c0ee5507239abd7c9a64"
+    },
+    {
+      "market": "KRW-SOL",
+      "page": 0,
+      "cutoff": "2026-12-29T04:00:00+00:00",
+      "requested": "2026-12-29T04:59:05.619161+00:00",
+      "received": "2026-12-29T04:59:08.021205+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-SOL&count=200&to=2026-12-29T04%3A00%3A00%2B00%3A00",
+      "file": "KRW-SOL-0.json.gz.b64",
+      "raw_sha256": "0f4e5d3309bc95529045f33263f796d82256a20352a8ccc6e9124a05907fc40c"
+    },
+    {
+      "market": "KRW-SOL",
+      "page": 1,
+      "cutoff": "2026-12-20T20:00:00+00:00",
+      "requested": "2026-12-29T04:59:08.043109+00:00",
+      "received": "2026-12-29T04:59:09.545241+00:00",
+      "status": 200,
+      "url": "https://api.upbit.com/v1/candles/minutes/60?market=KRW-SOL&count=200&to=2026-12-20T20%3A00%3A00%2B00%3A00",
+      "file": "KRW-SOL-1.json.gz.b64",
+      "raw_sha256": "f2caa46246a9adc48c56c868235281fe281ff921257d3abd3b24e83359a106e3"
+    }
+  ],
+  "score_eligible": false
+}
