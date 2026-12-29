@@ -69,6 +69,12 @@ FX_PRIMARY_SOURCE = "upbit_krw_usdt_1m"
 FX_FAILOVER_SOURCE = "bithumb_krw_usdt_1m"
 FX_GRACE_SECONDS = Decimal("60")             # max 60s receipt/settlement grace
 
+# Transfer rule (Organizer ruling 2026-12-29)
+# Upbit <-> Binance deposits/withdrawals are allowed; any transfer between
+# exchanges with a connected network uses a flat 15-minute (900s) ETA.
+STANDARD_TRANSFER_ETA_SECONDS = Decimal("900")
+UPBIT_BINANCE_TRANSFER_ALLOWED = True
+
 # Ranking MDD snapshot kinds (Finalized Item 2)
 MANDATORY_MDD_SNAPSHOT_KINDS: frozenset[str] = frozenset({
     "START",

@@ -30,6 +30,7 @@ from .rules import (
     MAX_ARB_RECEIPT_DIFF_SECONDS,
     MAX_ORDERBOOK_LEVEL_USAGE,
     MAX_QUOTE_AGE_SECONDS,
+    STANDARD_TRANSFER_ETA_SECONDS,
     TAKER_FEES,
     TIE_BREAK_RETURN_WINDOW_PCT,
     floor_minute_ts,
@@ -446,24 +447,30 @@ class AppendOnlyLedger:
         amount: Decimal | int | str | float,
         withdrawal_fee: Decimal | int | str | float,
         start_ts: Decimal | int | float | str,
-        eta_seconds: Decimal | int | float | str,
+        eta_seconds: Decimal | int | float | str = STANDARD_TRANSFER_ETA_SECONDS,
+        network: str | None = None,
     ) -> dict[str, Any]:
         amt = _d(amount)
         fee = _d(withdrawal_fee)
+        eta_s = _d(eta_seconds)
         if amt <= Decimal("0") or fee < Decimal("0") or amt <= fee:
             raise ValueError("invalid transfer amount or withdrawal fee")
+        if eta_s < Decimal("0"):
+            raise ValueError("eta_seconds cannot be negative")
         ex_bal = self.balances.setdefault(from_exchange, {})
         if ex_bal.get(asset, Decimal("0")) < amt:
             raise ValueError("insufficient balance for transfer")
         ex_bal[asset] -= amt
-        eta_ts = _d(start_ts) + _d(eta_seconds)
+        eta_ts = _d(start_ts) + eta_s
         self.locked_transfers[transfer_id] = {
             "from_exchange": from_exchange,
             "to_exchange": to_exchange,
             "asset": asset,
+            "network": network,
             "locked_amount": amt - fee,
             "withdrawal_fee": fee,
             "start_ts": _d(start_ts),
+            "eta_seconds": eta_s,
             "eta_ts": eta_ts,
         }
         return self._append("TRANSFER_LOCK", {
@@ -471,10 +478,12 @@ class AppendOnlyLedger:
             "from_exchange": from_exchange,
             "to_exchange": to_exchange,
             "asset": asset,
+            "network": network,
             "sent_amount": str(amt),
             "withdrawal_fee": str(fee),
             "net_in_transit": str(amt - fee),
             "start_ts": str(_d(start_ts)),
+            "eta_seconds": str(eta_s),
             "eta_ts": str(eta_ts),
             "balances_after": self._snapshot_balances(),
         })

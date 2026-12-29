@@ -22,7 +22,9 @@ from main_round.rules import (
     FEE_SUBMISSION_DEADLINE,
     INITIAL_CAPITAL_KRW,
     ROUNDS,
+    STANDARD_TRANSFER_ETA_SECONDS,
     TAKER_FEES,
+    UPBIT_BINANCE_TRANSFER_ALLOWED,
     floor_to_step,
     round_krw,
 )
@@ -181,6 +183,28 @@ class TestLedgerControlsAndRanking(unittest.TestCase):
             ledger.settle_transfer(transfer_id="tx1", now_ts=699)
         ledger.settle_transfer(transfer_id="tx1", now_ts=700)
         self.assertEqual(ledger.balances["okx_usdt_perp"]["KRW"], Decimal("99000"))
+
+    def test_standard_15m_transfer_eta_for_connected_networks(self) -> None:
+        self.assertTrue(UPBIT_BINANCE_TRANSFER_ALLOWED)
+        self.assertEqual(STANDARD_TRANSFER_ETA_SECONDS, Decimal("900"))
+        ledger = AppendOnlyLedger()
+        ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+        ev = ledger.start_transfer(
+            transfer_id="tx_ub_trc20",
+            from_exchange="upbit_krw",
+            to_exchange="binance_usdt_perp",
+            asset="KRW",
+            amount="200000",
+            withdrawal_fee="0",
+            start_ts=1000,
+            network="TRC-20",
+        )
+        self.assertEqual(ev["eta_seconds"], "900")
+        self.assertEqual(ev["eta_ts"], "1900")
+        with self.assertRaises(ValueError):
+            ledger.settle_transfer(transfer_id="tx_ub_trc20", now_ts=1899)
+        ledger.settle_transfer(transfer_id="tx_ub_trc20", now_ts=1900)
+        self.assertEqual(ledger.balances["binance_usdt_perp"]["KRW"], Decimal("200000"))
 
     def test_three_way_tie_and_bust_rules(self) -> None:
         ranked = rank_participants([
