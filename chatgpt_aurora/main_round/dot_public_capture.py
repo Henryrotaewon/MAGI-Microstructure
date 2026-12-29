@@ -19,6 +19,18 @@ MAX_BYTES = 1024 * 1024
 FX_MARKET = "KRW-USDT"
 
 def url_for(venue, kind, market):
+    if venue == "okx":
+        require(isinstance(market,str) and re.fullmatch(r"[A-Z0-9]+-USDT-SWAP",market),
+                "only USDT linear swap public evidence")
+        paths = {
+            "instrument": "/api/v5/public/instruments?instType=SWAP&instId="+market,
+            "swap_book": "/api/v5/market/books?instId="+market+"&sz=20",
+            "mark": "/api/v5/public/mark-price?instType=SWAP&instId="+market,
+            "funding_history": "/api/v5/public/funding-rate-history?instId="+market+"&limit=5",
+            "tiers": "/api/v5/public/position-tiers?instType=SWAP&tdMode=isolated&instFamily="+market.removesuffix("-SWAP"),
+        }
+        require(kind in paths, "unapproved OKX endpoint")
+        return "https://www.okx.com"+paths[kind]
     require(venue in HOST and isinstance(market,str) and re.fullmatch(r"KRW-[A-Z0-9]+",market),
             "unapproved public market")
     if kind == "book":
@@ -124,7 +136,7 @@ def capture_public(archive,venue,kind,market,timeout=4):
 
 def book(archive,ref,signal,now):
     c=archive.read(ref)
-    require(c.kind=="book" and c.status==200,"book response failed")
+    require(c.venue in HOST and c.kind=="book" and c.status==200,"book response failed")
     if c.venue=="upbit":
         return upbit_quote(c.raw,c.market,c.requested,c.received,signal,now)[0]
     require(aware(signal)<aware(c.requested)<=aware(c.received)<=aware(now),"request must follow signal")

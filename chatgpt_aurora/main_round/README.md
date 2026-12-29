@@ -403,3 +403,23 @@ and retained the exact hypothetical holding; end valuation is not a sale.
 Raw inputs and full append-only journal in `held_scheduler_sample_20261229/`.
 This proves one held valuation/FX settlement on Dot cloud only; no actual
 exchange order, official score, strategy promotion or Railway operation.
+
+### 2026-12-29 17:58 KST — OKX public swap candidate, not eligible
+- Public REST allowlist for instrument specifications, ungrouped 20-level
+  swap book, mark, settled funding history, isolated position tiers.
+  Source: https://www.okx.com/docs-v5/en/
+- Exact base unit/contract conversion, tick and lot alignment, contract
+  flooring/minimum, 5-second book/mark freshness and post-signal receipt;
+  never replace realized funding with a forecast. Depth operates in base
+  units, with the existing 10% no-reuse budget.
+- Actual cloud GET for BTC-USDT-SWAP: HTTP 403 on all five endpoints.
+  Failure evidence is archived, not treated as usable contract/mark/funding
+  data. No OKX position, scored fill or alternate-source substitution.
+- Offline tests use explicit synthetic payloads; 142 total tests passed.
+  Settlement-time mark, liquidation all-in costs, durable integrated
+  derivative accounting and production/common approval remain blocked.
+- Forward observation #4 (17:58 KST): trend and reversal HOLD (both
+  independent analytical cash balances KRW 5M); BTC observed
+  65,396,000 bid / 65,400,000 ask. Journal head
+  e9ad8e6efb4dc7fdc2b3f30905cd40219130c4186642a9e58536daad6be60563.
+  Not an official round, no strategy promotion.
