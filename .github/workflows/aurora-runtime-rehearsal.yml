@@ -1,0 +1,80 @@
+name: Aurora integrated PAPER rehearsal
+on:
+  push:
+    branches: [aurora-dot-marketdata-20261229]
+    paths: ['.github/workflows/aurora-runtime-rehearsal.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aurora-isolated-runtime-rehearsal
+  cancel-in-progress: false
+jobs:
+  rehearsal:
+    if: github.ref == 'refs/heads/aurora-dot-marketdata-20261229' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deterministic independent regression
+        working-directory: chatgpt_aurora/main_round
+        run: python -m unittest discover -q
+      - name: Prepare independent non-scored state
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          branch="aurora-paper-runtime-state-rehearsal-$GITHUB_RUN_ID"
+          state="$RUNNER_TEMP/aurora-runtime-state"
+          mkdir "$state"
+          git -C "$state" init -b "$branch"
+          git -C "$state" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git -C "$state" config user.name "github-actions[bot]"
+          git -C "$state" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          parent="$RUNNER_TEMP/aurora-rehearsal"
+          root="$parent/aurora-shadow-r1"
+          start=$((($(date +%s) / 3600 + 1) * 3600))
+          end=$((start + 3600))
+          start_iso=$(date -u -d "@$start" +%FT%TZ)
+          end_iso=$(date -u -d "@$end" +%FT%TZ)
+          result=$(python dot_integrated_shadow.py init "$root" --start "$start_iso" --end "$end_iso")
+          printf '%s\n' "$result"
+          head=$(python -c 'import json,sys; print(json.load(sys.stdin)["head"])' <<< "$result")
+          printf 'AURORA_STATE_BRANCH=%s\nAURORA_STATE_CO=%s\nAURORA_ROOT=%s\nAURORA_START=%s\nAURORA_ANCHOR=%s\n' "$branch" "$state" "$root" "$start" "$head" >> "$GITHUB_ENV"
+          echo "Non-scored rehearsal scheduled for $start_iso; no official activation."
+      - name: Observe actual opening, independent FX and strategy
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          while [ "$(date +%s)" -lt "$((AURORA_START-90))" ]; do sleep 1; done
+          duration=$((AURORA_START+100-$(date +%s)))
+          test "$duration" -gt 0
+          python dot_integrated_shadow.py run "$AURORA_ROOT" --window "$(dirname "$AURORA_ROOT")/window.json" --expected-head "$AURORA_ANCHOR" --seconds "$duration" --state-checkout "$AURORA_STATE_CO" --state-branch "$AURORA_STATE_BRANCH" | tee "$RUNNER_TEMP/aurora-runtime-report.json"
+      - name: Independent remote readback
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$AURORA_STATE_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/aurora-remote-read"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from dot_remote_checkpoint import restore
+          from readiness_v2 import RoundWindow, canonical
+          from durable_spot import timestamp
+          from dot_integrated_shadow import Strategy
+          from dot_spot_runtime import CapturedSpot
+          import json
+          p=Path(os.environ["RUNNER_TEMP"])
+          dest=p/"aurora-verified-restore"
+          m=restore(p/"aurora-remote-read",os.environ["AURORA_STATE_BRANCH"],dest)
+          w=json.loads((dest/"window.json").read_text())
+          window=RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"])
+          runner=CapturedSpot(dest/"aurora-shadow-r1",window)
+          report=runner.host_rank_mdd()
+          verified=Strategy(runner).verify_intents(m["journal_head"])
+          print(canonical(dict(checkpoint=m["journal_head"],verified_intents=verified,rank=report,score_eligible=False)))
+          assert any(x["kind"]=="start" for x in report["samples"]), "opening observation missed"
+          assert m["journal_head"]==runner.replay()[1]
+          PY
