@@ -44,15 +44,56 @@ jobs:
           head=$(python -c 'import json,sys; print(json.load(sys.stdin)["head"])' <<< "$result")
           printf 'AURORA_STATE_BRANCH=%s\nAURORA_STATE_CO=%s\nAURORA_ROOT=%s\nAURORA_START=%s\nAURORA_ANCHOR=%s\n' "$branch" "$state" "$root" "$start" "$head" >> "$GITHUB_ENV"
           echo "Non-scored rehearsal scheduled for $start_iso; no official activation."
-      - name: Observe actual opening, independent FX and strategy
+      - name: Pre-open write and fresh readback authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
+          gh auth setup-git
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from dot_remote_checkpoint import Publisher,restore
+          from dot_spot_runtime import CapturedSpot
+          from readiness_v2 import RoundWindow,canonical
+          from durable_spot import timestamp
+          root=Path(os.environ["AURORA_ROOT"]);parent=root.parent
+          co=Path(os.environ["AURORA_STATE_CO"]);branch=os.environ["AURORA_STATE_BRANCH"]
+          w=json.loads((parent/"window.json").read_text())
+          window=RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"])
+          runner=CapturedSpot(root,window)
+          runner.replay(os.environ["AURORA_ANCHOR"])
+          p=Publisher(co,branch,parent,runner);r=p.checkpoint()
+          print(canonical(dict(pre_open_checkpoint=r,verified_remote_head=p.verify_remote(),score_eligible=False)))
+          PY
+          git clone --depth 1 --branch "$AURORA_STATE_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/aurora-pre-open-read"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from dot_remote_checkpoint import restore
+          t=Path(os.environ["RUNNER_TEMP"])
+          m=restore(t/"aurora-pre-open-read",os.environ["AURORA_STATE_BRANCH"],t/"aurora-pre-open-verified")
+          assert m["journal_head"]==os.environ["AURORA_ANCHOR"]
+          print("Pre-open isolated Git write, remote readback and fresh restore verified.")
+          PY
+      - name: Observe actual opening, independent FX and strategy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
           while [ "$(date +%s)" -lt "$((AURORA_START-90))" ]; do sleep 1; done
           duration=$((AURORA_START+100-$(date +%s)))
           test "$duration" -gt 0
           python dot_integrated_shadow.py run "$AURORA_ROOT" --window "$(dirname "$AURORA_ROOT")/window.json" --expected-head "$AURORA_ANCHOR" --seconds "$duration" --state-checkout "$AURORA_STATE_CO" --state-branch "$AURORA_STATE_BRANCH" | tee "$RUNNER_TEMP/aurora-runtime-report.json"
       - name: Independent remote readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
