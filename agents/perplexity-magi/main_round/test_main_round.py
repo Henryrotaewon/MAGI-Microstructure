@@ -15,6 +15,7 @@ from main_round.ledger import (
     check_cross_audit_gate,
     compute_ranking_mdd,
     rank_participants,
+    resolve_trade_fx,
     resolve_valuation_fx,
     validate_arbitrage_quotes,
     validate_fx_candle,
@@ -23,6 +24,7 @@ from main_round.rules import (
     COMMON_TEST_DEADLINE,
     EXTRA_ONE_WAY_COST_RATE,
     FEE_SUBMISSION_DEADLINE,
+    FX_HOLD_ON_MISSING_CANDLE,
     GATE_LIQUIDATION_FEE_RATE,
     INITIAL_CAPITAL_KRW,
     ROUNDS,
@@ -464,39 +466,130 @@ class TestValuationFxFiveMinuteFallback(unittest.TestCase):
         self.assertEqual(ev_b2["nav_krw"], "1451000")
         self.assertEqual(len(ledger2.events), 1)
 
-    def test_all_five_missing_holds_only_after_fifth_candle_plus_60s_and_enters_mdd(self) -> None:
+    def test_all_five_missing_settles_with_most_recent_prior_candle_no_hold(self) -> None:
+        self.assertFalse(FX_HOLD_ON_MISSING_CANDLE)
         ledger = AppendOnlyLedger()
         ledger.record_snapshot(kind="START", ref_ts=0, nav_krw="5000000", fx_status="SETTLED")
-        # At 5th candle end (3600+300=3900) + 60s grace = 3960 -> still PROVISIONAL
+        # Prior candles: -2 (08:57~08:58, 3420~3480) and -3 (08:56~08:57, 3360~3420); -1 missing on Upbit
+        c_minus_2 = self._candle(-2, "1445", 7200)  # received much later (no receipt deadline)
+        c_minus_3 = self._candle(-3, "1440", 3600)
+
+        # At 5th candle end (3600+300=3900) + 60s grace = 3960 -> still PROVISIONAL (waiting for fallback window)
         prov = ledger.record_valuation_fx_event(
             kind="HOURLY",
             ref_ts=3600,
             now_ts=3960,
-            candidates=[],
-            nav_krw_fn=lambda fx: Decimal("9999999"),
+            candidates=[c_minus_3, c_minus_2],
+            nav_krw_fn=lambda fx: fx * Decimal("3400"),
             existing_nav_krw="4900000",
         )
         self.assertEqual(prov["fx_status"], "PROVISIONAL")
-        # Past 3960 -> PENDING_HOLD with existing NAV kept for MDD
-        hold = ledger.record_valuation_fx_event(
+
+        # Past 3960 with NO prior candle supplied yet -> stays PROVISIONAL (never PENDING_HOLD)
+        awaiting_prior = ledger.record_valuation_fx_event(
             kind="HOURLY",
             ref_ts=3600,
             now_ts=Decimal("3960.1"),
             candidates=[],
-            nav_krw_fn=lambda fx: Decimal("9999999"),
+            nav_krw_fn=lambda fx: fx * Decimal("3400"),
             existing_nav_krw="4900000",
         )
-        self.assertEqual(hold["fx_status"], "PENDING_HOLD")
-        self.assertEqual(hold["nav_krw"], "4900000")
-        self.assertEqual(hold["fx_candle_role"], "none")
+        self.assertEqual(awaiting_prior["fx_status"], "PROVISIONAL")
+        self.assertEqual(awaiting_prior["fx_candle_role"], "none")
+
+        # Past 3960 with Upbit prior history available (even 1 hour late) -> SETTLED with -2 candle (closest prior)
+        settled = ledger.record_valuation_fx_event(
+            kind="HOURLY",
+            ref_ts=3600,
+            now_ts=7205,
+            candidates=[c_minus_3, c_minus_2],
+            nav_krw_fn=lambda fx: fx * Decimal("3400"),
+            existing_nav_krw="4900000",
+        )
+        self.assertEqual(settled["fx_status"], "SETTLED")
+        self.assertEqual(settled["fx_candle_role"], "prior")
+        self.assertEqual(settled["fx_fallback_offset_minutes"], -2)
+        self.assertEqual(settled["fx_candle_start_ts"], "3420")
+        self.assertEqual(settled["fx_candle_end_ts"], "3480")
+        self.assertEqual(settled["nav_krw"], str(Decimal("1445") * Decimal("3400")))
         ledger.record_snapshot(kind="ROUND_END_0900", ref_ts=7200, nav_krw="5040000", fx_status="SETTLED")
-        self.assertEqual(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("2"))
+        self.assertEqual(ledger.ranking_mdd()["count"], 3)
+        self.assertGreater(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("0"))
 
     def test_trade_fx_still_forbids_subsequent_candles(self) -> None:
         c1 = self._candle(1, "1451", 3670)
         trade_check = validate_fx_candle(c1, ref_ts=3600)
         self.assertEqual(trade_check["status"], "REJECTED")
         self.assertIn("subsequent_candle_forbidden", trade_check["reasons"])
+
+    def test_trade_fx_1251_prior_candle_no_hold_and_no_subsequent(self) -> None:
+        # Exact circulation example: 09:00 trade (ref_ts=3600).
+        # 08:59~09:00 (0) missing, 08:58~08:59 (-1) absent on Upbit -> pick 08:57~08:58 (-2).
+        c_plus_1 = self._candle(1, "1499", 3665)   # subsequent candle MUST be ignored
+        c_minus_2 = self._candle(-2, "1442", 10800)  # received 2 hours later (no deadline)
+        c_minus_3 = self._candle(-3, "1438", 3500)
+
+        # Within 60s primary grace: still PROVISIONAL waiting for offset 0
+        within = resolve_trade_fx([c_plus_1, c_minus_2, c_minus_3], ref_ts=3600, now_ts=3660)
+        self.assertEqual(within["status"], "PROVISIONAL")
+
+        # Past 60s grace: ignores +1, picks -2 (most recent prior), never PENDING_HOLD
+        res = resolve_trade_fx([c_plus_1, c_minus_2, c_minus_3], ref_ts=3600, now_ts=10805)
+        self.assertEqual(res["status"], "SETTLED")
+        self.assertEqual(res["candle_role"], "prior")
+        self.assertEqual(res["fallback_offset_minutes"], -2)
+        self.assertEqual(res["chosen_candle"].candle_start_ts, Decimal("3420"))
+        self.assertEqual(res["chosen_candle"].candle_end_ts, Decimal("3480"))
+        self.assertEqual(res["chosen_candle"].close_krw_per_usdt, Decimal("1442"))
+
+        # Ledger append-only audit fields & immutability
+        ledger = AppendOnlyLedger()
+        ev1 = ledger.record_trade_fx_event(
+            trade_id="tr-001",
+            ref_ts=3600,
+            now_ts=10805,
+            candidates=[c_plus_1, c_minus_3, c_minus_2],
+            amount_krw_fn=lambda fx: fx * Decimal("100"),
+        )
+        self.assertEqual(ev1["type"], "FX_TRADE")
+        self.assertEqual(ev1["fx_purpose"], "trade")
+        self.assertEqual(ev1["fx_status"], "SETTLED")
+        self.assertEqual(ev1["fx_candle_role"], "prior")
+        self.assertEqual(ev1["fx_fallback_offset_minutes"], -2)
+        self.assertEqual(ev1["fx_candle_start_ts"], "3420")
+        self.assertEqual(ev1["fx_candle_end_ts"], "3480")
+        self.assertEqual(ev1["amount_krw"], "144200")
+
+        # Even if primary arrives later after settlement, settled trade FX is immutable
+        c0_late = self._candle(0, "1400", 10900)
+        ev2 = ledger.record_trade_fx_event(
+            trade_id="tr-001",
+            ref_ts=3600,
+            now_ts=10905,
+            candidates=[c0_late],
+            amount_krw_fn=lambda fx: fx * Decimal("100"),
+        )
+        self.assertEqual(ev2["seq"], ev1["seq"])
+        self.assertEqual(ev2["amount_krw"], "144200")
+        self.assertEqual(len(ledger.events), 1)
+
+    def test_trade_fx_bithumb_prior_requires_outage_evidence(self) -> None:
+        b_no_ev = FxCandleRecord("bithumb_krw_usdt_1m", Decimal("3420"), Decimal("3480"), Decimal("1444"), Decimal("3700"), "raw#b1")
+        b_with_ev = FxCandleRecord("bithumb_krw_usdt_1m", Decimal("3420"), Decimal("3480"), Decimal("1444"), Decimal("3700"), "raw#b2", outage_evidence="upbit-503")
+        self.assertEqual(resolve_trade_fx([b_no_ev], ref_ts=3600, now_ts=3705)["status"], "PROVISIONAL")
+        res = resolve_trade_fx([b_with_ev], ref_ts=3600, now_ts=3705)
+        self.assertEqual(res["status"], "SETTLED")
+        self.assertEqual(res["candle_role"], "prior")
+        self.assertEqual(res["fallback_offset_minutes"], -2)
+
+    def test_trade_fx_primary_within_60s_wins(self) -> None:
+        c0 = self._candle(0, "1450", 3659)
+        c_minus_1 = self._candle(-1, "1449", 3550)
+        res = resolve_trade_fx([c_minus_1, c0], ref_ts=3600, now_ts=3659)
+        self.assertEqual(res["status"], "SETTLED")
+        self.assertEqual(res["candle_role"], "primary")
+        self.assertEqual(res["fallback_offset_minutes"], 0)
+        self.assertEqual(res["chosen_candle"].close_krw_per_usdt, Decimal("1450"))
 
     def test_trading_and_liquidation_check_continue_during_5min_wait(self) -> None:
         ledger = AppendOnlyLedger()

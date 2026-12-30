@@ -9,6 +9,7 @@ Source of truth:
   - Organizer 2026-12-30 00:16 (6-5 pending-hold NAV included in ranking MDD)
   - AURORA-HOST-GATE-FEE-FINAL-20261230-0854 (Gate BTC_USDT perp VIP0 taker 0.05%)
   - Organizer 2026-12-30 11:06 (3-4 valuation-only 5-candle FX fallback rule)
+  - Organizer 2026-12-30 12:51 (3-4 no-hold FX rule: prior completed Upbit 1m candle for trade >60s and valuation after 5 follow-up candles)
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "HOST-FX-5MIN-FALLBACK-20261230-1106"
+RULE_VERSION = "HOST-FX-PRIOR-CANDLE-NO-HOLD-20261230-1251"
 
 # Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
 OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
@@ -78,12 +79,15 @@ MAX_ORDERBOOK_LEVEL_USAGE = Decimal("0.10")  # 10% cap, no reuse before refresh
 MAX_QUOTE_AGE_SECONDS = Decimal("5")         # inclusive (<= 5s)
 MAX_ARB_RECEIPT_DIFF_SECONDS = Decimal("2")  # inclusive (<= 2s)
 
-# FX rule (Finalized Item 3 + 2026-12-30 11:06 KST valuation-only 5-candle fallback)
+# FX rule (Finalized Item 3 + 2026-12-30 11:06 + 2026-12-30 12:51 KST no-hold prior candle)
 FX_PRIMARY_SOURCE = "upbit_krw_usdt_1m"
 FX_FAILOVER_SOURCE = "bithumb_krw_usdt_1m"
-FX_GRACE_SECONDS = Decimal("60")             # max 60s receipt/settlement grace
+FX_GRACE_SECONDS = Decimal("60")             # max 60s receipt/settlement grace for primary (and each fallback)
 FX_EVAL_FALLBACK_MAX_CANDLES = 5             # up to 5 subsequent 1m candles (valuation ONLY)
 FX_EVAL_FALLBACK_TOTAL_WAIT_SECONDS = Decimal("360")  # 5 * 60 + 60 after primary candle end
+# Organizer ruling 2026-12-30 12:51 KST: do NOT leave amounts in PENDING_HOLD due to missing FX.
+# Use the most recent completed Upbit 1m candle that ended before the original candle (no receipt deadline).
+FX_HOLD_ON_MISSING_CANDLE = False
 
 # Transfer rule (Organizer ruling 2026-12-29)
 # Upbit <-> Binance deposits/withdrawals are allowed; any transfer between

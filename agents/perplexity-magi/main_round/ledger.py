@@ -221,29 +221,54 @@ def validate_fx_candle(
     }
 
 
-def resolve_valuation_fx(
+def _is_valid_fx_candidate_base(c: FxCandleRecord, now: Decimal) -> bool:
+    """Validate FX source, positivity, raw evidence, 1m span, and non-future receipt."""
+    if c.source == FX_PRIMARY_SOURCE:
+        pass
+    elif c.source == FX_FAILOVER_SOURCE and c.outage_evidence:
+        pass
+    else:
+        return False
+    if c.close_krw_per_usdt <= Decimal("0") or not c.raw_ref:
+        return False
+    if c.received_ts > now:
+        return False
+    if (c.candle_end_ts - c.candle_start_ts) != Decimal("60"):
+        return False
+    return True
+
+
+def _pick_most_recent_prior_candle(
+    prior_by_offset: dict[int, FxCandleRecord],
+) -> tuple[int, FxCandleRecord] | None:
+    """Return (negative_offset, candle) with the largest candle_end_ts (closest prior candle)."""
+    if not prior_by_offset:
+        return None
+    best_offset = max(prior_by_offset.keys())
+    return best_offset, prior_by_offset[best_offset]
+
+
+def resolve_trade_fx(
     candidates: list[FxCandleRecord],
     *,
     ref_ts: Decimal | int | float | str,
     now_ts: Decimal | int | float | str,
     already_settled_event: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Resolve USDT/KRW FX for VALUATION ONLY under 2026-12-30 11:06 KST rule.
+    """Resolve USDT/KRW FX for TRADE EXECUTION under 2026-12-30 12:51 KST rule.
 
-    Trade conversion MUST continue to use validate_fx_candle() (no subsequent
-    candles allowed for trade settlement).
-
-    Rules for evaluation:
+    Rules for trade conversion:
     1. If already settled, return ALREADY_SETTLED without changing the value.
     2. Original candle (offset 0, ending at floor_minute_ts(ref_ts)) is checked
-       first. Within 60s after ref_ts, settle immediately if received; otherwise
-       stay PROVISIONAL waiting for the original candle.
-    3. If original candle missed the 60s grace, choose the earliest valid candle
-       among the next 5 1m candles (offsets 1..5). If the original candle arrives
-       before a fallback is settled, the original candle takes priority.
-    4. Each fallback candle (offset k in 1..5) is valid up to 60s after its own
-       candle_end_ts. Only after 60s past the 5th candle end (ref_end + 360s)
-       with none of the 6 candles received does status become PENDING_HOLD.
+       first and always takes priority before settlement.
+    3. Subsequent candles (offset > 0) are STRICTLY FORBIDDEN for trade execution.
+    4. If the original candle is not received within 60s after ref_ts, use the
+       most recent completed Upbit KRW-USDT 1m candle that ended earlier than
+       the original candle (offset < 0, maximizing candle_end_ts). No receipt
+       deadline applies to prior candles.
+    5. Amounts are never placed in PENDING_HOLD due to missing FX. If the prior
+       candle record has not been retrieved yet, status stays PROVISIONAL while
+       awaiting the Upbit historical record.
     """
     if already_settled_event is not None:
         return {
@@ -257,29 +282,134 @@ def resolve_valuation_fx(
     ref = _d(ref_ts)
     now = _d(now_ts)
     primary_end = floor_minute_ts(ref)
-    primary_start = primary_end - Decimal("60")
-    fallback_deadline = primary_end + FX_EVAL_FALLBACK_TOTAL_WAIT_SECONDS
 
-    valid_by_offset: dict[int, FxCandleRecord] = {}
+    primary: FxCandleRecord | None = None
+    prior_by_offset: dict[int, FxCandleRecord] = {}
+
     for c in candidates:
-        if c.source == FX_PRIMARY_SOURCE:
-            pass
-        elif c.source == FX_FAILOVER_SOURCE and c.outage_evidence:
-            pass
-        else:
-            continue
-        if c.close_krw_per_usdt <= Decimal("0") or not c.raw_ref:
-            continue
-        if c.received_ts > now:
-            continue
-        span = c.candle_end_ts - c.candle_start_ts
-        if span != Decimal("60"):
+        if not _is_valid_fx_candidate_base(c, now):
             continue
         diff = c.candle_end_ts - primary_end
         if diff % Decimal("60") != Decimal("0"):
             continue
         offset = int(diff // Decimal("60"))
-        if offset < 0 or offset > FX_EVAL_FALLBACK_MAX_CANDLES:
+
+        if offset > 0:
+            # Subsequent candles are strictly forbidden for trade execution.
+            continue
+        if offset == 0:
+            if c.received_ts < ref:
+                continue
+            if primary is None or c.received_ts < primary.received_ts:
+                primary = c
+        else:
+            # Prior completed candle (offset < 0): no receipt deadline applies.
+            if c.received_ts < c.candle_end_ts:
+                continue
+            existing = prior_by_offset.get(offset)
+            if existing is None or c.received_ts < existing.received_ts:
+                prior_by_offset[offset] = c
+
+    if primary is not None:
+        return {
+            "status": "SETTLED",
+            "candle_role": "primary",
+            "fallback_offset_minutes": 0,
+            "chosen_candle": primary,
+            "locked_event": None,
+        }
+
+    if (now - ref) <= FX_GRACE_SECONDS:
+        return {
+            "status": "PROVISIONAL",
+            "candle_role": "none",
+            "fallback_offset_minutes": None,
+            "chosen_candle": None,
+            "locked_event": None,
+        }
+
+    prior = _pick_most_recent_prior_candle(prior_by_offset)
+    if prior is not None:
+        offset, chosen = prior
+        return {
+            "status": "SETTLED",
+            "candle_role": "prior",
+            "fallback_offset_minutes": offset,
+            "chosen_candle": chosen,
+            "locked_event": None,
+        }
+
+    return {
+        "status": "PROVISIONAL",
+        "candle_role": "none",
+        "fallback_offset_minutes": None,
+        "chosen_candle": None,
+        "locked_event": None,
+    }
+
+
+def resolve_valuation_fx(
+    candidates: list[FxCandleRecord],
+    *,
+    ref_ts: Decimal | int | float | str,
+    now_ts: Decimal | int | float | str,
+    already_settled_event: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Resolve USDT/KRW FX for VALUATION ONLY under 2026-12-30 11:06 & 12:51 KST rules.
+
+    Trade conversion MUST use resolve_trade_fx() (or validate_fx_candle() for v3
+    60s check); no subsequent candles are allowed for trade settlement.
+
+    Rules for evaluation:
+    1. If already settled, return ALREADY_SETTLED without changing the value.
+    2. Original candle (offset 0, ending at floor_minute_ts(ref_ts)) is checked
+       first. Within 60s after ref_ts, settle immediately if received; otherwise
+       stay PROVISIONAL waiting for the original candle.
+    3. If original candle missed the 60s grace, choose the earliest valid candle
+       among the next 5 1m candles (offsets 1..5). If the original candle arrives
+       before a fallback is settled, the original candle takes priority.
+    4. Each fallback candle (offset k in 1..5) is valid up to 60s after its own
+       candle_end_ts.
+    5. Under the 2026-12-30 12:51 KST ruling, if none of offsets 0..5 arrived
+       by 60s past the 5th candle end (primary_end + 360s), do NOT place the
+       amount in PENDING_HOLD; instead settle with the most recent completed
+       Upbit KRW-USDT 1m candle that ended earlier than the original candle
+       (offset < 0, maximizing candle_end_ts, no receipt deadline).
+    """
+    if already_settled_event is not None:
+        return {
+            "status": "ALREADY_SETTLED",
+            "candle_role": already_settled_event.get("fx_candle_role"),
+            "fallback_offset_minutes": already_settled_event.get("fx_fallback_offset_minutes"),
+            "chosen_candle": None,
+            "locked_event": already_settled_event,
+        }
+
+    ref = _d(ref_ts)
+    now = _d(now_ts)
+    primary_end = floor_minute_ts(ref)
+    fallback_deadline = primary_end + FX_EVAL_FALLBACK_TOTAL_WAIT_SECONDS
+
+    valid_by_offset: dict[int, FxCandleRecord] = {}
+    prior_by_offset: dict[int, FxCandleRecord] = {}
+
+    for c in candidates:
+        if not _is_valid_fx_candidate_base(c, now):
+            continue
+        diff = c.candle_end_ts - primary_end
+        if diff % Decimal("60") != Decimal("0"):
+            continue
+        offset = int(diff // Decimal("60"))
+        if offset > FX_EVAL_FALLBACK_MAX_CANDLES:
+            continue
+
+        if offset < 0:
+            # Prior completed candle (offset < 0): no receipt deadline applies.
+            if c.received_ts < c.candle_end_ts:
+                continue
+            existing_prior = prior_by_offset.get(offset)
+            if existing_prior is None or c.received_ts < existing_prior.received_ts:
+                prior_by_offset[offset] = c
             continue
 
         if offset == 0:
@@ -331,10 +461,20 @@ def resolve_valuation_fx(
                 "locked_event": None,
             }
 
-    # None of primary or 5 fallback candles arrived: HOLD only after 5th candle + 60s grace.
+    # After 5th candle + 60s grace: NO HOLD; use most recent prior completed candle (no receipt deadline).
     if now > fallback_deadline:
+        prior = _pick_most_recent_prior_candle(prior_by_offset)
+        if prior is not None:
+            offset, chosen = prior
+            return {
+                "status": "SETTLED",
+                "candle_role": "prior",
+                "fallback_offset_minutes": offset,
+                "chosen_candle": chosen,
+                "locked_event": None,
+            }
         return {
-            "status": "PENDING_HOLD",
+            "status": "PROVISIONAL",
             "candle_role": "none",
             "fallback_offset_minutes": None,
             "chosen_candle": None,
@@ -729,6 +869,82 @@ class AppendOnlyLedger:
                 return ev
         return None
 
+    def _find_settled_trade_fx(self, trade_id: str, ref_ts: Decimal) -> dict[str, Any] | None:
+        ref_str = str(ref_ts)
+        for ev in self.events:
+            if (
+                ev["type"] == "FX_TRADE"
+                and ev.get("trade_id") == trade_id
+                and ev.get("ref_ts") == ref_str
+                and ev.get("fx_status") == "SETTLED"
+            ):
+                return ev
+        return None
+
+    def record_trade_fx_event(
+        self,
+        *,
+        trade_id: str,
+        ref_ts: Decimal | int | float | str,
+        now_ts: Decimal | int | float | str,
+        candidates: list[FxCandleRecord],
+        amount_krw_fn: Any,
+    ) -> dict[str, Any]:
+        """Append-only trade FX settlement under 2026-12-30 12:51 KST rule.
+
+        Uses the primary previous-minute candle if received within 60s; otherwise
+        uses the most recent completed Upbit KRW-USDT 1m candle before the original
+        candle (no receipt deadline). Subsequent candles are strictly forbidden.
+        Logs exact fx_candle_start_ts, fx_candle_end_ts, fx_candle_role, and
+        fx_fallback_offset_minutes for post-round Upbit reconciliation.
+        """
+        ref = _d(ref_ts)
+        settled_existing = self._find_settled_trade_fx(trade_id, ref)
+        res = resolve_trade_fx(
+            candidates,
+            ref_ts=ref,
+            now_ts=now_ts,
+            already_settled_event=settled_existing,
+        )
+        if res["status"] == "ALREADY_SETTLED":
+            return res["locked_event"]
+
+        meta: dict[str, Any] = {
+            "trade_id": trade_id,
+            "ref_ts": str(ref),
+            "fx_purpose": "trade",
+            "fx_candle_role": res["candle_role"],
+            "fx_fallback_offset_minutes": res["fallback_offset_minutes"],
+        }
+        if res["status"] == "SETTLED":
+            chosen: FxCandleRecord = res["chosen_candle"]
+            amount_krw = _d(amount_krw_fn(chosen.close_krw_per_usdt))
+            note = (
+                "trade FX settled with primary previous-minute KRW-USDT candle"
+                if res["candle_role"] == "primary"
+                else f"trade FX settled with most recent prior completed candle ({res['fallback_offset_minutes']}m)"
+            )
+            return self._append("FX_TRADE", {
+                **meta,
+                "fx_status": "SETTLED",
+                "fx_candle_start_ts": str(chosen.candle_start_ts),
+                "fx_candle_end_ts": str(chosen.candle_end_ts),
+                "fx_candle": chosen.to_audit_dict(),
+                "amount_krw": str(amount_krw),
+                "amount_krw_rounded": str(round_krw(amount_krw)),
+                "note": note,
+            })
+        return self._append("FX_TRADE", {
+            **meta,
+            "fx_status": "PROVISIONAL",
+            "fx_candle_start_ts": None,
+            "fx_candle_end_ts": None,
+            "fx_candle": None,
+            "amount_krw": None,
+            "amount_krw_rounded": None,
+            "note": "awaiting primary or prior completed Upbit KRW-USDT candle (no hold, no subsequent candle)",
+        })
+
     def record_valuation_fx_event(
         self,
         *,
@@ -739,12 +955,14 @@ class AppendOnlyLedger:
         nav_krw_fn: Any,
         existing_nav_krw: Decimal | int | float | str | None = None,
     ) -> dict[str, Any]:
-        """Append-only valuation FX resolution under 2026-12-30 11:06 KST rule.
+        """Append-only valuation FX resolution under 2026-12-30 11:06 & 12:51 KST rules.
 
         Non-blocking: trading and liquidation checks can continue freely while
         a valuation slot waits in PROVISIONAL during the 5-minute fallback window.
-        Records which exact candle was used (fx_candle_role, fx_fallback_offset_minutes)
-        and refuses to alter an already-settled evaluation slot.
+        After the 5th candle + 60s grace, settles using the most recent prior
+        completed Upbit KRW-USDT 1m candle (no hold, no receipt deadline).
+        Records which exact candle was used (fx_candle_role, fx_fallback_offset_minutes,
+        fx_candle_start_ts, fx_candle_end_ts) and refuses to alter an already-settled slot.
         """
         ref = _d(ref_ts)
         settled_existing = self._find_settled_snapshot(kind, ref)
@@ -765,11 +983,14 @@ class AppendOnlyLedger:
         if res["status"] == "SETTLED":
             chosen: FxCandleRecord = res["chosen_candle"]
             nav = _d(nav_krw_fn(chosen.close_krw_per_usdt))
-            note = (
-                "settled with primary previous-minute KRW-USDT candle"
-                if res["candle_role"] == "primary"
-                else f"settled with valuation fallback candle (+{res['fallback_offset_minutes']}m)"
-            )
+            if res["candle_role"] == "primary":
+                note = "settled with primary previous-minute KRW-USDT candle"
+            elif res["candle_role"] == "fallback":
+                note = f"settled with valuation fallback candle (+{res['fallback_offset_minutes']}m)"
+            else:
+                note = f"settled with most recent prior completed candle ({res['fallback_offset_minutes']}m, no hold)"
+            meta["fx_candle_start_ts"] = str(chosen.candle_start_ts)
+            meta["fx_candle_end_ts"] = str(chosen.candle_end_ts)
             return self.record_snapshot(
                 kind=kind,
                 ref_ts=ref,
@@ -779,23 +1000,15 @@ class AppendOnlyLedger:
                 note=note,
                 extra=meta,
             )
-        if res["status"] == "PENDING_HOLD":
-            return self.record_snapshot(
-                kind=kind,
-                ref_ts=ref,
-                nav_krw=existing_nav_krw,
-                fx_status="PENDING_HOLD",
-                fx_candle=None,
-                note="primary and all 5 fallback 1m candles missing past 60s grace; held pending review (kept for MDD)",
-                extra=meta,
-            )
+        meta["fx_candle_start_ts"] = None
+        meta["fx_candle_end_ts"] = None
         return self.record_snapshot(
             kind=kind,
             ref_ts=ref,
             nav_krw=existing_nav_krw,
             fx_status="PROVISIONAL",
             fx_candle=None,
-            note="awaiting primary or next 5 1m valuation FX candles (non-blocking)",
+            note="awaiting primary, next 5 1m valuation FX candles, or prior Upbit candle (non-blocking, no hold)",
             extra=meta,
         )
 
