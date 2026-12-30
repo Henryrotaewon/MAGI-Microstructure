@@ -1,0 +1,6 @@
+{"delay_s": 4.9, "nominal_NAV": 5988011, "late_NAV": 5988011, "passed": true}
+{"delay_s": 5.0, "nominal_NAV": 5988011, "late_NAV": 5988011, "passed": true}
+{"delay_s": 5.1, "nominal_NAV": null, "late_NAV": 5988011, "passed": true}
+{"delay_s": 90, "nominal_NAV": null, "late_NAV": 5988011, "passed": true}
+{"delay_s": 120, "nominal_NAV": null, "late_NAV": 5988011, "passed": true}
+{"missed_end_NAV": null, "unconfirmed": true, "late_observation": "2027-01-10T09:03:00.000+09:00", "passed": true}

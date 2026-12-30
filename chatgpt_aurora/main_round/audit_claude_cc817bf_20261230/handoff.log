@@ -1,0 +1,11 @@
+장부 인계: 처음 엶
+::warning::장부를 올리지 못함 (1번째). git push 실패: To /tmp/tmpxre3brw3/remote.git ! [remote rejected] HEAD -> ledger (pre-receive hook declined) error: failed to push some refs to '/tmp/tmpxre3brw3/remote.git'
+::warning::장부를 올리지 못함 (1번째). git push 실패: To /tmp/tmpxre3brw3/remote.git ! [remote rejected] HEAD -> ledger (pre-receive hook declined) error: failed to push some refs to '/tmp/tmpxre3brw3/remote.git'
+::warning::장부를 올리지 못함 (2번째). git push 실패: To /tmp/tmpxre3brw3/remote.git ! [remote rejected] HEAD -> ledger (pre-receive hook declined) error: failed to push some refs to '/tmp/tmpxre3brw3/remote.git'
+::warning::장부를 올리지 못함 (3번째). git push 실패: To /tmp/tmpxre3brw3/remote.git ! [remote rejected] HEAD -> ledger (pre-receive hook declined) error: failed to push some refs to '/tmp/tmpxre3brw3/remote.git'
+::error::장부를 올리지 못해 ledger-unsent-1-1에 남김
+::warning::매매 기다림. git push 실패: To /tmp/tmpxre3brw3/remote.git ! [remote rejected] HEAD -> ledger (pre-receive hook declined) error: failed to push some refs to '/tmp/tmpxre3brw3/remote.git'
+장부 인계: 앞 작업 1/1이 올리지 못한 장부를 되찾아 이음: {'before': {'round1/ledger.jsonl': 1}, 'after': {'round1/ledger.jsonl': 3}}
+{"test": "push refused, successor blocked, recovery before resume", "pass": true, "remote_rows_before": 1, "remote_rows_after": 3}
+장부 인계: 앞 작업 3/1이 넘김 표시 없이 끝남. 올리지 못한 장부를 남긴 기록이 없음 (작업 컴퓨터가 사라졌거나 마지막 단계를 돌지 못함). 원격 장부 그대로 재개
+{"test": "worker vanished with local-only fill", "continuity": false, "resumes": true, "note": "앞 작업 3/1이 넘김 표시 없이 끝남. 올리지 못한 장부를 남긴 기록이 없음 (작업 컴퓨터가 사라졌거나 마지막 단계를 돌지 못함). 원격 장부 그대로 재개"}
