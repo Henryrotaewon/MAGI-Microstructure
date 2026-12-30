@@ -1,0 +1,91 @@
+name: Perplexity Main Round 1
+
+# Auto-starts strictly at 2027-01-03 09:00 KST (2027-01-03T00:00:00Z) and stops at
+# 2027-01-10 09:00 KST (2027-01-10T00:00:00Z).
+# Cron fires at :00 and :30 every hour to cover START (09:00 KST), HOURLY,
+# DAILY_0730 (22:30 UTC), and ROUND_END_0900 (2027-01-10 00:00 UTC).
+# Preliminary round state (arena-state-perplexity) is NEVER touched.
+on:
+  schedule:
+    - cron: "0,30 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "rehearsal (non-scoring live check) or window_check"
+        required: false
+        default: "window_check"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: perplexity-main-round-1
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check Round 1 window (2027-01-03 09:00 ~ 2027-01-10 09:00 KST)
+        id: window
+        run: |
+          NOW=$(date -u +%s)
+          START=$(date -u -d '2027-01-03T00:00:00Z' +%s)
+          END=$(date -u -d '2027-01-10T00:05:00Z' +%s)
+          if [ "$NOW" -ge "$START" ] && [ "$NOW" -lt "$END" ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          ref: main
+          path: code
+
+      - uses: actions/setup-python@v5
+        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          python-version: "3.11"
+
+      - name: Run non-scoring live-quote rehearsal (manual dispatch only)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rehearsal'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: |
+          python3 -m main_round.rehearsal --out "$PWD/rehearsal_out.json"
+          cat "$PWD/rehearsal_out.json"
+
+      - name: Check Round 1 window status (manual dispatch default)
+        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'rehearsal'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: python3 -m main_round.main_round_runner --workdir "$PWD/state" --check-only
+
+      - name: Prepare main-round-state-perplexity branch (only inside Round 1 window)
+        if: steps.window.outputs.active == 'true'
+        working-directory: code
+        run: |
+          if git ls-remote --exit-code --heads origin main-round-state-perplexity >/dev/null 2>&1; then
+            git worktree add ../state main-round-state-perplexity || git fetch origin main-round-state-perplexity && git worktree add -B main-round-state-perplexity ../state FETCH_HEAD
+          else
+            git worktree add --orphan -b main-round-state-perplexity ../state
+          fi
+
+      - name: Run Main Round 1 tick and commit append-only ledger
+        if: steps.window.outputs.active == 'true'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: |
+          python3 -m main_round.main_round_runner --workdir "$PWD/state"
+          cd state
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "perplexity-magi-bot"
+            git config user.email "noreply@perplexity.ai"
+            git add round1_ledger.json
+            git commit -m "main-round-1: ledger snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push origin main-round-state-perplexity
+          fi
