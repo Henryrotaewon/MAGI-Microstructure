@@ -1,0 +1,87 @@
+{
+  "observed_at": "2026-12-30T20:00:19.032Z",
+  "run_id": 52828381157,
+  "event": "schedule",
+  "workflow_id": 474283480,
+  "head_sha": "390580e2b81341f50e6ea73cce6f5a652a4f6c45",
+  "created_at": "2026-12-30T19:56:39Z",
+  "run_started_at": "2026-12-30T19:56:39Z",
+  "updated_at": "2026-12-30T19:57:02Z",
+  "conclusion": "success",
+  "job": {
+    "id": 163531501523,
+    "name": "gated-paper",
+    "status": "completed",
+    "conclusion": "success",
+    "run_id": 52828381157,
+    "logs_url": null,
+    "steps": [
+      {
+        "name": "Set up job",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 1
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 2
+      },
+      {
+        "name": "Check host-approved pinned PAPER activation and round clock",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 3
+      },
+      {
+        "name": "Reject unsafe prior workflow handoff",
+        "status": "completed",
+        "conclusion": "skipped",
+        "number": 4
+      },
+      {
+        "name": "Run actions/checkout@v4",
+        "status": "completed",
+        "conclusion": "skipped",
+        "number": 5
+      },
+      {
+        "name": "Checkpoint checkout and gated PAPER runtime",
+        "status": "completed",
+        "conclusion": "skipped",
+        "number": 6
+      },
+      {
+        "name": "Retain untransmitted PAPER evidence on failure",
+        "status": "completed",
+        "conclusion": "skipped",
+        "number": 7
+      },
+      {
+        "name": "Dispatch only after verified handoff success",
+        "status": "completed",
+        "conclusion": "skipped",
+        "number": 8
+      },
+      {
+        "name": "Post Run actions/checkout@v4",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 16
+      },
+      {
+        "name": "Complete job",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 17
+      }
+    ]
+  },
+  "gate_log": [
+    "2026-12-30T19:56:58.6433796Z STAGED ONLY: no host-approved activation; no official state or orders."
+  ],
+  "eligible_for_scoring": false,
+  "official_activation": false,
+  "notes": "Scheduled event and staged safety gate verified. Exact cron expression not returned; latest configured due was 2026-12-30T17:53:00Z, actual arrival 19:56:39Z, so punctual opening is not established. No ledger, market or official runtime executed."
+}
