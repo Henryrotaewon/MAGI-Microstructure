@@ -1,0 +1,11 @@
+retry (3, None)
+retry_total (3, 'TimeoutError:fault')
+book_uses_pre_post {('upbit_krw', 'KRW-BTC', 'same', 'buy'): Decimal('1')} {}
+duplicate_book_accepted 1 total 2
+torn_write_reload JSONDecodeError
+partial_book RECORDED None 4999900 expected full NAV 4999999.8000 records [{'slot_key': '2027-01-03T10:00::HOURLY', 'kind': 'HOURLY', 'fx_status': 'PROVISIONAL', 'fx_candle_role': 'none', 'late_capture': False, 'delay_seconds': 0, 'outage_failover_used': False, 'fx_error': None, 'seq': 4}]
+all_fail PARTIAL_QUOTE_ERROR TimeoutError:fault 0 []
+errors [('QUOTE_FETCH_ERROR', 'strategy_start', []), ('QUOTE_FETCH_ERROR', 'valuation', ['2027-01-03T10:00::HOURLY'])]
+recovery [{'slot_key': '2027-01-03T10:00::HOURLY', 'kind': 'HOURLY', 'fx_status': 'PROVISIONAL', 'fx_candle_role': 'none', 'late_capture': True, 'delay_seconds': 900, 'outage_failover_used': False, 'fx_error': None, 'seq': 7}] [('START', '1798934400.000000', '5000000', 'PROVISIONAL'), ('START', '1798934400.000000', '5000000', 'PROVISIONAL'), ('HOURLY', '1798938000.000000', '5000099.7000', 'PROVISIONAL')]
+after_fill_crash [('INIT_CASH', None, None), ('TRADE', 'buy', None), ('TRADE', 'sell', None)] {} 0
+restart_actions []

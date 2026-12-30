@@ -1,0 +1,131 @@
+{
+  "checked_at": "2026-12-30T09:51:33.255772+00:00",
+  "jobs": {
+    "52723874967": [
+      {
+        "id": 163176165689,
+        "name": "relay_test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-30T09:44:43Z",
+        "completed_at": "2026-12-30T09:45:13Z",
+        "html_url": "https://github.com/Henryrotaewon/MAGI-Microstructure/actions/runs/52723874967/job/163176165689",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/setup-python@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Prepare isolated test branch (main-round-relay-test-perplexity)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run isolated relay test cycles and push to test branch",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Safety commit & push on any exit",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Automatically dispatch successor job (depth 1 -> 2)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/setup-python@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ],
+    "52723988893": [
+      {
+        "id": 163176561420,
+        "name": "relay_test",
+        "status": "completed",
+        "conclusion": "success",
+        "started_at": "2026-12-30T09:45:21Z",
+        "completed_at": "2026-12-30T09:45:39Z",
+        "html_url": "https://github.com/Henryrotaewon/MAGI-Microstructure/actions/runs/52723988893/job/163176561420",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/setup-python@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Prepare isolated test branch (main-round-relay-test-perplexity)",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run isolated relay test cycles and push to test branch",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Safety commit & push on any exit",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Automatically dispatch successor job (depth 1 -> 2)",
+            "status": "completed",
+            "conclusion": "skipped"
+          },
+          {
+            "name": "Post Run actions/setup-python@v5",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  }
+}

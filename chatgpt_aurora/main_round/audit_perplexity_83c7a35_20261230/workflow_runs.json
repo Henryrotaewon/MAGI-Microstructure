@@ -1,0 +1,52 @@
+{
+  "checked_at": "2026-12-30T09:51:18.271592+00:00",
+  "workflows": {
+    "perplexity-main-round.yml": {
+      "id": 473959210,
+      "state": "active",
+      "total_count": 0,
+      "runs": [],
+      "scheduled_count": 0
+    },
+    "perplexity-main-round-2.yml": {
+      "id": 474151274,
+      "state": "active",
+      "total_count": 0,
+      "runs": [],
+      "scheduled_count": 0
+    },
+    "perplexity-main-round-3.yml": {
+      "id": 474151275,
+      "state": "active",
+      "total_count": 0,
+      "runs": [],
+      "scheduled_count": 0
+    },
+    "perplexity-main-round-relay-test.yml": {
+      "id": 474158789,
+      "state": "active",
+      "total_count": 2,
+      "runs": [
+        {
+          "id": 52723988893,
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T09:45:10Z",
+          "head_sha": "83c7a3514ace0fba41e12ffc00991347aa6fbfa4",
+          "html_url": "https://github.com/Henryrotaewon/MAGI-Microstructure/actions/runs/52723988893"
+        },
+        {
+          "id": 52723874967,
+          "event": "workflow_dispatch",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-30T09:44:28Z",
+          "head_sha": "83c7a3514ace0fba41e12ffc00991347aa6fbfa4",
+          "html_url": "https://github.com/Henryrotaewon/MAGI-Microstructure/actions/runs/52723874967"
+        }
+      ],
+      "scheduled_count": 0
+    }
+  }
+}

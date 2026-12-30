@@ -1,0 +1,47 @@
+{
+  "commit": "83c7a3514ace0fba41e12ffc00991347aa6fbfa4",
+  "files": [
+    {
+      "name": "__init__.py",
+      "pinned_git_blob": "c7fe405fbe9f8e9075a7cdfe011d607b580ffec8",
+      "local_git_blob": "c7fe405fbe9f8e9075a7cdfe011d607b580ffec8",
+      "exact": true
+    },
+    {
+      "name": "futures_adapter.py",
+      "pinned_git_blob": "51dc940c9b5745ce4aab0c9897043649f4c72cba",
+      "local_git_blob": "51dc940c9b5745ce4aab0c9897043649f4c72cba",
+      "exact": true
+    },
+    {
+      "name": "ledger.py",
+      "pinned_git_blob": "c32c36a58b5dde848491dccaeec65d05805e2612",
+      "local_git_blob": "c32c36a58b5dde848491dccaeec65d05805e2612",
+      "exact": true
+    },
+    {
+      "name": "live_feed.py",
+      "pinned_git_blob": "7c3638131c1ff50fe975766a0eb310c016727b4c",
+      "local_git_blob": "7c3638131c1ff50fe975766a0eb310c016727b4c",
+      "exact": true
+    },
+    {
+      "name": "main_round_relay.py",
+      "pinned_git_blob": "76fe41c0d99deca65249487aa03c7cad93923246",
+      "local_git_blob": "76fe41c0d99deca65249487aa03c7cad93923246",
+      "exact": true
+    },
+    {
+      "name": "main_round_runner.py",
+      "pinned_git_blob": "363402d67f2ea5021a3a7dced3bc63ababd7bca9",
+      "local_git_blob": "363402d67f2ea5021a3a7dced3bc63ababd7bca9",
+      "exact": true
+    },
+    {
+      "name": "rules.py",
+      "pinned_git_blob": "991ed4f3d677f169ef46c02ee7a4daff929453e0",
+      "local_git_blob": "991ed4f3d677f169ef46c02ee7a4daff929453e0",
+      "exact": true
+    }
+  ]
+}
