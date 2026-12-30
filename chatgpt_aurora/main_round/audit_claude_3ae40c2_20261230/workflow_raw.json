@@ -1,0 +1,77 @@
+{
+  "checked_at": "2026-12-30T09:39:26.843478+00:00",
+  "workflow": {
+    "id": 471060260,
+    "name": "Claude Finals",
+    "path": ".github/workflows/claude-round2.yml",
+    "state": "active",
+    "html_url": "https://github.com/Henryrotaewon/VPD-Investment/blob/main/.github/workflows/claude-round2.yml"
+  },
+  "total_count": 7,
+  "runs": [
+    {
+      "id": 52519940325,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-29T12:24:18Z",
+      "head_sha": "579342460380eef8f63d7ee17d7bb185938e62a9",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52519940325"
+    },
+    {
+      "id": 52420574907,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-29T00:53:35Z",
+      "head_sha": "9a0eb6a4a3fb394d4c0db9b8813bf88af0ab8fe1",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52420574907"
+    },
+    {
+      "id": 52418441393,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-29T00:37:52Z",
+      "head_sha": "d89efc9d7a73c1aac45c06eae9eef50c56d5de29",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52418441393"
+    },
+    {
+      "id": 52418082723,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "created_at": "2026-12-29T00:35:16Z",
+      "head_sha": "0453767b836605db348f162bce4a5dcd76ea5b56",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52418082723"
+    },
+    {
+      "id": 52413458398,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-29T00:02:42Z",
+      "head_sha": "106db649ded01d3de04ee3be38d11be1af0b8d91",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52413458398"
+    },
+    {
+      "id": 52221148923,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-28T04:02:14Z",
+      "head_sha": "3c129389a12206c8e9746cd2ed88a92c4869f6cf",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52221148923"
+    },
+    {
+      "id": 52218589989,
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "success",
+      "created_at": "2026-12-28T03:40:32Z",
+      "head_sha": "6f9cd934d3b341ca9dee5e1dd1756242c0369990",
+      "html_url": "https://github.com/Henryrotaewon/VPD-Investment/actions/runs/52218589989"
+    }
+  ],
+  "scheduled_runs": 0
+}

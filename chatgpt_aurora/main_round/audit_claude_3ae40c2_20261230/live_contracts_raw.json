@@ -1,0 +1,92 @@
+{
+  "checked_at": "2026-12-30T09:37:57.131143+00:00",
+  "data": {
+    "BTC-USDT-SWAP": {
+      "instrument": {
+        "ct": 0.01,
+        "lot": 0.01,
+        "min": 0.01,
+        "lever": 100.0
+      },
+      "source": "okx",
+      "quote_symbol": "BTC-USDT-SWAP",
+      "exchange_ms": 1798623470204,
+      "receive_ms": 1798623471403,
+      "signal_ms": 1798623468868,
+      "now_ms": 1798623471404,
+      "top_ask": 48649.2,
+      "available_coins": 18.5318,
+      "available_contracts": 1853.18,
+      "allowed_coin_limit": 1.85318,
+      "lot_coin_step": 0.0001,
+      "walk_coins": 1.8531000000000002,
+      "walk_contracts": 185.31,
+      "used": [
+        [
+          48649.2,
+          18.5318,
+          1.8531000000000002
+        ]
+      ],
+      "pass": true
+    },
+    "XRP-USDT-SWAP": {
+      "instrument": {
+        "ct": 100.0,
+        "lot": 0.01,
+        "min": 0.01,
+        "lever": 100.0
+      },
+      "source": "okx",
+      "quote_symbol": "XRP-USDT-SWAP",
+      "exchange_ms": 1798623472958,
+      "receive_ms": 1798623474145,
+      "signal_ms": 1798623471405,
+      "now_ms": 1798623474145,
+      "top_ask": 0.7556,
+      "available_coins": 49316.0,
+      "available_contracts": 493.16,
+      "allowed_coin_limit": 4931.6,
+      "lot_coin_step": 1.0,
+      "walk_coins": 4931.0,
+      "walk_contracts": 49.31,
+      "used": [
+        [
+          0.7556,
+          49316.0,
+          4931.0
+        ]
+      ],
+      "pass": true
+    },
+    "DOGE-USDT-SWAP": {
+      "instrument": {
+        "ct": 1000.0,
+        "lot": 0.01,
+        "min": 0.01,
+        "lever": 50.0
+      },
+      "source": "okx",
+      "quote_symbol": "DOGE-USDT-SWAP",
+      "exchange_ms": 1798623477058,
+      "receive_ms": 1798623478245,
+      "signal_ms": 1798623474146,
+      "now_ms": 1798623478245,
+      "top_ask": 0.04665,
+      "available_coins": 542920.0,
+      "available_contracts": 542.92,
+      "allowed_coin_limit": 54292.0,
+      "lot_coin_step": 10.0,
+      "walk_coins": 54290.0,
+      "walk_contracts": 54.29,
+      "used": [
+        [
+          0.04665,
+          542920.0,
+          54290.0
+        ]
+      ],
+      "pass": true
+    }
+  }
+}

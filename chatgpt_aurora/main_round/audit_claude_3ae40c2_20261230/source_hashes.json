@@ -1,0 +1,69 @@
+{
+  "target_commit": "3ae40c205aeb9fc780f3c0a9048e6e2ddebf5268",
+  "main_checked": "b7f82e8b007765b079ad5e74f5a17a6c86dacc03",
+  "files": [
+    {
+      "name": "bot.py",
+      "pinned": "a518321fb64659feaacc7f486e8e38b728e7f9f9",
+      "current": "a518321fb64659feaacc7f486e8e38b728e7f9f9",
+      "local": "a518321fb64659feaacc7f486e8e38b728e7f9f9",
+      "exact": true
+    },
+    {
+      "name": "core.py",
+      "pinned": "f28bab2576c1c40ce25f2132c448a489de293e47",
+      "current": "f28bab2576c1c40ce25f2132c448a489de293e47",
+      "local": "f28bab2576c1c40ce25f2132c448a489de293e47",
+      "exact": true
+    },
+    {
+      "name": "market.py",
+      "pinned": "76bcaa2db5f91750645f0e036e58b67111376e2e",
+      "current": "76bcaa2db5f91750645f0e036e58b67111376e2e",
+      "local": "76bcaa2db5f91750645f0e036e58b67111376e2e",
+      "exact": true
+    },
+    {
+      "name": "fxdesk.py",
+      "pinned": "f7c597fa3134fe89eec651d487d4ad60ba87140a",
+      "current": "f7c597fa3134fe89eec651d487d4ad60ba87140a",
+      "local": "f7c597fa3134fe89eec651d487d4ad60ba87140a",
+      "exact": true
+    },
+    {
+      "name": "rounds.py",
+      "pinned": "ce72dd1def3e6fe19859dee4c9e0e59dabc82be7",
+      "current": "ce72dd1def3e6fe19859dee4c9e0e59dabc82be7",
+      "local": "ce72dd1def3e6fe19859dee4c9e0e59dabc82be7",
+      "exact": true
+    },
+    {
+      "name": "run_contest.sh",
+      "pinned": "cfc01a0ba4fdf693a27b67c43e1d2b32f07cb94a",
+      "current": "cfc01a0ba4fdf693a27b67c43e1d2b32f07cb94a",
+      "local": "cfc01a0ba4fdf693a27b67c43e1d2b32f07cb94a",
+      "exact": true
+    },
+    {
+      "name": "settings.json",
+      "pinned": "d0cff5fcd6386a29bc434852699c6b5b5c3bacb9",
+      "current": "d0cff5fcd6386a29bc434852699c6b5b5c3bacb9",
+      "local": "d0cff5fcd6386a29bc434852699c6b5b5c3bacb9",
+      "exact": true
+    },
+    {
+      "name": "binance_table.json",
+      "pinned": "c3aac0b4649e09b1b374f5657ddf6292040de9dc",
+      "current": "c3aac0b4649e09b1b374f5657ddf6292040de9dc",
+      "local": "c3aac0b4649e09b1b374f5657ddf6292040de9dc",
+      "exact": true
+    },
+    {
+      "name": "strategy.py",
+      "pinned": "bd6ba1df54643f1e0ab8afa896bd1a45406307d9",
+      "current": "bd6ba1df54643f1e0ab8afa896bd1a45406307d9",
+      "local": "bd6ba1df54643f1e0ab8afa896bd1a45406307d9",
+      "exact": true
+    }
+  ]
+}

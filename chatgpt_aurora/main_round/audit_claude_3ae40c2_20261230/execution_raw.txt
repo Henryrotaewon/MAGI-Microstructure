@@ -1,0 +1,29 @@
+test_freshness (__main__.Audit.test_freshness) ... ok
+test_liquidation_wipes_without_book (__main__.Audit.test_liquidation_wipes_without_book) ... ok
+test_post_signal (__main__.Audit.test_post_signal) ... ok
+test_size_conversion_and_reuse (__main__.Audit.test_size_conversion_and_reuse) ... ok
+test_stop_partial_actual_book (__main__.Audit.test_stop_partial_actual_book) ... ok
+test_real_bot_exit_partial (__main__.ExecutionPath.test_real_bot_exit_partial) ... ok
+test_real_bot_work_freshness (__main__.ExecutionPath.test_real_bot_work_freshness) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.012s
+
+OK
+AGE 4900 True
+AGE 5000 True
+AGE 5100 False
+AGE 60000 False
+LIQ {"n": 3, "time_kst": "2026-12-30T17:00:00.001+09:00", "ms": 1798617600001, "kind": "liquidation", "venue": "binance", "closed": {"binance|BTCUSDT": 1.8}, "marks": {"binance|BTCUSDT": 44.78079381040166}, "equity_usdt": 0.42542885872298086, "maintenance_usdt": 0.4433298587229764, "lost_usdt": 99.82, "basis": "independent mark trigger", "balances": {"binance": {}}, "in_transit": [], "positions": {}, "prev": "290e29218f8fd95b6e8929676aa72f515d21fa8675d9e60be839d40ec1e27b7f", "hash": "22ce10e1af6ec97d118b4ec4221cb8fb8e98a0404257839fa14a798da5069e40"}
+SIGNAL -1001 False
+SIGNAL -1000 False
+SIGNAL -999 True
+DEPTH BTC-USDT-SWAP 0.01 0.02
+DEPTH XRP-USDT-SWAP 100 200.0
+DEPTH DOGE-USDT-SWAP 1000 2000.0
+STOP 2.0 95.0 3 94.0
+BOT_EXIT [(2.0, 95.0), (3.0, 94.0)]
+BOT_WORK 4900 1.0
+BOT_WORK 5000 1.0
+BOT_WORK 5100 0.0
+BOT_WORK 60000 0.0

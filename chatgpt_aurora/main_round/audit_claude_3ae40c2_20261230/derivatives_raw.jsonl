@@ -1,0 +1,15 @@
+{"funding_sign_1": {"pay": 1.1, "wallet_delta": -1.1000000000000227, "recorded_time": "2026-12-30T17:00:00.000+09:00", "source": "okx"}}
+{"funding_sign_-1": {"pay": -1.1, "wallet_delta": 1.1000000000000227, "recorded_time": "2026-12-30T17:00:00.000+09:00", "source": "okx"}}
+{"missing_settlement_mark": {"used_mark": 81, "funding_event_remains": 0}}
+{"history_delay": {"funding_rows": 0, "due": []}}
+{"outage_blocks_manage": {"manage_called": false, "due_points_called": false}}
+{"duplicate_funding": {"payments": 3, "due": 0}}
+{"margin": {"maintenance_at_90": 0.405, "liquidation_price": 0.0}}
+{"overlever": "11배는 이 크기의 거래소 한도 10배를 넘음"}
+{"liquidation": {"result": {"n": 3, "time_kst": "2026-12-30T17:00:00.000+09:00", "ms": 1798617600000, "kind": "liquidation", "venue": "binance", "closed": {"binance|BTCUSDT": 1.0}, "marks": {"binance|BTCUSDT": 89}, "equity_usdt": 0.09999999999999964, "maintenance_usdt": 0.4005, "lost_usdt": 11.1, "basis": "mark", "balances": {"binance": {}}, "in_transit": [], "positions": {}, "prev": "da9e131dabb33f0b99f37e3f1ca6c4292c70e1487bf9510701a31f612e02281b", "hash": "401211b951e8c603cd79b26ba1896db673d78bc78133695d23cc2fc4cd397f73"}, "remaining": 0.0}}
+{"wrong_source": "진입할 때와 다른 거래소 시세"}
+{"proxy": {"open": {"venue": "binance", "symbol": "BTCUSDT", "fee": 0.05, "extra_cost": 0.05, "quote": {"source": "okx", "symbol": "BTC-USDT-SWAP", "exchange_time_kst": "2026-12-30T16:59:55.000+09:00", "received_kst": "2026-12-30T16:59:55.001+09:00", "seq": 1, "best_bid": 99, "best_ask": 100}}, "close": {"venue": "binance", "symbol": "BTCUSDT", "fee": 0.0505, "extra_cost": 0.0505, "quote": {"source": "okx", "symbol": "BTC-USDT-SWAP", "exchange_time_kst": "2026-12-30T17:00:00.000+09:00", "received_kst": "2026-12-30T17:00:00.001+09:00", "seq": 2, "best_bid": 101, "best_ask": 102}}}}
+{"merged_tiers": [[1, 75, 0.005, {"okx_live": 100, "binance_table": 75, "binance_table_date": "2026-11-30"}], [2, 50, 0.01, {"okx_live": 50, "binance_table": 75, "binance_table_date": "2026-11-30"}]]}
+{"post_close_delayed": {"qty": 1.0, "paid": 1.1, "due": 0}}
+{"liquidation_price_formula": 89.30185836263185}
+{"cross_product_core": "ETH-USDT-SWAP"}
