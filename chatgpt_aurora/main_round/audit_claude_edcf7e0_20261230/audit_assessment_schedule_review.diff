@@ -1,0 +1,20 @@
+--- out/audit_assessment_schedule.py	2026-12-30 20:17:15.308155981 +0900
++++ modified/audit_assessment_schedule.py	2026-12-30 20:17:15.077719721 +0900
+@@ -53,11 +53,14 @@
+     # At missed slot, the code manufactures historical order book by scaling current quote to old candle close.
+     p=root/'late';b,m=make(p,CFG['rounds'][0]); k=opened(b,T+1000);m.t=T+60*M+3*M;b.desk.done[T+60*M]=FX(T+60*M)
+     b.due_points(m.t);r=rows(p,'marks.jsonl')[-1]
+-    results['missed_slot_market_evidence']={'pass':False if '1분봉' in r['how'] else None,'how':r['how'],'fake_close_price':r['close_prices'].get(k),'current_bid':99,'current_ask':101,'historic_candle':80,'book_calls':m.book_calls,'candle_calls':m.candle_calls,'valuation_at':r['at_kst'],'recorded_at':r['time_kst']}
++    results['missed_slot_market_evidence']={'pass':'1분봉' not in r['how'] and r['close_prices'].get(k)==99 and any(x['at_kst']==iso(T+60*M) and x['status']=='누락' and x['equity_krw'] is None for x in rows(p,'marks.jsonl')),'how':r['how'],'fake_close_price':r['close_prices'].get(k),'current_bid':99,'current_ask':101,'historic_candle':80,'book_calls':m.book_calls,'candle_calls':m.candle_calls,'valuation_at':r['at_kst'],'recorded_at':r['time_kst']}
+     # Thin depth: code returns full hypothetical exit despite 90%+ of position not executable at quote.
+     p=root/'thin';b,m=make(p,CFG['rounds'][0]);k=opened(b,T+1000);m.t=T+2000;m.thin=True;q=m.book('BTC-USDT-SWAP')
+-    n=b.b.s['pos'][k]['qty'];got,px,_=b.b.walk(q,'sell',n);nav,_=b.b.value_krw(1000,{k:q})
+-    results['thin_nav']={'pass':False if got<n and k in b.b.closes else None,'pos_qty':n,'visible_10pct_qty':got,'nav_reported':nav,'imputed_full_qty_price':b.b.closes[k],'reason':'last bid applied to uncovered quantity'}
++    n=b.b.s['pos'][k]['qty'];got,px,_=b.b.walk(q,'sell',n);
++    # [Claude] 이제 잔량이 모자라면 금액을 내지 않고 거절하므로, 그 거절을 결과로 받는다
++    try: nav,_=b.b.value_krw(1000,{k:q});why='value returned'
++    except core.Reject as e: nav=None;why=str(e)
++    results['thin_nav']={'pass':nav is None and k not in b.b.closes,'pos_qty':n,'visible_10pct_qty':got,'nav_reported':nav,'imputed_full_qty_price':b.b.closes.get(k),'reason':why}
+     # 3 independent round selection and funding; no inherited balance.
+     p=root/'rounds';p.mkdir();round_data=[]
+     for r in CFG['rounds']:

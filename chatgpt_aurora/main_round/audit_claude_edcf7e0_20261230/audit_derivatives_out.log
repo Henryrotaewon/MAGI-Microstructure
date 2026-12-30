@@ -1,0 +1,12 @@
+{"funding_sign_1": {"pay": 1.1, "wallet_delta": -1.1000000000000227, "recorded_time": "2026-12-30T17:00:00.000+09:00", "source": "okx"}}
+{"funding_sign_-1": {"pay": -1.1, "wallet_delta": 1.1000000000000227, "recorded_time": "2026-12-30T17:00:00.000+09:00", "source": "okx"}}
+Traceback (most recent call last):
+  File "/tmp/claude-edcf-root/out/run_audit.py", line 5, in <module>
+    runpy.run_path(path,run_name='__main__')
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "out/audit_derivatives.py", line 25, in <module>
+    z.funding(T+1000);emit('missing_settlement_mark',{'used_mark':b.lines[-1]['mark'],'funding_event_remains':len(z.m['due'])})
+                                                                  ~~~~~~~~~~~^^^^^^^^
+KeyError: 'mark'

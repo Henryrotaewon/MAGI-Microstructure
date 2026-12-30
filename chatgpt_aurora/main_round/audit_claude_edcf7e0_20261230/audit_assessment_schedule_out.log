@@ -1,0 +1,18 @@
+Traceback (most recent call last):
+  File "/tmp/claude-edcf-root/out/run_audit.py", line 6, in <module>
+    runpy.run_path(path,run_name='__main__')
+  File "<frozen runpy>", line 287, in run_path
+  File "<frozen runpy>", line 98, in _run_module_code
+  File "<frozen runpy>", line 88, in _run_code
+  File "out/audit_assessment_schedule.py", line 88, in <module>
+    print(json.dumps(run(pathlib.Path(root)),ensure_ascii=False,indent=2))
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+  File "out/audit_assessment_schedule.py", line 59, in run
+    n=b.b.s['pos'][k]['qty'];got,px,_=b.b.walk(q,'sell',n);nav,_=b.b.value_krw(1000,{k:q})
+                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-edcf-root/target/core.py", line 379, in value_krw
+    n = abs(p["qty"]); cash = sell(quotes[k], "sell" if p["qty"] > 0 else "buy", n, k); closes[k] = cash / n
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/claude-edcf-root/target/core.py", line 363, in sell
+    raise Short(f"{what} 잔량 부족: {n:.8g}개 가운데 {got:.8g}개만 닫을 수 있는 호가")
+core.Short: binance|BTCUSDT 잔량 부족: 5개 가운데 1개만 닫을 수 있는 호가

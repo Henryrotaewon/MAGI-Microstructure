@@ -1,0 +1,220 @@
+[
+  {
+    "run_id": 52738595336,
+    "jobs": [
+      {
+        "name": "paper",
+        "status": "in_progress",
+        "conclusion": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/tests/run.sh",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Rehearsal settings",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/open_ledger.sh \"${LEDGER:-claude-finals-arena}\"",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/run_contest.sh",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "name": "Hand over",
+            "status": "pending",
+            "conclusion": null
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "pending",
+            "conclusion": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run_id": 52736369542,
+    "jobs": [
+      {
+        "name": "paper",
+        "status": "in_progress",
+        "conclusion": null,
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/tests/run.sh",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Rehearsal settings",
+            "status": "completed",
+            "conclusion": "skipped"
+          },
+          {
+            "name": "Run claude_round2/open_ledger.sh \"${LEDGER:-claude-finals-arena}\"",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/run_contest.sh",
+            "status": "in_progress",
+            "conclusion": null
+          },
+          {
+            "name": "Hand over",
+            "status": "pending",
+            "conclusion": null
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "pending",
+            "conclusion": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run_id": 52734769524,
+    "jobs": [
+      {
+        "name": "paper",
+        "status": "completed",
+        "conclusion": "failure",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/tests/run.sh",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Rehearsal settings",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/open_ledger.sh \"${LEDGER:-claude-finals-arena}\"",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/run_contest.sh",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "name": "Hand over",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "run_id": 52735661786,
+    "jobs": [
+      {
+        "name": "paper",
+        "status": "completed",
+        "conclusion": "failure",
+        "steps": [
+          {
+            "name": "Set up job",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/tests/run.sh",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Rehearsal settings",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/open_ledger.sh \"${LEDGER:-claude-finals-arena}\"",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Run claude_round2/run_contest.sh",
+            "status": "completed",
+            "conclusion": "failure"
+          },
+          {
+            "name": "Hand over",
+            "status": "completed",
+            "conclusion": "skipped"
+          },
+          {
+            "name": "Post Run actions/checkout@v4",
+            "status": "completed",
+            "conclusion": "success"
+          },
+          {
+            "name": "Complete job",
+            "status": "completed",
+            "conclusion": "success"
+          }
+        ]
+      }
+    ]
+  }
+]

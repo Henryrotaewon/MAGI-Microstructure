@@ -1,0 +1,27 @@
+test_freshness (audit_execution.Audit.test_freshness) ... AGE 4900 True
+AGE 5000 True
+AGE 5100 False
+AGE 60000 False
+ok
+test_post_signal (audit_execution.Audit.test_post_signal) ... SIGNAL -1001 False
+SIGNAL -1000 False
+SIGNAL -999 True
+ok
+test_size_conversion_and_reuse (audit_execution.Audit.test_size_conversion_and_reuse) ... DEPTH BTC-USDT-SWAP 0.01 0.02
+DEPTH XRP-USDT-SWAP 100 200.0
+DEPTH DOGE-USDT-SWAP 1000 2000.0
+ok
+test_stop_partial_actual_book (audit_execution.Audit.test_stop_partial_actual_book) ... STOP 2.0 95.0 3 94.0
+ok
+test_real_bot_work_freshness (audit_execution.ExecutionPath.test_real_bot_work_freshness) ... BOT_WORK 4900 1.0
+BOT_WORK 5000 1.0
+BOT_WORK 5100 0.0
+BOT_WORK 60000 0.0
+ok
+test_real_bot_exit_partial (audit_execution.ExecutionPath.test_real_bot_exit_partial) ... BOT_EXIT [(2.0, 95.0), (3.0, 94.0)]
+ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.005s
+
+OK

@@ -1,0 +1,18 @@
+--- out/audit_derivatives.py	2026-12-30 20:17:14.857744849 +0900
++++ modified/audit_derivatives.py	2026-12-30 20:17:14.631642839 +0900
+@@ -22,12 +22,13 @@
+  b=book(side);z=instance(b);pre=b.bal('binance','USDT');z.funding(T+20000);row=b.lines[-1]
+  emit('funding_sign_'+str(side),{'pay':row['paid_usdt'],'wallet_delta':b.bal('binance','USDT')-pre,'recorded_time':row['funding_time_kst'],'source':row['source']})
+ b=book();z=instance(b);z.mk.candles=lambda *a,**k:[(T-120000,81,81,81,81)]
+-z.funding(T+1000);emit('missing_settlement_mark',{'used_mark':b.lines[-1]['mark'],'funding_event_remains':len(z.m['due'])})
++# [Claude] 옛 가격을 쓰지 않으면 펀딩 줄이 없으므로 mark를 없을 수 있는 값으로 읽는다
++z.funding(T+1000);emit('missing_settlement_mark',{'used_mark':b.lines[-1].get('mark'),'funding_event_remains':len(z.m['due'])})
+ b=book();z=instance(b);z.mk.funding_history=lambda *a:{}
+ z.funding(T+1000);z.funding(T+3601000);z.mk.funding_history=lambda *a:{T:.01};z.funding(T+3625000)
+ emit('history_delay',{'funding_rows':len([r for r in b.lines if r['kind']=='funding']),'due':z.m['due']})
+ b=book();z=instance(b);z.fixed=False;z.cfg=dict(cfg,close_before_end_s=0)
+-z.mk.now=lambda:T+1000;z.mk.funding_history=Mock(side_effect=Gap('outage'));z.manage=Mock();z.due_points=Mock()
++z.mk.now=lambda:T+1000;z.mk.funding_history=Mock(side_effect=Gap('outage'));z.manage=Mock();z.due_points=Mock();z.report=Mock()  # [Claude] 이제 평가와 관리까지 끝까지 돌므로, 상태가 비어 있는 이 가짜 봇에서는 마지막 보고만 뺀다
+ try:z.tick()
+ except Gap:pass
+ emit('outage_blocks_manage',{'manage_called':z.manage.called,'due_points_called':z.due_points.called})

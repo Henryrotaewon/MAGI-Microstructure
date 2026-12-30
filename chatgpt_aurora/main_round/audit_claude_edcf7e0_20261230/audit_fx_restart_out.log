@@ -1,0 +1,27 @@
+test_normal_restart_after_transfer (__main__.CrashTests.test_normal_restart_after_transfer) ... ok
+test_restart_after_ledger_append_before_state_replace (__main__.CrashTests.test_restart_after_ledger_append_before_state_replace) ... ok
+test_desk_receipt_state_not_carried (__main__.FXTests.test_desk_receipt_state_not_carried) ... FAIL
+test_eval_earliest_received_followup (__main__.FXTests.test_eval_earliest_received_followup) ... ok
+test_fifth_window_exact_boundary_should_accept (__main__.FXTests.test_fifth_window_exact_boundary_should_accept) ... ok
+test_late_original_beats_forward_until_fixed (__main__.FXTests.test_late_original_beats_forward_until_fixed) ... ok
+test_missing_entire_forward_window (__main__.FXTests.test_missing_entire_forward_window) ... ok
+test_original_receipt_boundaries (__main__.FXTests.test_original_receipt_boundaries) ... ok
+test_prior_only_gap_should_resolve (__main__.FXTests.test_prior_only_gap_should_resolve) ... ok
+test_bot_shutdown_not_checked (__main__.TransferTests.test_bot_shutdown_not_checked) ... ok
+test_bot_usdt_purchase (__main__.TransferTests.test_bot_usdt_purchase) ... ok
+test_lock_fee_and_settle_once (__main__.TransferTests.test_lock_fee_and_settle_once) ... ok
+test_shutdown_core_reject (__main__.TransferTests.test_shutdown_core_reject) ... ok
+
+======================================================================
+FAIL: test_desk_receipt_state_not_carried (__main__.FXTests.test_desk_receipt_state_not_carried)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "out/audit_fx_restart.py", line 28, in test_desk_receipt_state_not_carried
+    d=fxdesk.Desk(MockMarket(),later=5);d.take(C,'upbit',([candle(C-MIN,1350),candle(C-2*MIN,1340)],C+3000));self.assertEqual(d.pick_fill(C,C+3000)['rate'],1350);fresh=fxdesk.Desk(MockMarket(),later=5);fresh.take(C,'upbit',([candle(C-MIN,1350),candle(C-2*MIN,1340)],C+120000));self.assertEqual(fresh.pick_fill(C,C+120001)['rate'],1350,'receipt history lost')
+                                                                                                                                                                                                                                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1340.0 != 1350 : receipt history lost
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.008s
+
+FAILED (failures=1)
