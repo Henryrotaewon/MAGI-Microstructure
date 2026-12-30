@@ -7,9 +7,10 @@ NOT approved for official score. No production state or preliminary imports.
 """
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from decimal import ROUND_DOWN
 from pathlib import Path
 import fcntl
-from preflight import D, ZERO, SEED_KRW, PaperLedger, require, dec
+from preflight import D, ZERO, SEED_KRW, PaperLedger, Blocked, require, dec
 from readiness_v2 import CandidateJournal, aware, common_fee, nav_snapshots, SCORING_RULES_VERSION, HOST_MDD_RULES_VERSION
 from durable_spot import normalize, state, executable_nav, timestamp
 from dot_public_capture import Archive, book as public_book, fx as public_fx
@@ -99,7 +100,14 @@ class CapturedSpot:
             slots.add(key)
             return dict(marked,kind=key[0],slot=slot.isoformat(),observed=at.isoformat(),score_eligible=False)
         require(command=="fill" and at<w.ends,"trade at/after end or unknown command")
-        require(all(s in slots for s in self.due(at)),"due snapshot missing")
+        risk=p.get("risk_reduction",False)
+        require(type(risk) is bool,"invalid risk flag")
+        if risk:
+            require(p["side"]=="sell" and p.get("valuation_policy")==PRIOR_POLICY,
+                    "emergency path only for KRW risk reduction with current FX policy")
+            require(("start",w.starts) in slots,"risk reduction before opening mark")
+        else:
+            require(all(s in slots for s in self.due(at)),"due snapshot missing")
         require(isinstance(p["reason"],str) and bool(p["reason"].strip()),"strategy reason missing")
         by_ref=dict(zip(p["books"],quotes))
         require(p["execution"] in by_ref,"execution evidence missing")
@@ -109,9 +117,17 @@ class CapturedSpot:
         gross=b.depth.plan(q,p["side"],qty,at,signal)[2]
         require(gross>=MIN_ORDER_KRW,"below minimum KRW order")
         b.spot(q,p["side"],qty,common_fee("upbit","spot","KRW"),at,signal,reason=p["reason"])
-        # If valuation fails the entire command is rejected before a row is appended.
-        marked=self._mark(b,quotes,p["fx"],at)
-        return dict(state=state(b),post_fill=dict(marked,observed=at.isoformat()),score_eligible=False)
+        # Only explicit risk reduction can commit a valid execution without a
+        # complete contemporaneous liquidation NAV. Missing NAV is never imputed.
+        try:
+            marked=self._mark(b,quotes,p["fx"],at)
+        except Blocked as exc:
+            if not risk:raise
+            marked=dict(nav_krw=None,fx_krw_usdt=None,fx_status="pending",
+                        nav_status="missed",nav_reason=str(exc))
+        result=dict(state=state(b),post_fill=dict(marked,observed=at.isoformat()),score_eligible=False)
+        if risk:result["risk_reduction"]=True
+        return result
 
     def _process(self,b,slots,pending,id,command,p,at):
         """Pending FX is a mark, not new price discovery or a ledger rewrite."""
@@ -207,10 +223,36 @@ class CapturedSpot:
         if valuation_policy is not None:p["valuation_policy"]=valuation_policy
         return self._submit(id,"snapshot",p,observed,expected_head=expected_head)
 
-    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None,valuation_policy=None):
+    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None,valuation_policy=None,risk_reduction=False):
         p=dict(execution=execution,books=books,fx=fx,quantity=dec(quantity),side=side,signal=signal,reason=reason)
         if valuation_policy is not None:p["valuation_policy"]=valuation_policy
+        if risk_reduction:p["risk_reduction"]=risk_reduction
         return self._submit(id,"fill",p,observed,expected_head=expected_head)
+
+    def reduce_available(self,id,*,execution,signal,observed,reason,expected_head,quantity=None):
+        """Non-scored KRW-only risk step. Partial executable depth is used once.
+        A fresh update is required for the next step. Separate valuation cannot
+        erase a valid reduction. Caller must supply the actual post-signal book.
+        """
+        with self._locked():
+            b,_,_,_,rows=self._rebuild(expected_head)
+            q=self._quotes([execution],signal,observed)[0]
+            require(q.symbol!="USDT/KRW","FX market is observation-only")
+            held=b.balance(q.venue,q.symbol.split("/")[0])
+            target=held if quantity is None else min(held,dec(quantity,positive=True))
+            q.validate(observed,signal)
+            prior=b.depth.current.get((q.venue,q.symbol,q.product))
+            used=prior[1] if prior and prior[0].update_id==q.update_id else {}
+            budget=sum(max(ZERO,shown*D(".10")-used.get(("sell",price),ZERO)) for price,shown in q.bids)
+            amount=min(target,budget).quantize(D(".00000001"),rounding=ROUND_DOWN)
+            require(amount>ZERO,"no executable risk reduction depth")
+            # Recheck the entire execution plan, including old/changed snapshot
+            # identity and the minimum KRW order, within the replayed ledger.
+            require(b.depth.plan(q,"sell",amount,observed,signal)[2]>=MIN_ORDER_KRW,"below minimum risk reduction")
+            anchor=rows[-1]["hash"]
+        return self.fill(id,execution=execution,books=[execution],fx=None,quantity=amount,side="sell",
+                         signal=signal,observed=observed,reason=reason,expected_head=anchor,
+                         valuation_policy=PRIOR_POLICY,risk_reduction=True)
 
     def poll_valuation_fx(self,id,target,primary,observed,*,fallback=None):
         return self._submit(id,"valuation_fx_poll",dict(target=target,primary=primary,fallback=fallback),observed)
@@ -243,7 +285,7 @@ class CapturedSpot:
         Missing NAV itself is NOT filled or substituted. No rank activation."""
         with self._locked():
             _,_,_,pending,rows=self._rebuild()
-            resolved={};held=set();obs=[];fills=[];statuses=[]
+            resolved={};held=set();obs=[];fills=[];statuses=[];missing=[]
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
                 if p["command"]=="fx_settle" or (p["command"]=="valuation_fx_poll" and o["fx_status"]=="final"):
@@ -253,22 +295,28 @@ class CapturedSpot:
                 p=row["body"]["payload"];o=p["output"]
                 if p["command"] in ("fx_settle","fx_hold","valuation_fx_poll","valuation_fx_hold"):continue
                 if p["command"]=="fill":
-                    x=o["post_fill"];t=timestamp(x["observed"]);kind="post_fill";fills.append(t)
+                    x=o["post_fill"];t=timestamp(x["observed"]);kind="post_fill"
                 else:
                     x=o;t=timestamp(o["slot"]);kind=o["kind"]
                 value=x["fx_krw_usdt"]
                 if value is None:value=resolved.get(p["id"])
                 status="final" if value is not None else ("pending_hold" if p["id"] in held else "pending")
                 require(status=="final" or p["id"] in held or p["id"] in pending,"missing FX state")
+                if x["nav_krw"] is None:
+                    require(p["command"]=="fill" and o.get("risk_reduction") and x.get("nav_status")=="missed","unexplained missing NAV")
+                    missing.append(dict(id=p["id"],observed=t,kind=kind,reason=x["nav_reason"],fx_status=status))
+                    continue
+                if kind=="post_fill":fills.append(t)
                 obs.append((t,kind,dec(x["nav_krw"]),dec(value) if value is not None else None))
                 statuses.append((p["id"],status))
-            report,mdd=nav_snapshots(self.window,obs,complete=complete,fills=fills,allow_pending_fx=True)
+            report,mdd=nav_snapshots(self.window,obs,complete=complete and not missing,fills=fills,allow_pending_fx=True)
             samples=[dict(r,id=id,fx_status=status) for r,(id,status) in zip(report,statuses)]
             versions=[r["body"]["payload"].get("inputs",{}).get("valuation_policy") for r in rows]
             details=dict(valuation_policy=PRIOR_POLICY) if PRIOR_POLICY in versions else (dict(valuation_policy=VALUATION_POLICY) if VALUATION_POLICY in versions else {})
-            return dict(score_eligible=False,rank_mdd_pct=mdd,samples=samples,**details,
-                        held_count=sum(s=="pending_hold" for _,s in statuses),
-                        pending_count=sum(s=="pending" for _,s in statuses),
+            if missing:details.update(missing_nav=missing,observed_only_mdd_pct=mdd)
+            return dict(score_eligible=False,rank_mdd_pct=None if missing else mdd,samples=samples,**details,
+                        held_count=sum(s=="pending_hold" for _,s in statuses)+sum(x["fx_status"]=="pending_hold" for x in missing),
+                        pending_count=sum(s=="pending" for _,s in statuses)+sum(x["fx_status"]=="pending" for x in missing),
                         rules_version=HOST_MDD_RULES_VERSION)
 
     def provisional_mdd(self,complete=False):

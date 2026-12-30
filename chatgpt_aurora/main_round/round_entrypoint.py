@@ -92,6 +92,7 @@ def verify_shadow(root,metadata,expected_head):
         slots=sorted(slots,key=lambda x:x[1])
         complete=all(s in slots for s in r.due(w.ends))
     mdd=r.host_rank_mdd(complete=complete) if slots else None
+    if mdd and mdd.get("missing_nav"):complete=False
     pending_fx=r.pending_fx()
     if any(v.get("policy") in (VALUATION_POLICY,LEGACY_VALUATION_POLICY) for v in pending_fx.values()):complete=False
     # Any concurrent mutation during read-only report assembly invalidates it.

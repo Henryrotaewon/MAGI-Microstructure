@@ -1,0 +1,24 @@
+{
+  "tested_at": "2026-12-30 20:03 KST",
+  "new_tests": 5,
+  "new_passed": 5,
+  "full_tests": 293,
+  "full_passed": 293,
+  "skipped": 0,
+  "official_v4_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "score_eligible": false,
+  "scope": "isolated domestic spot PAPER; mock quote/time only, existing execution evidence replay",
+  "verified": [
+    "remaining depth partial sell 2 then 8 on new update",
+    "same update reuse blocked after restart",
+    "missed mark cannot erase valid risk reduction; missing NAV/rank null",
+    "overdue required slot does not block reducing exposure",
+    "no buy/excess inventory/stale quote via risk path"
+  ],
+  "unverified": [
+    "continuous official strategy/risk loop",
+    "remote durable handoff",
+    "derivative liquidation",
+    "live risk-trigger strategy"
+  ]
+}
