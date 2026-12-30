@@ -1,0 +1,107 @@
+name: Aurora pre-open dispatch guard (PAPER only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aurora-preopen-guard.yml']
+  schedule:
+    - cron: '53 19,21 2,10,18 1 *'  # Jan 3/11/19 04:53 and 06:53 KST
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: aurora-preopen-dispatch-guard
+  cancel-in-progress: false
+jobs:
+  guard:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 270
+    steps:
+      - name: Wait for safe pre-open window and dispatch only if approved
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import base64,json,os,re,subprocess,time
+          from datetime import datetime,timedelta,timezone
+          KST=timezone(timedelta(hours=9))
+          RULES="https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b"
+          V4="17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90"
+          WORKFLOW="aurora-official-paper.yml"
+          DATES=(3,11,19)
+          def clock():return datetime.now(KST)
+          def slot(at):
+              at=at.astimezone(KST)
+              if at.year!=2027 or at.month!=1 or at.day not in DATES:return None
+              start=at.replace(hour=9,minute=0,second=0,microsecond=0)
+              if not start-timedelta(hours=4,minutes=15)<=at<start:return None
+              return DATES.index(at.day)+1,start
+          def approved(a,r,start,at):
+              if not isinstance(a,dict):return False
+              try:
+                  stamp=datetime.fromisoformat(a["approved_at"].replace("Z","+00:00"))
+                  return bool(a["approved"] is True and a["mode"]=="PAPER_ONLY"
+                   and a["scope"]==["upbit_krw_spot"] and r in a["rounds"]
+                   and re.fullmatch("[0-9a-f]{40}",a["code_commit"])
+                   and a["rules_url"]==RULES and a["v4_fixture_sha256"]==V4
+                   and stamp.tzinfo is not None and stamp<=at and stamp<=start
+                   and a["host_approval_ref"].startswith("https://")
+                   and re.fullmatch("[0-9a-f]{40}",a["independent_audit_commit"])
+                   and type(a["rehearsal_run_id"]) is int and a["rehearsal_run_id"]>0
+                   and a["preliminary_frozen"] is True and a["runtime_verified"] is True)
+              except (KeyError,TypeError,ValueError,AttributeError):return False
+          class GitHub:
+              def __init__(self,repo):self.repo=repo
+              def gh(self,*args,missing=False):
+                  p=subprocess.run(["gh",*args],capture_output=True,text=True,timeout=30)
+                  if p.returncode:
+                      if missing and "HTTP 404" in p.stderr:return None
+                      raise RuntimeError("GitHub check failed; no dispatch")
+                  return p.stdout
+              def approval(self):
+                  v=self.gh("api","--method","GET",f"repos/{self.repo}/contents/chatgpt_aurora/main_round/official_activation.json","-f","ref=main",missing=True)
+                  if v is None:return None
+                  return json.loads(base64.b64decode(json.loads(v)["content"]))
+              def runs(self):
+                  return json.loads(self.gh("run","list","--repo",self.repo,"--workflow",WORKFLOW,"--limit","50","--json","databaseId,status,conclusion"))
+              def state_exists(self,r):
+                  return self.gh("api","--method","GET",f"repos/{self.repo}/git/ref/heads/aurora-paper-runtime-state-round{r}",missing=True) is not None
+              def dispatch(self,r):
+                  self.gh("workflow","run",WORKFLOW,"--repo",self.repo,"--ref","main","-f",f"round={r}")
+          def run(gh,now=clock,sleep=time.sleep,event="schedule"):
+              if event!="schedule":return "STAGED_ONLY_PUSH"
+              at=now();s=slot(at)
+              if s is None:return "OUTSIDE_PREOPEN"
+              r,start=s
+              if not approved(gh.approval(),r,start,at):return "STAGED_ONLY_NO_APPROVAL"
+              target=start-timedelta(minutes=25)
+              while now()<target:
+                  sleep(min(20,max(0,(target-now()).total_seconds())))
+              at=now()
+              if not (target<=at<start) or slot(at)!=s:return "MISSED_PREOPEN"
+              if not approved(gh.approval(),r,start,at):return "APPROVAL_NOT_CURRENT"
+              runs=gh.runs()
+              if any(x["status"]!="completed" for x in runs):return "OFFICIAL_ALREADY_ACTIVE"
+              if runs and runs[0]["conclusion"]!="success":return "PRIOR_UNSAFE"
+              if gh.state_exists(r):return "ROUND_STATE_EXISTS"
+              if not target<=now()<start:return "MISSED_PREOPEN"
+              # Recheck latest host authorization and current official queue before send.
+              if not approved(gh.approval(),r,start,now()):return "APPROVAL_NOT_CURRENT"
+              last=gh.runs()
+              if any(x["status"]!="completed" for x in last):return "OFFICIAL_ALREADY_ACTIVE"
+              if last and last[0]["conclusion"]!="success":return "PRIOR_UNSAFE"
+              if gh.state_exists(r):return "ROUND_STATE_EXISTS"
+              if not target<=now()<start:return "MISSED_PREOPEN"
+              seen={x["databaseId"] for x in last}
+              gh.dispatch(r)
+              # No retry if call outcome is ambiguous; ensure the new run is visible before
+              # releasing this helper's concurrency lock to a second scheduled helper.
+              for _ in range(12):
+                  if any(x["databaseId"] not in seen for x in gh.runs()):
+                      return "OFFICIAL_DISPATCH_VISIBLE"
+                  sleep(5)
+              raise RuntimeError("Dispatch requested but new run not visible; no redispatch")
+          if __name__=="__main__":
+              print("Aurora early guard:",run(GitHub(os.environ["GITHUB_REPOSITORY"]),event=os.environ["GITHUB_EVENT_NAME"]))
+          PY

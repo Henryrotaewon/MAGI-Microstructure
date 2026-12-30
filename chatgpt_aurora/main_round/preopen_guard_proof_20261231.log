@@ -1,0 +1,22 @@
+test_active (__main__.Checks.test_active) ... ok
+test_after_target (__main__.Checks.test_after_target) ... ok
+test_all_rounds (__main__.Checks.test_all_rounds) ... ok
+test_failed (__main__.Checks.test_failed) ... ok
+test_github_read_error (__main__.Checks.test_github_read_error) ... ok
+test_invalid_fields (__main__.Checks.test_invalid_fields) ... ok
+test_late_schedule (__main__.Checks.test_late_schedule) ... ok
+test_no_approval (__main__.Checks.test_no_approval) ... ok
+test_no_visible_dispatch_never_repeat (__main__.Checks.test_no_visible_dispatch_never_repeat) ... ok
+test_outside (__main__.Checks.test_outside) ... ok
+test_push (__main__.Checks.test_push) ... ok
+test_revoked (__main__.Checks.test_revoked) ... ok
+test_state (__main__.Checks.test_state) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.010s
+
+OK
+
+Actual main workflow commit f9a6e9323f7da317a5761899aea4cc32ae401b50 run52838780746 job163566827847
+2026-12-30T20:59:24.3970485Z Aurora early guard: STAGED_ONLY_PUSH
+No core code change or activation. Fixture clock and fake GitHub dispatch only; actual scheduled helper on opening days not yet executed.
