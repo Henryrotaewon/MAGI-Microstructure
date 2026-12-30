@@ -22,7 +22,10 @@ from main_round.ledger import (
 )
 from main_round.rules import (
     COMMON_TEST_DEADLINE,
+    DEFAULT_MAINTENANCE_MARGIN_RATE,
+    DEFAULT_WITHDRAWAL_FEE_USDT,
     EXTRA_ONE_WAY_COST_RATE,
+    FALLBACK_NOTE,
     FEE_SUBMISSION_DEADLINE,
     FX_HOLD_ON_MISSING_CANDLE,
     GATE_LIQUIDATION_FEE_RATE,
@@ -31,7 +34,9 @@ from main_round.rules import (
     STANDARD_TRANSFER_ETA_SECONDS,
     TAKER_FEES,
     UPBIT_BINANCE_TRANSFER_ALLOWED,
+    compute_maintenance_margin_usdt,
     floor_to_step,
+    resolve_withdrawal_fee_usdt,
     round_krw,
 )
 
@@ -69,6 +74,37 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
         self.assertEqual(TAKER_FEES["gate_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(floor_to_step(Decimal("1.999"), Decimal("0.1")), Decimal("1.9"))
         self.assertEqual(round_krw(Decimal("5000000.5")), Decimal("5000001"))
+
+    def test_transfer_and_mmr_fallback_ruling_20261230_1621(self) -> None:
+        # Official reference takes precedence over 2 USDT fallback
+        upbit_trc = resolve_withdrawal_fee_usdt("upbit_krw", "USDT", "TRC20")
+        self.assertEqual(upbit_trc["fee_usdt"], Decimal("0"))
+        self.assertEqual(upbit_trc["source_kind"], "official")
+
+        # Unknown coin/network uses 2 USDT fallback and mandatory ledger tag
+        fb_fee = resolve_withdrawal_fee_usdt("gate", "SOL", "SOL")
+        self.assertEqual(fb_fee["fee_usdt"], DEFAULT_WITHDRAWAL_FEE_USDT)
+        self.assertEqual(fb_fee["source_kind"], "fallback")
+        self.assertEqual(fb_fee["note"], FALLBACK_NOTE)
+
+        # Explicit official fee overrides fallback even when higher
+        explicit = resolve_withdrawal_fee_usdt("gate", "BTC", "BTC", official_fee_usdt=Decimal("5.5"))
+        self.assertEqual(explicit["fee_usdt"], Decimal("5.5"))
+        self.assertEqual(explicit["source_kind"], "official")
+
+        # Unknown MMR uses 0.30% with zero deduction and mandatory ledger tag
+        fb_mm = compute_maintenance_margin_usdt(Decimal("10000"))
+        self.assertEqual(fb_mm["mmr"], DEFAULT_MAINTENANCE_MARGIN_RATE)
+        self.assertEqual(fb_mm["maintenance_margin_usdt"], Decimal("30.000"))
+        self.assertEqual(fb_mm["deduction_usdt"], Decimal("0"))
+        self.assertEqual(fb_mm["note"], FALLBACK_NOTE)
+
+        # Official MMR & deduction take precedence
+        off_mm = compute_maintenance_margin_usdt(
+            Decimal("10000"), official_mmr=Decimal("0.004"), official_deduction_usdt=Decimal("5")
+        )
+        self.assertEqual(off_mm["maintenance_margin_usdt"], Decimal("35.000"))
+        self.assertEqual(off_mm["source_kind"], "official")
 
 
 class TestItem1ArbitrageQuoteSimultaneity(unittest.TestCase):

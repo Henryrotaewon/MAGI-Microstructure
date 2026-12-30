@@ -12,6 +12,7 @@ Source of truth:
   - Organizer 2026-12-30 12:51 (3-4 no-hold FX rule: prior completed Upbit 1m candle for trade >60s and valuation after 5 follow-up candles)
   - Organizer 2026-12-30 15:39 (1-5, 3-1, 4-3 unrestricted product scope: Binance/OKX/Gate spot 0.10%, all USDT perps 0.05%, Jan 1 deadline removed, mid-round product activation next 09:00 KST)
   - Organizer 2026-12-30 15:48 (3-1 domestic KRW freely-claimable discounted fees: Upbit 0.05%, Bithumb 0.04%, Coinone 0%, DigitalX/Korbit 0%; extra 0.05% unchanged; overseas unchanged)
+  - Organizer 2026-12-30 16:21 (AURORA-TRANSFER-MMR-20261230-1621: fallback 2 USDT withdrawal fee & 0.30% maintenance margin rate when official values unavailable)
 """
 from __future__ import annotations
 
@@ -21,7 +22,7 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "HOST-DOMESTIC-FEES-20261230-1548"
+RULE_VERSION = "HOST-TRANSFER-MMR-FALLBACK-20261230-1621"
 
 # Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
 OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
@@ -108,6 +109,84 @@ FX_HOLD_ON_MISSING_CANDLE = False
 # Upbit <-> Binance deposits/withdrawals are allowed; any transfer between
 # exchanges with a connected network uses a flat 15-minute (900s) ETA.
 STANDARD_TRANSFER_ETA_SECONDS = Decimal("900")
+
+# Organizer 2026-12-30 16:21 KST (AURORA-TRANSFER-MMR-20261230-1621):
+# Official values always take precedence; fallback constants apply only when official values are unavailable.
+FALLBACK_NOTE = "공식 수치 확인 불가·공통값 적용"
+DEFAULT_WITHDRAWAL_FEE_USDT = Decimal("2")
+KNOWN_USDT_TRC20_WITHDRAWAL_FEES: dict[str, Decimal] = {
+    "upbit_krw": Decimal("0"),
+    "binance": Decimal("2"),
+    "okx": Decimal("2"),
+}
+DEFAULT_MAINTENANCE_MARGIN_RATE = Decimal("0.003")  # 0.30% of mark-price notional, no deduction
+
+
+def resolve_withdrawal_fee_usdt(
+    exchange: str,
+    asset: str,
+    network: str,
+    official_fee_usdt: Decimal | int | str | float | None = None,
+) -> dict[str, object]:
+    """Return official withdrawal fee if known, else 2 USDT fallback tagged for the ledger."""
+    if official_fee_usdt is not None:
+        return {
+            "fee_usdt": Decimal(str(official_fee_usdt)),
+            "source_kind": "official",
+            "note": None,
+            "exchange": exchange,
+            "asset": asset,
+            "network": network,
+        }
+    if asset.upper() == "USDT" and network.upper() == "TRC20":
+        known = KNOWN_USDT_TRC20_WITHDRAWAL_FEES.get(exchange.lower())
+        if known is not None:
+            return {
+                "fee_usdt": known,
+                "source_kind": "official",
+                "note": "2026-12-30 circular reference",
+                "exchange": exchange,
+                "asset": asset,
+                "network": network,
+            }
+    return {
+        "fee_usdt": DEFAULT_WITHDRAWAL_FEE_USDT,
+        "source_kind": "fallback",
+        "note": FALLBACK_NOTE,
+        "exchange": exchange,
+        "asset": asset,
+        "network": network,
+    }
+
+
+def compute_maintenance_margin_usdt(
+    mark_notional_usdt: Decimal | int | str | float,
+    *,
+    official_mmr: Decimal | int | str | float | None = None,
+    official_deduction_usdt: Decimal | int | str | float = Decimal("0"),
+) -> dict[str, object]:
+    """Compute maintenance margin preferring official rate/formula, else 0.30% with zero deduction."""
+    notional = Decimal(str(mark_notional_usdt))
+    if notional < Decimal("0"):
+        raise ValueError("mark_notional_usdt cannot be negative")
+    if official_mmr is not None:
+        rate = Decimal(str(official_mmr))
+        ded = Decimal(str(official_deduction_usdt))
+        mm = max(Decimal("0"), notional * rate - ded)
+        return {
+            "maintenance_margin_usdt": mm,
+            "mmr": rate,
+            "deduction_usdt": ded,
+            "source_kind": "official",
+            "note": None,
+        }
+    return {
+        "maintenance_margin_usdt": notional * DEFAULT_MAINTENANCE_MARGIN_RATE,
+        "mmr": DEFAULT_MAINTENANCE_MARGIN_RATE,
+        "deduction_usdt": Decimal("0"),
+        "source_kind": "fallback",
+        "note": FALLBACK_NOTE,
+    }
 UPBIT_BINANCE_TRANSFER_ALLOWED = True
 
 # Ranking MDD snapshot kinds (Finalized Item 2)
