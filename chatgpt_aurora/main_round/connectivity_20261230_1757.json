@@ -1,0 +1,38 @@
+{
+  "asof": "2026-12-30T08:57:35.215700+00:00",
+  "source": "direct public HTTP GET Python urllib, timeout5s",
+  "results": [
+    {
+      "url": "https://api.gateio.ws/api/v4/spot/order_book?currency_pair=BTC_USDT",
+      "received": "2026-12-30T08:57:34.334325+00:00",
+      "status": 200,
+      "bytes": 494
+    },
+    {
+      "url": "https://api.coinone.co.kr/public/v2/orderbook/KRW/BTC",
+      "received": "2026-12-30T08:57:34.619658+00:00",
+      "status": 200,
+      "bytes": 1349
+    },
+    {
+      "url": "https://api.upbit.com/v1/orderbook?markets=KRW-BTC",
+      "received": "2026-12-30T08:57:34.703741+00:00",
+      "status": 200,
+      "bytes": 2757
+    },
+    {
+      "url": "https://api.github.com",
+      "received": "2026-12-30T08:57:35.215700+00:00",
+      "status": 200,
+      "bytes": 2262
+    }
+  ],
+  "classification": "direct public connectivity restored for these samples, continuous uptime not established",
+  "score_eligible": false,
+  "self_tests": {
+    "total": 284,
+    "passed": 284,
+    "failed": 0,
+    "skipped": 0
+  }
+}
