@@ -10,8 +10,10 @@ import unittest
 
 from main_round.ledger import AppendOnlyLedger, FxCandleRecord, QuoteRecord, resolve_trade_fx
 from main_round.live_feed import verify_ledger_hash_chain
+from main_round.main_round_relay import run_relay_loop
 from main_round.main_round_runner import get_round_spec, run_once
 from main_round.rules import INITIAL_CAPITAL_KRW, KST, ROUNDS
+import subprocess
 
 
 def _make_rising_candles(
@@ -417,6 +419,205 @@ class TestRunnerHardening(unittest.TestCase):
                 self.assertEqual(saved["meta"]["round"], rnum)
                 self.assertEqual(Decimal(saved["initial_capital_krw"]), INITIAL_CAPITAL_KRW)
                 self.assertTrue(verify_ledger_hash_chain(saved["events"])["ok"])
+
+    def test_8_second_entry_quote_timeout_skips_only_that_symbol_and_saves_other_two(self) -> None:
+        now_dt = self._base_time()
+        now_ts = Decimal(f"{now_dt.timestamp():.6f}")
+        hourly_map = {
+            "KRW-BTC": _make_rising_candles(100_000_000.0, r6_pct=0.05, r24_pct=0.08, vol_ratio=2.0),
+            "KRW-ETH": _make_rising_candles(4_000_000.0, r6_pct=0.07, r24_pct=0.11, vol_ratio=2.2),
+            "KRW-SOL": _make_rising_candles(200_000.0, r6_pct=0.09, r24_pct=0.14, vol_ratio=2.5),
+            "KRW-XRP": _make_flat_candles(3_000.0),
+        }
+        prices = {
+            "KRW-BTC": ("100000000", "10"),
+            "KRW-ETH": ("4000000", "100"),
+            "KRW-SOL": ("200000", "1000"),
+            "KRW-XRP": ("3000", "100000"),
+        }
+        eth_buy_calls = 0
+
+        def ob_fetcher(syms: list[str], side: str) -> list[QuoteRecord]:
+            nonlocal eth_buy_calls
+            if side == "buy" and syms == ["KRW-ETH"]:
+                eth_buy_calls += 1
+                raise TimeoutError("upbit orderbook timeout")
+            return [self._quote(sym, side, prices[sym][0], prices[sym][1], now_ts, age_s=Decimal("1.0")) for sym in syms]
+
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            res = run_once(
+                wd,
+                now_utc=now_dt,
+                fx_fetcher=lambda rts: ([_make_fx_candle(rts, Decimal("10"))], None),
+                orderbook_fetcher=ob_fetcher,
+                hourly_fetcher=lambda sym: hourly_map[sym],
+            )
+            saved = json.loads((wd / "round1_ledger.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(eth_buy_calls, 3)  # initial + 2 retries
+        trades = [e for e in saved["events"] if e["type"] == "TRADE" and e["side"] == "buy"]
+        skipped = [e for e in saved["events"] if e["type"] == "TRADE_SKIPPED" and e["side"] == "buy"]
+        self.assertEqual(sorted(t["symbol"] for t in trades), ["KRW-BTC", "KRW-SOL"])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["symbol"], "KRW-ETH")
+        self.assertTrue(any(r.startswith("quote_fetch_failed:TimeoutError:") for r in skipped[0]["reasons"]))
+        self.assertTrue(verify_ledger_hash_chain(saved["events"])["ok"])
+        self.assertEqual(res["status"], "RECORDED")
+
+    def test_9_stop_loss_continues_when_one_symbol_exit_quote_fails(self) -> None:
+        now_dt = self._base_time()
+        now_ts = Decimal(f"{now_dt.timestamp():.6f}")
+
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            # Seed two open positions both breaching -7% hard stop
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            ledger.balances["upbit_krw"]["KRW"] -= Decimal("1000000") + Decimal("1000000")
+            ledger.balances["upbit_krw"]["BTC"] = Decimal("0.01")
+            ledger.balances["upbit_krw"]["ETH"] = Decimal("0.25")
+            ledger.record_snapshot(
+                kind="START",
+                ref_ts=Decimal(f"{ROUNDS[0].start_kst.timestamp():.6f}"),
+                nav_krw=INITIAL_CAPITAL_KRW,
+                fx_status="SETTLED",
+            )
+            doc = {
+                "initial_capital_krw": str(INITIAL_CAPITAL_KRW),
+                "balances": ledger._snapshot_balances(),
+                "meta": {
+                    "round": 1,
+                    "recorded_slots": [
+                        f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START",
+                        f"{now_dt.astimezone(KST).strftime('%Y-%m-%dT%H:%M')}::HOURLY",
+                    ],
+                    "pending_fx_slots": [],
+                    "positions": {
+                        "KRW-BTC": {"entry_price": "100000000", "peak_price": "100000000", "opened_ts": str(now_ts - Decimal("3600")), "qty": "0.01"},
+                        "KRW-ETH": {"entry_price": "4000000", "peak_price": "4000000", "opened_ts": str(now_ts - Decimal("3600")), "qty": "0.25"},
+                    },
+                    "post_fill_seq": 0,
+                    "fx_errors": [],
+                },
+                "events": ledger.events,
+            }
+            (wd / "round1_ledger.json").write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+            btc_exit_calls = 0
+
+            def ob_fetcher(syms: list[str], side: str) -> list[QuoteRecord]:
+                nonlocal btc_exit_calls
+                if side == "sell" and syms == ["KRW-BTC"]:
+                    btc_exit_calls += 1
+                    raise TimeoutError("btc exit quote timeout")
+                out = []
+                for sym in syms:
+                    px = "90000000" if sym == "KRW-BTC" else "3600000"
+                    out.append(self._quote(sym, side, px, "50", now_ts, age_s=Decimal("1.0")))
+                return out
+
+            run_once(
+                wd,
+                now_utc=now_dt,
+                fx_fetcher=lambda rts: ([_make_fx_candle(rts, Decimal("10"))], None),
+                orderbook_fetcher=ob_fetcher,
+                hourly_fetcher=lambda _sym: _make_flat_candles(100.0),
+            )
+            saved = json.loads((wd / "round1_ledger.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(btc_exit_calls, 3)
+        sells = [e for e in saved["events"] if e["type"] == "TRADE" and e["side"] == "sell"]
+        skipped = [e for e in saved["events"] if e["type"] == "TRADE_SKIPPED" and e["side"] == "sell"]
+        self.assertEqual([s["symbol"] for s in sells], ["KRW-ETH"])
+        self.assertNotIn("KRW-ETH", saved["meta"]["positions"])
+        self.assertIn("KRW-BTC", saved["meta"]["positions"])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["symbol"], "KRW-BTC")
+        self.assertTrue(any(r.startswith("quote_fetch_failed:TimeoutError:") for r in skipped[0]["reasons"]))
+        self.assertTrue(verify_ledger_hash_chain(saved["events"])["ok"])
+
+    def test_10_batch_quote_error_saves_state_and_defers_valuation_slot(self) -> None:
+        now_dt = self._base_time()
+
+        def always_fail(_syms: list[str], _side: str) -> list[QuoteRecord]:
+            raise ConnectionError("network unreachable")
+
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            res = run_once(
+                wd,
+                now_utc=now_dt,
+                fx_fetcher=lambda rts: ([_make_fx_candle(rts, Decimal("10"))], None),
+                orderbook_fetcher=always_fail,
+                hourly_fetcher=lambda _sym: _make_flat_candles(100.0),
+            )
+            saved = json.loads((wd / "round1_ledger.json").read_text(encoding="utf-8"))
+
+        q_errs = [e for e in saved["events"] if e["type"] == "QUOTE_FETCH_ERROR"]
+        self.assertEqual(len(q_errs), 2)  # strategy_start + valuation
+        phases = {e["phase"] for e in q_errs}
+        self.assertEqual(phases, {"strategy_start", "valuation"})
+        # Deferred HOURLY slot is NOT marked recorded so next run fills it
+        self.assertNotIn("2027-01-03T10:00::HOURLY", saved["meta"]["recorded_slots"])
+        self.assertIsNotNone(res["valuation_quote_error"])
+        self.assertTrue(verify_ledger_hash_chain(saved["events"])["ok"])
+
+    def test_11_relay_commits_and_pushes_even_when_python_cycle_raises(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            origin = root / "origin.git"
+            work = root / "work"
+            subprocess.run(["git", "init", "--bare", str(origin)], check=True, capture_output=True)
+            subprocess.run(["git", "init", "-b", "test-state", str(work)], check=True, capture_output=True)
+            subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=str(work), check=True, capture_output=True)
+
+            call_count = 0
+
+            def failing_then_ok(wd: Path):
+                nonlocal call_count
+                call_count += 1
+                ledger_file = wd / "relay_test_ledger.json"
+                ledger_file.write_text(json.dumps({"cycle": call_count}), encoding="utf-8")
+                if call_count == 1:
+                    raise RuntimeError("simulated crash after fill")
+                return {"status": "RECORDED", "cycle": call_count}
+
+            summary = run_relay_loop(
+                workdir=work,
+                round_number=1,
+                branch="test-state",
+                ledger_filename="relay_test_ledger.json",
+                minutes=5,
+                interval_seconds=10,
+                max_cycles=2,
+                allow_outside_window=True,
+                commit_label="relay-unit-test:",
+                cycle_fn=failing_then_ok,
+                sleep_fn=lambda _s: None,
+            )
+
+            self.assertEqual(summary["cycles_executed"], 2)
+            self.assertEqual(summary["cycle_errors"], 1)
+            self.assertEqual(summary["commits_pushed"], 2)
+
+            # Verify bare origin actually has both commits on test-state
+            log_out = subprocess.run(
+                ["git", "log", "--oneline", "test-state"],
+                cwd=str(origin),
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip().splitlines()
+            self.assertEqual(len(log_out), 2)
+            content = subprocess.run(
+                ["git", "show", "test-state:relay_test_ledger.json"],
+                cwd=str(origin),
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+            self.assertEqual(json.loads(content)["cycle"], 2)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,113 @@
+name: Perplexity Main Round Relay Test
+
+# Isolated verification workflow proving:
+# 1. Multiple consecutive relay cycles execute and push to a dedicated test branch.
+# 2. The job automatically dispatches its successor (chain_depth=1 -> 2).
+# 3. Real main-round state branches and ledgers are NEVER touched.
+on:
+  workflow_dispatch:
+    inputs:
+      chain_depth:
+        description: "Current relay chain depth (auto-stops at 2)"
+        required: false
+        default: "1"
+      interval_seconds:
+        description: "Seconds between cycles"
+        required: false
+        default: "10"
+      max_cycles:
+        description: "Cycles per job"
+        required: false
+        default: "2"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: perplexity-main-round-relay-test
+  cancel-in-progress: false
+
+jobs:
+  relay_test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: code
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Prepare isolated test branch (main-round-relay-test-perplexity)
+        working-directory: code
+        run: |
+          if git ls-remote --exit-code --heads origin main-round-relay-test-perplexity >/dev/null 2>&1; then
+            git worktree add ../state main-round-relay-test-perplexity || (git fetch origin main-round-relay-test-perplexity && git worktree add -B main-round-relay-test-perplexity ../state FETCH_HEAD)
+          else
+            git worktree add --orphan -b main-round-relay-test-perplexity ../state
+          fi
+
+      - name: Run isolated relay test cycles and push to test branch
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUNBUFFERED: "1"
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+          CHAIN_DEPTH: ${{ inputs.chain_depth || '1' }}
+          INTERVAL_S: ${{ inputs.interval_seconds || '10' }}
+          MAX_CYCLES: ${{ inputs.max_cycles || '2' }}
+        run: |
+          set +e
+          python3 -m main_round.main_round_relay \
+            --workdir "$PWD/state" \
+            --round 1 \
+            --branch main-round-relay-test-perplexity \
+            --ledger-file relay_test_ledger.json \
+            --minutes 5 \
+            --interval-seconds "$INTERVAL_S" \
+            --max-cycles "$MAX_CYCLES" \
+            --allow-outside-window \
+            --commit-label "relay-test depth=${CHAIN_DEPTH}:"
+          RC=$?
+          set -e
+          python3 -m main_round.main_round_relay \
+            --workdir "$PWD/state" \
+            --round 1 \
+            --branch main-round-relay-test-perplexity \
+            --ledger-file relay_test_ledger.json \
+            --commit-label "relay-test depth=${CHAIN_DEPTH} safety:" \
+            --commit-only || true
+          exit "$RC"
+
+      - name: Safety commit & push on any exit
+        if: always()
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+          CHAIN_DEPTH: ${{ inputs.chain_depth || '1' }}
+        run: |
+          if [ -d "$PWD/state" ]; then
+            python3 -m main_round.main_round_relay \
+              --workdir "$PWD/state" \
+              --round 1 \
+              --branch main-round-relay-test-perplexity \
+              --ledger-file relay_test_ledger.json \
+              --commit-label "relay-test depth=${CHAIN_DEPTH} final:" \
+              --commit-only || true
+          fi
+
+      - name: Automatically dispatch successor job (depth 1 -> 2)
+        if: always() && (inputs.chain_depth || '1') == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INTERVAL_S: ${{ inputs.interval_seconds || '10' }}
+          MAX_CYCLES: ${{ inputs.max_cycles || '2' }}
+        run: |
+          gh workflow run perplexity-main-round-relay-test.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref main \
+            -f chain_depth=2 \
+            -f interval_seconds="$INTERVAL_S" \
+            -f max_cycles="$MAX_CYCLES"

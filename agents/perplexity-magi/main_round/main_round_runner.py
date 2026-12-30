@@ -48,6 +48,7 @@ SETTLEMENT_GRACE_HOURS = 3  # Keep runner open until 12:00 KST on end day for RO
 ROUND_END_FLATTEN_MINUTES = 35  # Flatten open spot positions from 08:25/08:30 KST cron slot; no new entries
 LATE_CAPTURE_THRESHOLD_SECONDS = 300  # >5m after scheduled boundary marks late_capture=True
 MAX_CLOCK_SKEW_RETRIES = 2  # Re-fetch quote if exchange_ts > decision_ts (total attempts = 3)
+MAX_QUOTE_FETCH_RETRIES = 2  # Re-fetch quote on timeout/network errors (total attempts = 3)
 QTY_STEP = Decimal("0.00000001")
 
 
@@ -389,6 +390,26 @@ def _settle_pending_fx_slots(
     return results
 
 
+def _fetch_batch_quotes_with_retry(
+    symbols: list[str],
+    side: str,
+    *,
+    orderbook_fetcher: OrderbookFetcher,
+    max_retries: int = MAX_QUOTE_FETCH_RETRIES,
+) -> tuple[list[QuoteRecord] | None, int, str | None]:
+    """Fetch batch orderbook quotes with retry on timeout/network errors."""
+    last_error: str | None = None
+    attempts = 0
+    for attempt in range(max_retries + 1):
+        attempts = attempt + 1
+        try:
+            quotes = orderbook_fetcher(symbols, side)
+            return quotes, attempts, None
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}:{str(exc)[:180]}"
+    return None, attempts, last_error
+
+
 def _fetch_and_validate_quote_with_skew_retry(
     symbol: str,
     side: str,
@@ -398,18 +419,25 @@ def _fetch_and_validate_quote_with_skew_retry(
     orderbook_fetcher: OrderbookFetcher,
     is_exit: bool,
     max_retries: int = MAX_CLOCK_SKEW_RETRIES,
-) -> tuple[QuoteRecord | None, Decimal, dict[str, Any] | None, int]:
-    """Fetch a fresh quote and retry if exchange_ts leads runner clock (quote_exchange_ts_in_future)."""
+) -> tuple[QuoteRecord | None, Decimal, dict[str, Any] | None, int, str | None]:
+    """Fetch a fresh quote with retries on network/timeout errors or clock skew."""
     last_quote: QuoteRecord | None = None
     last_dec_ts = now_ts
     last_check: dict[str, Any] | None = None
+    last_error: str | None = None
     attempts = 0
     for attempt in range(max_retries + 1):
         attempts = attempt + 1
-        quotes = orderbook_fetcher([symbol], side)
+        try:
+            quotes = orderbook_fetcher([symbol], side)
+        except Exception as exc:
+            last_error = f"{type(exc).__name__}:{str(exc)[:180]}"
+            continue
         if not quotes:
-            return None, last_dec_ts, None, attempts
+            last_error = None
+            continue
         q = quotes[0]
+        last_error = None
         dec_ts = max(q.received_ts + Decimal("0.001"), now_ts)
         check = validate_quote(
             q,
@@ -421,10 +449,10 @@ def _fetch_and_validate_quote_with_skew_retry(
         last_dec_ts = dec_ts
         last_check = check
         if check["ok"]:
-            return q, dec_ts, check, attempts
+            return q, dec_ts, check, attempts, None
         if "quote_exchange_ts_in_future" not in check["reasons"]:
-            return q, dec_ts, check, attempts
-    return last_quote, last_dec_ts, last_check, attempts
+            return q, dec_ts, check, attempts, None
+    return last_quote, last_dec_ts, last_check, attempts, last_error
 
 
 def _execute_strategy_cycle(
@@ -450,7 +478,32 @@ def _execute_strategy_cycle(
             _save_state(state_path, ledger, meta)
 
     # Refresh current bid quotes for valuation & exit decisions
-    bid_list = orderbook_fetcher(list(ENABLED_SPOT_SYMBOLS), "sell")
+    bid_list, bid_attempts, bid_err = _fetch_batch_quotes_with_retry(
+        list(ENABLED_SPOT_SYMBOLS),
+        "sell",
+        orderbook_fetcher=orderbook_fetcher,
+    )
+    if bid_list is None:
+        err_msg = bid_err or "empty_bid_list"
+        ledger.record_quote_error(
+            phase="strategy_start",
+            symbols=list(ENABLED_SPOT_SYMBOLS),
+            side="sell",
+            error=err_msg,
+            at_ts=now_ts,
+            attempts=bid_attempts,
+        )
+        meta.setdefault("quote_errors", []).append({
+            "phase": "strategy_start",
+            "symbols": list(ENABLED_SPOT_SYMBOLS),
+            "side": "sell",
+            "error": err_msg,
+            "attempts": bid_attempts,
+            "at_ts": str(now_ts),
+        })
+        _persist()
+        return actions
+
     bid_map = {q.symbol: q for q in bid_list}
     bid_prices = {sym: q.price for sym, q in bid_map.items()}
 
@@ -485,7 +538,7 @@ def _execute_strategy_cycle(
 
         if reason is not None:
             sig_ts = now_ts
-            sell_q, dec_ts, q_check, attempts = _fetch_and_validate_quote_with_skew_retry(
+            sell_q, dec_ts, q_check, attempts, fetch_err = _fetch_and_validate_quote_with_skew_retry(
                 sym,
                 "sell",
                 signal_ts=sig_ts,
@@ -494,11 +547,12 @@ def _execute_strategy_cycle(
                 is_exit=True,
             )
             if sell_q is None:
+                skip_reasons = [f"quote_fetch_failed:{fetch_err}"] if fetch_err else ["no_exit_quote_returned"]
                 ledger.record_trade_rejection(
                     symbol=sym,
                     side="sell",
                     is_exit=True,
-                    reasons=["no_exit_quote_returned"],
+                    reasons=skip_reasons,
                     signal_ts=sig_ts,
                     decision_ts=dec_ts,
                     note=f"exit reason={reason}; attempts={attempts}",
@@ -509,7 +563,7 @@ def _execute_strategy_cycle(
                     "symbol": sym,
                     "side": "sell",
                     "reason": reason,
-                    "skip_reasons": ["no_exit_quote_returned"],
+                    "skip_reasons": skip_reasons,
                     "attempts": attempts,
                 })
                 continue
@@ -649,7 +703,7 @@ def _execute_strategy_cycle(
             continue
 
         sig_ts = now_ts
-        buy_q, dec_ts, q_check, attempts = _fetch_and_validate_quote_with_skew_retry(
+        buy_q, dec_ts, q_check, attempts, fetch_err = _fetch_and_validate_quote_with_skew_retry(
             sym,
             "buy",
             signal_ts=sig_ts,
@@ -658,11 +712,12 @@ def _execute_strategy_cycle(
             is_exit=False,
         )
         if buy_q is None:
+            skip_reasons = [f"quote_fetch_failed:{fetch_err}"] if fetch_err else ["no_entry_quote_returned"]
             ledger.record_trade_rejection(
                 symbol=sym,
                 side="buy",
                 is_exit=False,
-                reasons=["no_entry_quote_returned"],
+                reasons=skip_reasons,
                 signal_ts=sig_ts,
                 decision_ts=dec_ts,
                 note=f"momentum_entry; attempts={attempts}",
@@ -673,7 +728,7 @@ def _execute_strategy_cycle(
                 "symbol": sym,
                 "side": "buy",
                 "reason": "momentum_entry",
-                "skip_reasons": ["no_entry_quote_returned"],
+                "skip_reasons": skip_reasons,
                 "attempts": attempts,
             })
             continue
@@ -786,6 +841,7 @@ def run_once(
     orderbook_fetcher: OrderbookFetcher | None = None,
     hourly_fetcher: HourlyFetcher | None = None,
     round_spec=ACTIVE_ROUND,
+    ledger_filename: str | None = None,
 ) -> dict[str, Any]:
     now_dt = now_utc or datetime.now(timezone.utc)
     if now_dt.tzinfo is None:
@@ -810,7 +866,7 @@ def run_once(
     )
     _h_fetch: HourlyFetcher = hourly_fetcher or (lambda sym: fetch_upbit_hourly_candles(sym))
 
-    state_path = workdir / _state_filename_for_round(round_spec.round_number)
+    state_path = workdir / (ledger_filename or _state_filename_for_round(round_spec.round_number))
     ledger, meta = _load_state(state_path, round_spec=round_spec)
 
     # Step 1: Settle any previously PROVISIONAL FX evaluations first
@@ -861,42 +917,73 @@ def run_once(
 
     recorded_now: list[dict[str, Any]] = []
     nav_krw = Decimal("0")
-    if missing_slots:
-        bid_quotes = {q.symbol: q.price for q in _ob_fetch(list(ENABLED_SPOT_SYMBOLS), "sell")}
-        nav_krw = _compute_spot_nav_krw(ledger, bid_quotes)
-        for kind, slot_key, scheduled_kst in missing_slots:
-            delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
-            is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
-            ref_ts = Decimal(f"{scheduled_kst.timestamp():.6f}")
-            res = _record_valuation_slot(
-                ledger,
-                meta,
-                kind=kind,
-                slot_key=slot_key,
-                ref_ts=ref_ts,
-                now_ts=now_ts,
-                nav_krw=nav_krw,
-                fx_fetcher=_fx_fetch,
-                late_capture=is_late,
-                delay_seconds=delay_s,
-                scheduled_kst=scheduled_kst.isoformat(),
-            )
-            recorded_now.append(res)
+    valuation_quote_error: str | None = None
+    bid_list_val, val_attempts, val_err = _fetch_batch_quotes_with_retry(
+        list(ENABLED_SPOT_SYMBOLS),
+        "sell",
+        orderbook_fetcher=_ob_fetch,
+    )
+    if bid_list_val is None:
+        valuation_quote_error = val_err or "empty_valuation_bid_list"
+        deferred = [s[1] for s in missing_slots]
+        ledger.record_quote_error(
+            phase="valuation",
+            symbols=list(ENABLED_SPOT_SYMBOLS),
+            side="sell",
+            error=valuation_quote_error,
+            at_ts=now_ts,
+            attempts=val_attempts,
+            deferred_slots=deferred,
+        )
+        meta.setdefault("quote_errors", []).append({
+            "phase": "valuation",
+            "symbols": list(ENABLED_SPOT_SYMBOLS),
+            "side": "sell",
+            "error": valuation_quote_error,
+            "attempts": val_attempts,
+            "deferred_slots": deferred,
+            "at_ts": str(now_ts),
+        })
     else:
-        bid_quotes = {q.symbol: q.price for q in _ob_fetch(list(ENABLED_SPOT_SYMBOLS), "sell")}
+        bid_quotes = {q.symbol: q.price for q in bid_list_val}
         nav_krw = _compute_spot_nav_krw(ledger, bid_quotes)
+        if missing_slots:
+            for kind, slot_key, scheduled_kst in missing_slots:
+                delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
+                is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
+                ref_ts = Decimal(f"{scheduled_kst.timestamp():.6f}")
+                res = _record_valuation_slot(
+                    ledger,
+                    meta,
+                    kind=kind,
+                    slot_key=slot_key,
+                    ref_ts=ref_ts,
+                    now_ts=now_ts,
+                    nav_krw=nav_krw,
+                    fx_fetcher=_fx_fetch,
+                    late_capture=is_late,
+                    delay_seconds=delay_s,
+                    scheduled_kst=scheduled_kst.isoformat(),
+                )
+                recorded_now.append(res)
 
     meta["last_run_kst"] = now_kst.isoformat()
     _save_state(state_path, ledger, meta)
 
+    if valuation_quote_error is not None:
+        status = "PARTIAL_QUOTE_ERROR" if not (recorded_now or trade_actions or settled_pending) else "RECORDED"
+    else:
+        status = "RECORDED" if (recorded_now or trade_actions or settled_pending) else "NO_SNAPSHOT_DUE"
+
     return {
-        "status": "RECORDED" if (recorded_now or trade_actions or settled_pending) else "NO_SNAPSHOT_DUE",
+        "status": status,
         "now_kst": now_kst.isoformat(),
         "in_trading_window": is_in_trading_window(now_dt, round_spec=round_spec),
         "settled_pending": settled_pending,
         "trade_actions": trade_actions,
         "recorded_slots": recorded_now,
         "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),
+        "valuation_quote_error": valuation_quote_error,
         "nav_krw_rounded": str(round_krw(nav_krw)),
         "events_count": len(ledger.events),
     }

@@ -794,6 +794,28 @@ class AppendOnlyLedger:
             "note": note,
         })
 
+    def record_quote_error(
+        self,
+        *,
+        phase: str,
+        symbols: list[str],
+        side: str,
+        error: str,
+        at_ts: Decimal | int | float | str,
+        attempts: int = 1,
+        deferred_slots: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Append an audit event when a batch quote request fails after retries."""
+        return self._append("QUOTE_FETCH_ERROR", {
+            "phase": phase,
+            "symbols": list(symbols),
+            "side": side,
+            "error": error,
+            "attempts": attempts,
+            "at_ts": str(_d(at_ts)),
+            "deferred_slots": list(deferred_slots or []),
+        })
+
     def start_transfer(
         self,
         *,

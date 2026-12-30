@@ -1,92 +1,115 @@
 name: Perplexity Main Round 1
 
-# Auto-starts strictly at 2027-01-03 09:00 KST (2027-01-03T00:00:00Z).
-# Active trading ends at 2027-01-10 09:00 KST (2027-01-10T00:00:00Z), and the
-# settlement grace window stays open until 2027-01-10 12:00 KST (03:00 UTC) so
-# ROUND_END_0900 and any pending PROVISIONAL FX evaluations are still recorded
-# even when GitHub cron runs late.
+# Self-chaining relay for Main Round 1 (2027-01-03 09:00 ~ 2027-01-10 12:00 KST).
+# One long job cycles every 15 minutes aligned right after slot boundaries (+5s)
+# and dispatches its successor before ending. Before 2027-01-03 09:00 KST, the
+# relay waits without trading or writing any ledger file.
+# The off-peak cron (7,37) only restarts the chain if it ever breaks.
 # Preliminary round state (arena-state-perplexity) is NEVER touched.
 on:
   schedule:
-    - cron: "0,30 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
     inputs:
-      mode:
-        description: "rehearsal (non-scoring live check) or window_check"
+      minutes:
+        description: "How long this job keeps cycling"
         required: false
-        default: "window_check"
+        default: "330"
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: perplexity-main-round-1
   cancel-in-progress: false
 
 jobs:
-  run:
+  cycle:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
-      - name: Check Round 1 runner window (2027-01-03 09:00 ~ 2027-01-10 12:00 KST)
+      - name: Check Round 1 end cutoff (2027-01-10 12:00 KST = 03:00 UTC)
         id: window
         run: |
           NOW=$(date -u +%s)
-          START=$(date -u -d '2027-01-03T00:00:00Z' +%s)
           END=$(date -u -d '2027-01-10T03:00:00Z' +%s)
-          if [ "$NOW" -ge "$START" ] && [ "$NOW" -lt "$END" ]; then
-            echo "active=true" >> "$GITHUB_OUTPUT"
+          if [ "$NOW" -lt "$END" ]; then
+            echo "open=true" >> "$GITHUB_OUTPUT"
           else
-            echo "active=false" >> "$GITHUB_OUTPUT"
+            echo "open=false" >> "$GITHUB_OUTPUT"
           fi
           echo "now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
-        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.window.outputs.open == 'true'
         with:
           ref: main
           path: code
 
       - uses: actions/setup-python@v5
-        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        if: steps.window.outputs.open == 'true'
         with:
           python-version: "3.11"
 
-      - name: Run non-scoring live-quote rehearsal (manual dispatch only)
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rehearsal'
-        env:
-          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
-        run: |
-          python3 -m main_round.rehearsal --out "$PWD/rehearsal_out.json"
-          cat "$PWD/rehearsal_out.json"
-
-      - name: Check Round 1 window status (manual dispatch default)
-        if: github.event_name == 'workflow_dispatch' && inputs.mode != 'rehearsal'
-        env:
-          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
-        run: python3 -m main_round.main_round_runner --workdir "$PWD/state" --check-only
-
-      - name: Prepare main-round-state-perplexity branch (only inside Round 1 window)
-        if: steps.window.outputs.active == 'true'
+      - name: Prepare main-round-state-perplexity branch
+        if: steps.window.outputs.open == 'true'
         working-directory: code
         run: |
           if git ls-remote --exit-code --heads origin main-round-state-perplexity >/dev/null 2>&1; then
-            git worktree add ../state main-round-state-perplexity || git fetch origin main-round-state-perplexity && git worktree add -B main-round-state-perplexity ../state FETCH_HEAD
+            git worktree add ../state main-round-state-perplexity || (git fetch origin main-round-state-perplexity && git worktree add -B main-round-state-perplexity ../state FETCH_HEAD)
           else
             git worktree add --orphan -b main-round-state-perplexity ../state
           fi
 
-      - name: Run Main Round 1 tick and commit append-only ledger
-        if: steps.window.outputs.active == 'true'
+      - name: Run Main Round 1 relay loop (15m cadence, per-cycle commit & push)
+        id: loop
+        if: steps.window.outputs.open == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONUNBUFFERED: "1"
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+          MINUTES: ${{ inputs.minutes || '330' }}
+        run: |
+          set +e
+          python3 -m main_round.main_round_relay \
+            --workdir "$PWD/state" \
+            --round 1 \
+            --branch main-round-state-perplexity \
+            --ledger-file round1_ledger.json \
+            --minutes "$MINUTES" \
+            --interval-seconds 900
+          RC=$?
+          set -e
+          python3 -m main_round.main_round_relay \
+            --workdir "$PWD/state" \
+            --round 1 \
+            --branch main-round-state-perplexity \
+            --ledger-file round1_ledger.json \
+            --commit-only || true
+          exit "$RC"
+
+      - name: Safety commit & push on any exit
+        if: always() && steps.window.outputs.open == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
         run: |
-          python3 -m main_round.main_round_runner --workdir "$PWD/state"
-          cd state
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name "perplexity-magi-bot"
-            git config user.email "noreply@perplexity.ai"
-            git add round1_ledger.json
-            git commit -m "main-round-1: ledger snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            git push origin main-round-state-perplexity
+          if [ -d "$PWD/state" ]; then
+            python3 -m main_round.main_round_relay \
+              --workdir "$PWD/state" \
+              --round 1 \
+              --branch main-round-state-perplexity \
+              --ledger-file round1_ledger.json \
+              --commit-only || true
+          fi
+
+      - name: Start the next Round 1 job
+        if: always() && steps.window.outputs.open == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOW=$(date -u +%s)
+          END=$(date -u -d '2027-01-10T03:00:00Z' +%s)
+          if [ "$NOW" -lt "$END" ]; then
+            gh workflow run perplexity-main-round.yml --repo "$GITHUB_REPOSITORY" --ref main
           fi
