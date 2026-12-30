@@ -17,6 +17,8 @@ on:
         default: ''
   schedule:
     - cron: '53 11-13 30 12 *'         # readiness proofs Dec 30 20:53/21:53/22:53 KST, no activation
+    - cron: '53 17,21 30 12 *'      # Dec 31 02:53/06:53 KST, readiness proof only
+    - cron: '53 0 31 12 *'          # Dec 31 09:53 KST, readiness proof only
     - cron: '17 8 2 1 *'              # Jan 2 17:17 KST, pre-18:00 gate check
     - cron: '53 23 2,10,18 1 *'       # Jan 3/11/19 08:53 KST, warm runner before 09:00
     - cron: '17,47 * 3-26 1 *'        # fallback; failed prior run cannot auto-restart
