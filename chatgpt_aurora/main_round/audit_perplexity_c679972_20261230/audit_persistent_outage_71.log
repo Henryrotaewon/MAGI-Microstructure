@@ -1,0 +1,31 @@
+[2026-12-30T11:10:07Z] initial push failed, retrying after pull --rebase: To /tmp/aurora-p71-localgit-sxa8rr3_/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p71-localgit-sxa8rr3_/bare.git'
+[2026-12-30T11:10:07Z] push retry failed: To /tmp/aurora-p71-localgit-sxa8rr3_/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p71-localgit-sxa8rr3_/bare.git'
+[2026-12-30T11:10:07Z] initial push failed, retrying after pull --rebase: To /tmp/aurora-p71-localgit-sxa8rr3_/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p71-localgit-sxa8rr3_/bare.git'
+[2026-12-30T11:10:08Z] push retry failed: To /tmp/aurora-p71-localgit-sxa8rr3_/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p71-localgit-sxa8rr3_/bare.git'
+{
+  "first_push": false,
+  "safety_push": false,
+  "old_worker_head": "aebf98e080d889c506ee293bc0aeeb4610bf727f",
+  "remote_head": "3c733047069f19f33dce27f2805f1ad91888c03d",
+  "new_worker_ledger": {
+    "events": [
+      "old"
+    ]
+  },
+  "sync": {
+    "ok": true,
+    "remote_exists": true,
+    "remote_head": "3c733047069f19f33dce27f2805f1ad91888c03d",
+    "local_head": "3c733047069f19f33dce27f2805f1ad91888c03d",
+    "reason": null
+  },
+  "stale_state_can_run": true
+}

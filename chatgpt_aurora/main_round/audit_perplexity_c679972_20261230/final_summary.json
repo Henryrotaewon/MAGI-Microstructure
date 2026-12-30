@@ -1,0 +1,16 @@
+{
+  "target": "c679972a55811aeb1fcff4f22fb3476500f6a0b2",
+  "gate_cases": 18,
+  "gate_checks_pass": 18,
+  "sell_cases": 2,
+  "buy_cases": 2,
+  "remaining_findings_pass": 2,
+  "remaining_findings_fail": 0,
+  "workflow_runs": {
+    "workflow_dispatch": 0,
+    "schedule": 0,
+    "push": 0
+  },
+  "actual_live_current_sha": false,
+  "scope": "bounded independent retest"
+}
