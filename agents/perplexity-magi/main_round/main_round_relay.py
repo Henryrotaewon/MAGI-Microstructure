@@ -35,6 +35,8 @@ from .rules import KST
 
 DEFAULT_INTERVAL_SECONDS = 15 * 60
 DEFAULT_MINUTES = 330.0
+HANDOFF_BOUNDARY_GUARD_SECONDS = 300  # Wait through :00 or 07:30 boundary if handoff is within 5m
+MAX_HANDOFF_EXTENSION_SECONDS = 360  # Cap extra hold at 6m (well inside 25m timeout buffer)
 DEFAULT_BRANCHES = {
     1: "main-round-state-perplexity",
     2: "main-round-2-state-perplexity",
@@ -266,6 +268,26 @@ def commit_and_push_state(
     return True
 
 
+def _should_extend_for_eval_boundary(
+    next_slot_epoch: float,
+    deadline_epoch: float,
+    *,
+    guard_seconds: int = HANDOFF_BOUNDARY_GUARD_SECONDS,
+    max_extension_seconds: int = MAX_HANDOFF_EXTENSION_SECONDS,
+) -> bool:
+    """Return True if next_slot is a mandatory :00 or 07:30 KST boundary just past deadline.
+
+    Prevents a relay job from exiting right before an evaluation boundary where
+    successor startup latency (~75s) would otherwise miss the +30s grace window.
+    """
+    overshoot = next_slot_epoch - deadline_epoch
+    if overshoot <= 0 or overshoot > min(guard_seconds, max_extension_seconds):
+        return False
+    slot_kst = datetime.fromtimestamp(next_slot_epoch, tz=timezone.utc).astimezone(KST)
+    # Hourly boundary (:00) or daily valuation boundary (07:30 KST)
+    return slot_kst.minute == 0 or (slot_kst.hour == 7 and slot_kst.minute == 30)
+
+
 def run_relay_loop(
     *,
     workdir: Path,
@@ -363,6 +385,16 @@ def run_relay_loop(
 
         next_slot = (time.time() // interval_seconds + 1) * interval_seconds + 5
         if next_slot > deadline:
+            if _should_extend_for_eval_boundary(next_slot, deadline):
+                slot_kst = datetime.fromtimestamp(next_slot, tz=timezone.utc).astimezone(KST)
+                log(
+                    f"HOLDING_FOR_EVAL_BOUNDARY next_slot_kst={slot_kst.isoformat()} "
+                    f"overshoot_s={int(next_slot - deadline)}"
+                )
+                sleep_fn(max(0.0, next_slot - time.time()))
+                # Allow one final cycle at the boundary before handing off
+                deadline = next_slot - 1
+                continue
             sleep_fn(max(0.0, deadline - time.time()))
             break
         sleep_fn(max(0.0, next_slot - time.time()))

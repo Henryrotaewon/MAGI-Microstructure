@@ -78,8 +78,15 @@ def parse_upbit_orderbook(
         top = units[0]
         market = str(item["market"])
         ex_ts = Decimal(str(item["timestamp"])) / Decimal("1000")
-        price = Decimal(str(top["ask_price"] if side == "buy" else top["bid_price"]))
-        qty = Decimal(str(top["ask_size"] if side == "buy" else top["bid_size"]))
+        price_key = "ask_price" if side == "buy" else "bid_price"
+        size_key = "ask_size" if side == "buy" else "bid_size"
+        price = Decimal(str(top[price_key]))
+        qty = Decimal(str(top[size_key]))
+        parsed_levels = tuple(
+            (Decimal(str(u[price_key])), Decimal(str(u[size_key])))
+            for u in units
+            if Decimal(str(u[price_key])) > 0 and Decimal(str(u[size_key])) > 0
+        )
         ver_digest = _sha256_prefix({
             "market": market,
             "timestamp": item["timestamp"],
@@ -97,6 +104,7 @@ def parse_upbit_orderbook(
             available_qty=qty,
             exchange_ts=ex_ts,
             received_ts=received_ts,
+            levels=parsed_levels,
         ))
     return records
 

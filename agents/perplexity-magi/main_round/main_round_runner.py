@@ -242,11 +242,50 @@ def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> N
     os.replace(tmp_path, path)
 
 
+def _orderbook_levels_for_quote(quote: QuoteRecord) -> tuple[tuple[Decimal, Decimal], ...]:
+    """Return ordered (price, available_qty) levels for a quote, falling back to top-of-book."""
+    if quote.levels:
+        return quote.levels
+    return ((quote.price, quote.available_qty),)
+
+
+def _walk_orderbook_liquidation_value(
+    qty: Decimal,
+    quote: QuoteRecord,
+    *,
+    fee_rate: Decimal,
+    extra_cost_rate: Decimal,
+) -> tuple[Decimal | None, int, bool]:
+    """Walk orderbook levels taking up to 10% per level to compute net liquidation proceeds.
+
+    Returns (net_proceeds_or_none, levels_used, fully_filled).
+    """
+    remaining = qty
+    gross = Decimal("0")
+    levels_used = 0
+    for lvl_price, lvl_qty in _orderbook_levels_for_quote(quote):
+        if remaining <= Decimal("0"):
+            break
+        if lvl_price <= Decimal("0") or lvl_qty <= Decimal("0"):
+            continue
+        cap = lvl_qty * MAX_ORDERBOOK_LEVEL_USAGE
+        take = min(remaining, cap)
+        if take <= Decimal("0"):
+            continue
+        gross += take * lvl_price
+        remaining -= take
+        levels_used += 1
+    if remaining > Decimal("0"):
+        return None, levels_used, False
+    net = gross * (Decimal("1") - fee_rate - extra_cost_rate)
+    return net, levels_used, True
+
+
 def _try_compute_spot_nav_from_quotes(
     ledger: AppendOnlyLedger,
     bid_map: dict[str, QuoteRecord],
 ) -> tuple[Decimal | None, list[str], list[str]]:
-    """Compute liquidation NAV only when every held asset has a bid quote AND sufficient 10% depth.
+    """Compute liquidation NAV walking multiple orderbook levels (10% cap per level).
 
     Returns (nav_krw_or_none, missing_symbols, insufficient_depth_symbols).
     """
@@ -254,6 +293,7 @@ def _try_compute_spot_nav_from_quotes(
     nav = upbit_bal.get("KRW", Decimal("0"))
     missing: list[str] = []
     insufficient_depth: list[str] = []
+    fee_rate = TAKER_FEES["upbit_krw"]
     for asset, qty in sorted(upbit_bal.items()):
         if asset == "KRW" or qty <= Decimal("0"):
             continue
@@ -262,11 +302,13 @@ def _try_compute_spot_nav_from_quotes(
         if q is None:
             missing.append(sym)
             continue
-        max_liq_qty = q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE
-        if qty > max_liq_qty:
+        net_val, _levels_used, ok = _walk_orderbook_liquidation_value(
+            qty, q, fee_rate=fee_rate, extra_cost_rate=EXTRA_ONE_WAY_COST_RATE
+        )
+        if not ok or net_val is None:
             insufficient_depth.append(sym)
             continue
-        nav += qty * q.price * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
+        nav += net_val
     if missing or insufficient_depth:
         return None, missing, insufficient_depth
     return nav, [], []
@@ -675,43 +717,74 @@ def _execute_strategy_cycle(
                 })
                 continue
 
-            # Respect 10% cap per orderbook level
-            max_cap_qty = floor_to_step(sell_q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
-            qty = min(held_qty, max_cap_qty)
-            if qty <= Decimal("0"):
+            # Respect 10% cap per orderbook level, walking deeper levels when available
+            levels = _orderbook_levels_for_quote(sell_q)
+            remaining_to_sell = held_qty
+            last_fill: dict[str, Any] | None = None
+            filled_slices: list[tuple[int, Decimal, Decimal, dict[str, Any]]] = []
+            slice_error: ValueError | None = None
+            for lvl_idx, (lvl_price, lvl_qty) in enumerate(levels):
+                if remaining_to_sell <= Decimal("0"):
+                    break
+                if lvl_price <= Decimal("0") or lvl_qty <= Decimal("0"):
+                    continue
+                cap_qty = floor_to_step(lvl_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
+                slice_qty = min(remaining_to_sell, cap_qty)
+                if slice_qty <= Decimal("0"):
+                    continue
+                slice_q = sell_q if lvl_idx == 0 else QuoteRecord(
+                    exchange=sell_q.exchange,
+                    symbol=sell_q.symbol,
+                    book_version=f"{sell_q.book_version}-L{lvl_idx}",
+                    side=sell_q.side,
+                    price=lvl_price,
+                    available_qty=lvl_qty,
+                    exchange_ts=sell_q.exchange_ts,
+                    received_ts=sell_q.received_ts,
+                )
+                try:
+                    f_res = ledger.execute_spot_trade(
+                        quote=slice_q,
+                        qty=slice_qty,
+                        signal_ts=sig_ts,
+                        decision_ts=dec_ts,
+                        base_asset=base,
+                        is_exit=True,
+                    )
+                    last_fill = f_res
+                    filled_slices.append((lvl_idx, slice_qty, lvl_price, f_res))
+                    remaining_to_sell -= slice_qty
+                except ValueError as exc:
+                    slice_error = exc
+                    break
+
+            if not filled_slices:
+                if slice_error is not None:
+                    ledger.record_trade_rejection(
+                        symbol=sym,
+                        side="sell",
+                        is_exit=True,
+                        reasons=[str(slice_error)],
+                        signal_ts=sig_ts,
+                        decision_ts=dec_ts,
+                        quote=sell_q,
+                        quote_age_s=q_check["quote_age_s"] if q_check else None,
+                        note=f"exit reason={reason}; attempts={attempts}",
+                    )
+                    _persist()
+                    actions.append({
+                        "action": "SKIPPED",
+                        "symbol": sym,
+                        "side": "sell",
+                        "reason": reason,
+                        "skip_reasons": [str(slice_error)],
+                        "attempts": attempts,
+                    })
                 continue
 
-            try:
-                fill = ledger.execute_spot_trade(
-                    quote=sell_q,
-                    qty=qty,
-                    signal_ts=sig_ts,
-                    decision_ts=dec_ts,
-                    base_asset=base,
-                    is_exit=True,
-                )
-            except ValueError as exc:
-                ledger.record_trade_rejection(
-                    symbol=sym,
-                    side="sell",
-                    is_exit=True,
-                    reasons=[str(exc)],
-                    signal_ts=sig_ts,
-                    decision_ts=dec_ts,
-                    quote=sell_q,
-                    quote_age_s=q_check["quote_age_s"] if q_check else None,
-                    note=f"exit reason={reason}; attempts={attempts}",
-                )
-                _persist()
-                actions.append({
-                    "action": "SKIPPED",
-                    "symbol": sym,
-                    "side": "sell",
-                    "reason": reason,
-                    "skip_reasons": [str(exc)],
-                    "attempts": attempts,
-                })
-                continue
+            qty = sum((s[1] for s in filled_slices), Decimal("0"))
+            fill = last_fill
+            assert fill is not None
 
             remaining = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
             if remaining <= Decimal("0"):

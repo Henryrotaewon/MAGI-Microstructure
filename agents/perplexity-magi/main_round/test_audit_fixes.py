@@ -644,8 +644,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertEqual(saved["meta"]["pending_post_fills"], [])
 
     def test_12_workflow_gate_blocks_cancelled_and_timed_out(self) -> None:
-        import os
-        import subprocess
+        from main_round.gate_check import evaluate_gate
         wf_dir = Path(__file__).resolve().parents[3] / ".github" / "workflows"
         targets = [
             "perplexity-main-round.yml",
@@ -654,40 +653,45 @@ class TestAuroraAuditFixes(unittest.TestCase):
         ]
         for wf_name in targets:
             text = (wf_dir / wf_name).read_text(encoding="utf-8")
-            block = text.split("      - name: Gate against stale state after prior failure\n", 1)[1].split(
-                "      - uses: actions/checkout", 1
-            )[0]
-            script = "\n".join(x[10:] for x in block.split("        run: |\n", 1)[1].splitlines() if x.strip()) + "\n"
-            with tempfile.TemporaryDirectory() as d:
-                p = Path(d)
-                gh = p / "gh"
-                gh.write_text('#!/bin/sh\n[ "$GH_FIX_FAIL" = "yes" ] && exit 1\nprintf "%s" "$GH_FIX_JSON"\n')
-                gh.chmod(0o755)
-                cases = [
-                    ("success", "success", "false", False, False),
-                    ("failure", "failure", "false", False, True),
-                    ("cancelled", "cancelled", "false", False, True),
-                    ("timed_out", "timed_out", "false", False, True),
-                    ("reconciled_manual", "cancelled", "true", False, False),
-                    ("status_api_error", "", "false", True, True),
-                ]
-                for case_name, concl, override, api_fail, expect_blocked in cases:
-                    env = os.environ | {
-                        "PATH": f"{p}:{os.environ['PATH']}",
-                        "GITHUB_REPOSITORY": "fixture/repo",
-                        "GITHUB_OUTPUT": str(p / "output"),
-                        "GITHUB_RUN_ID": "99",
-                        "GH_FIX_FAIL": "yes" if api_fail else "no",
-                        "GH_FIX_JSON": json.dumps([{"databaseId": 88, "conclusion": concl}]),
-                        "ALLOW_AFTER_FAILURE": override,
-                    }
-                    res = subprocess.run(
-                        ["bash", "-e", "-c", f'export PATH="{p}:$PATH"\n{script}'],
-                        env=env,
-                        capture_output=True,
-                        text=True,
-                    )
-                    self.assertEqual(res.returncode != 0, expect_blocked, f"{wf_name} {case_name}: {res.stderr}")
+            self.assertIn("python3 -m main_round.gate_check", text, wf_name)
+            self.assertIn(f"--workflow {wf_name}", text, wf_name)
+
+        cases = [
+            ("success", "success", "false", False, False),
+            ("failure", "failure", "false", False, True),
+            ("cancelled", "cancelled", "false", False, True),
+            ("timed_out", "timed_out", "false", False, True),
+            ("reconciled_manual", "cancelled", "true", False, False),
+            ("status_api_error", "", "false", True, True),
+        ]
+        for case_name, concl, override, api_fail, expect_blocked in cases:
+            def fake_gh(args: list[str], _c=concl, _f=api_fail) -> str:
+                if _f:
+                    raise RuntimeError("gh api error")
+                if args[:2] == ["run", "list"]:
+                    return json.dumps([{"databaseId": 88, "conclusion": _c}])
+                return json.dumps({"jobs": [{"steps": [
+                    {
+                        "name": "Run Main Round 1 relay loop (15m cadence, per-cycle commit & push)",
+                        "status": "completed",
+                        "conclusion": _c,
+                    },
+                    {
+                        "name": "Safety commit & push on any exit",
+                        "status": "completed",
+                        "conclusion": "failure",
+                    },
+                ]}]})
+
+            res = evaluate_gate(
+                repo="fixture/repo",
+                workflow="perplexity-main-round.yml",
+                current_run_id="99",
+                allow_after_failure=(override == "true"),
+                run_gh=fake_gh,
+                sleep_fn=lambda _: None,
+            )
+            self.assertEqual(not res["allow"], expect_blocked, f"{case_name}: {res}")
 
     def test_13_sell_post_fill_thin_depth_records_missed_and_unresolved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

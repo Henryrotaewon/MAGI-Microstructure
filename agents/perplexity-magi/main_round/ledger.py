@@ -57,6 +57,8 @@ class QuoteRecord:
     available_qty: Decimal
     exchange_ts: Decimal
     received_ts: Decimal
+    # Optional full orderbook levels ordered best-to-worst: ((price, available_qty), ...)
+    levels: tuple[tuple[Decimal, Decimal], ...] = ()
 
     def to_audit_dict(self) -> dict[str, str]:
         return {

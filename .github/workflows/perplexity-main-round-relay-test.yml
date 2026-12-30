@@ -19,6 +19,14 @@ on:
         description: "Cycles per job"
         required: false
         default: "2"
+      hold_seconds:
+        description: "Optional pause before dispatch so overlapping runs can queue"
+        required: false
+        default: "0"
+      allow_after_failure:
+        description: "Allow resume after prior failed run once reconciled"
+        required: false
+        default: "false"
 
 permissions:
   contents: write
@@ -42,7 +50,21 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Gate against stale state after prior failure
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_AFTER_FAILURE: ${{ inputs.allow_after_failure || 'false' }}
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: |
+          python3 -m main_round.gate_check \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow perplexity-main-round-relay-test.yml \
+            --current-run-id "$GITHUB_RUN_ID" \
+            --allow-after-failure "$ALLOW_AFTER_FAILURE"
+
       - name: Prepare isolated test branch (main-round-relay-test-perplexity)
+        if: steps.gate.outcome == 'success'
         working-directory: code
         run: |
           if git ls-remote --exit-code --heads origin main-round-relay-test-perplexity >/dev/null 2>&1; then
@@ -52,6 +74,8 @@ jobs:
           fi
 
       - name: Run isolated relay test cycles and push to test branch
+        id: loop
+        if: steps.gate.outcome == 'success'
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           PYTHONUNBUFFERED: "1"
@@ -59,6 +83,7 @@ jobs:
           CHAIN_DEPTH: ${{ inputs.chain_depth || '1' }}
           INTERVAL_S: ${{ inputs.interval_seconds || '10' }}
           MAX_CYCLES: ${{ inputs.max_cycles || '2' }}
+          HOLD_S: ${{ inputs.hold_seconds || '0' }}
         run: |
           set +e
           python3 -m main_round.main_round_relay \
@@ -73,6 +98,10 @@ jobs:
             --commit-label "relay-test depth=${CHAIN_DEPTH}:"
           RC=$?
           set -e
+          if [ "$HOLD_S" -gt 0 ]; then
+            echo "Holding ${HOLD_S}s so overlapping test runs can queue and trigger concurrency cancel..."
+            sleep "$HOLD_S"
+          fi
           python3 -m main_round.main_round_relay \
             --workdir "$PWD/state" \
             --round 1 \
@@ -83,7 +112,8 @@ jobs:
           exit "$RC"
 
       - name: Safety commit & push on any exit
-        if: always()
+        id: safety_push
+        if: always() && steps.gate.outcome == 'success'
         env:
           PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
           CHAIN_DEPTH: ${{ inputs.chain_depth || '1' }}
@@ -99,7 +129,7 @@ jobs:
           fi
 
       - name: Automatically dispatch successor job (depth 1 -> 2)
-        if: always() && (inputs.chain_depth || '1') == '1'
+        if: always() && steps.gate.outcome == 'success' && steps.safety_push.outcome == 'success' && (inputs.chain_depth || '1') == '1'
         env:
           GH_TOKEN: ${{ github.token }}
           INTERVAL_S: ${{ inputs.interval_seconds || '10' }}

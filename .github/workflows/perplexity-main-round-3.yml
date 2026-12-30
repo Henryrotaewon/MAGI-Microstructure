@@ -45,34 +45,6 @@ jobs:
           fi
           echo "now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
-      - name: Gate against stale state after prior failure
-        id: gate
-        if: steps.window.outputs.open == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ALLOW_AFTER_FAILURE: ${{ inputs.allow_after_failure || 'false' }}
-        run: |
-          if [ "$ALLOW_AFTER_FAILURE" = "true" ]; then
-            echo "Manual override allow_after_failure=true set; proceeding after reconciliation."
-            exit 0
-          fi
-          LAST_JSON=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow perplexity-main-round-3.yml --status completed --limit 5 --json databaseId,conclusion,url)
-          LAST_CONCLUSION=$(python3 -c '
-          import json, os, sys
-          runs = json.loads(sys.argv[1])
-          cur = str(os.environ.get("GITHUB_RUN_ID", ""))
-          for r in runs:
-              if str(r.get("databaseId")) != cur:
-                  print(r.get("conclusion") or "")
-                  sys.exit(0)
-          print("")
-          ' "$LAST_JSON")
-          echo "last_conclusion=$LAST_CONCLUSION" >> "$GITHUB_OUTPUT"
-          if [ -n "$LAST_CONCLUSION" ] && [ "$LAST_CONCLUSION" != "success" ]; then
-            echo "::error::Previous Round 3 run ended in $LAST_CONCLUSION (not success). Blocking cron/auto restart so stale remote state is never traded. Inspect any round3-unpushed-ledger-* artifact, reconcile main-round-3-state-perplexity, and resume with allow_after_failure=true."
-            exit 1
-          fi
-
       - uses: actions/checkout@v4
         if: steps.window.outputs.open == 'true'
         with:
@@ -84,8 +56,22 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Prepare main-round-3-state-perplexity branch
+      - name: Gate against stale state after prior failure
+        id: gate
         if: steps.window.outputs.open == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_AFTER_FAILURE: ${{ inputs.allow_after_failure || 'false' }}
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: |
+          python3 -m main_round.gate_check \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow perplexity-main-round-3.yml \
+            --current-run-id "$GITHUB_RUN_ID" \
+            --allow-after-failure "$ALLOW_AFTER_FAILURE"
+
+      - name: Prepare main-round-3-state-perplexity branch
+        if: steps.window.outputs.open == 'true' && steps.gate.outcome == 'success'
         working-directory: code
         run: |
           if git ls-remote --exit-code --heads origin main-round-3-state-perplexity >/dev/null 2>&1; then
@@ -96,7 +82,7 @@ jobs:
 
       - name: Run Main Round 3 relay loop (15m cadence, per-cycle commit & push)
         id: loop
-        if: steps.window.outputs.open == 'true'
+        if: steps.window.outputs.open == 'true' && steps.gate.outcome == 'success'
         env:
           PYTHONDONTWRITEBYTECODE: "1"
           PYTHONUNBUFFERED: "1"
