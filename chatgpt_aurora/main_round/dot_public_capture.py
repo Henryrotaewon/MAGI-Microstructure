@@ -57,8 +57,8 @@ def url_for(venue, kind, market):
             "unapproved public market")
     if kind == "book":
         return HOST[venue] + ("/v1/orderbook?markets=" + market)
-    require(kind == "fx" and market == FX_MARKET, "unapproved endpoint")
-    return HOST[venue] + "/v1/candles/minutes/1?market=KRW-USDT&count=3"
+    require(kind in ("fx","fx_eval") and market == FX_MARKET, "unapproved endpoint")
+    return HOST[venue] + "/v1/candles/minutes/1?market=KRW-USDT&count=" + ("8" if kind=="fx_eval" else "3")
 
 @dataclass(frozen=True)
 class Capture:

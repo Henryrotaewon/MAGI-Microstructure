@@ -1,0 +1,15 @@
+{
+  "observed_at": "2026-12-30T02:14:42.495994+00:00",
+  "policy": "henry-2026-12-30-1106-valuation-only",
+  "score_eligible": false,
+  "official_v3_fixture_sha256": "40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33",
+  "official_v3_unchanged": true,
+  "new_policy_tests": 12,
+  "new_policy_failures": 0,
+  "regression_tests": 207,
+  "regression_failures": 0,
+  "regression_skipped": 0,
+  "new_policy_log": "test_actual_shadow_entry_trade_and_verify_during_wait (test_dot_valuation_fx.EvaluationTest.test_actual_shadow_entry_trade_and_verify_during_wait) ... ok\ntest_distinct_evaluation_references (test_dot_valuation_fx.EvaluationTest.test_distinct_evaluation_references) ... ok\ntest_execution_cannot_use_later_or_eval_endpoint (test_dot_valuation_fx.EvaluationTest.test_execution_cannot_use_later_or_eval_endpoint) ... ok\ntest_fallback_no_http200_missing (test_dot_valuation_fx.EvaluationTest.test_fallback_no_http200_missing) ... ok\ntest_fifth_exact_deadline (test_dot_valuation_fx.EvaluationTest.test_fifth_exact_deadline) ... ok\ntest_first_observed_successor_and_no_rewrite (test_dot_valuation_fx.EvaluationTest.test_first_observed_successor_and_no_rewrite) ... ok\ntest_hold_only_after_6_minutes_and_rank_mdd (test_dot_valuation_fx.EvaluationTest.test_hold_only_after_6_minutes_and_rank_mdd) ... ok\ntest_incomplete_and_non_target_ignored (test_dot_valuation_fx.EvaluationTest.test_incomplete_and_non_target_ignored) ... ok\ntest_late_original_priority (test_dot_valuation_fx.EvaluationTest.test_late_original_priority) ... ok\ntest_original_at_60 (test_dot_valuation_fx.EvaluationTest.test_original_at_60) ... ok\ntest_worker_checks_through_last_candle_grace_then_hold (test_dot_valuation_fx.EvaluationTest.test_worker_checks_through_last_candle_grace_then_hold) ... ok\ntest_worker_stall_does_not_stop_trade_or_liquidation_check (test_dot_valuation_fx.EvaluationTest.test_worker_stall_does_not_stop_trade_or_liquidation_check) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 0.519s\n\nOK\n",
+  "regression_log": "...............................................................................................................................................................................................................\n----------------------------------------------------------------------\nRan 207 tests in 1.210s\n\nOK\n",
+  "evidence": "synthetic virtual clock, actual shadow ledger and paper trade entry, independent FX thread, Gate calculation-only liquidation trigger; no actual settlement"
+}

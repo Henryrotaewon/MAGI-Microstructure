@@ -14,6 +14,7 @@ from readiness_v2 import CandidateJournal, aware, common_fee, nav_snapshots, SCO
 from durable_spot import normalize, state, executable_nav, timestamp
 from dot_public_capture import Archive, book as public_book, fx as public_fx
 from dot_fx_grace import grace_fx, FX_GRACE
+from dot_valuation_fx import POLICY as VALUATION_POLICY, deadline as valuation_deadline, select as valuation_select
 
 OBSERVATION_LAG = timedelta(seconds=5)
 SCORE_ELIGIBLE = False
@@ -112,10 +113,34 @@ class CapturedSpot:
 
     def _process(self,b,slots,pending,id,command,p,at):
         """Pending FX is a mark, not new price discovery or a ledger rewrite."""
+        if command in ("valuation_fx_poll","valuation_fx_hold"):
+            target=p["target"]
+            require(target in pending and isinstance(pending[target],dict),"unknown or resolved valuation FX target")
+            reference=pending[target]["reference"];deadline=valuation_deadline(reference)
+            if command=="valuation_fx_hold":
+                require(at>deadline,"valuation grace not yet exceeded")
+                del pending[target]
+                return normalize(dict(target=target,reference=reference,deadline=deadline,
+                    marked_held_at=at,fx_krw_usdt=None,fx_status="pending_hold",
+                    fx_policy=VALUATION_POLICY,reason="no qualifying candle received before expiry",
+                    score_eligible=False))
+            require(at>=reference,"poll before mark")
+            # Raw response receipts, not write time, determine eligibility.
+            selected=valuation_select(self.archive,p["primary"],reference,at,p.get("fallback"))
+            if selected is None:
+                return normalize(dict(target=target,reference=reference,polled=at,
+                    fx_status="pending",fx_policy=VALUATION_POLICY,score_eligible=False))
+            require(selected["primary_failure"]=="" or selected["evidence"]==p.get("fallback"),"invalid fallback")
+            # Bithumb remains an unvalidated live adapter. Only Upbit operationally.
+            require(not selected["primary_failure"],"fallback feed not validated for this runner")
+            del pending[target]
+            return normalize(dict(target=target,reference=reference,finalized=at,
+                fx_status="final",score_eligible=False,**selected))
         if command=="fx_hold":
             target=p["target"]
             require(target in pending,"unknown or already resolved FX target")
             reference=pending[target]
+            require(not isinstance(reference,dict),"valuation requires its own hold command")
             require(at>reference+FX_GRACE,"FX grace not yet exceeded")
             del pending[target]
             return normalize(dict(target=target,reference=reference,deadline=reference+FX_GRACE,
@@ -125,6 +150,7 @@ class CapturedSpot:
             target=p["target"]
             require(target in pending,"unknown or already finalized FX target")
             reference=pending[target]
+            require(not isinstance(reference,dict),"valuation requires its own poll command")
             fx=grace_fx(self.archive,p["primary"],reference,at,p.get("fallback"))
             # Bithumb cloud access remains unverified, so restrict this integration.
             require(fx.venue=="upbit","fallback feed not validated for this runner")
@@ -132,10 +158,16 @@ class CapturedSpot:
             return normalize(dict(target=target,reference=reference,finalized=at,
                 fx_krw_usdt=fx.rate,candle_open=fx.candle_open,received=fx.received_at,
                 evidence=fx.evidence,primary_failure=fx.primary_failure_evidence,score_eligible=False))
-        require(not pending,"pending FX must be finalized before new events")
+        version=p.get("valuation_policy")
+        if version is None:
+            require(not pending,"pending FX must be finalized before new events")
+        else:
+            require(version==VALUATION_POLICY and all(isinstance(v,dict) for v in pending.values()),"mixed pending policy")
+            require(p["fx"] is None,"valuation v2 accepts delayed evaluation only; execution remains KRW")
         out=self._apply(b,slots,command,p,at)
         if p["fx"] is None:
-            pending[id]=timestamp(p["slot"]) if command=="snapshot" else at
+            reference=timestamp(p["slot"]) if command=="snapshot" else at
+            pending[id]=dict(reference=reference,policy=version) if version else reference
         return out
 
     def _rebuild(self,expected_head=None):
@@ -150,7 +182,7 @@ class CapturedSpot:
             item=row["body"];p=item["payload"]; at=timestamp(item["at"])
             require(p["id"] not in ids and isinstance(p["id"],str) and bool(p["id"]),"duplicate ID")
             ids.add(p["id"])
-            require({"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction"}.get(p["command"])==item["kind"],"command mismatch")
+            require({"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}.get(p["command"])==item["kind"],"command mismatch")
             output=self._process(b,slots,pending,p["id"],p["command"],p["inputs"],at)
             require(output==p["output"],"raw evidence/accounting replay discrepancy")
         return b,ids,slots,pending,rows
@@ -161,16 +193,25 @@ class CapturedSpot:
             b,ids,slots,pending,_=self._rebuild(expected_head=expected_head)
             require(isinstance(id,str) and bool(id) and id not in ids,"duplicate ID")
             output=self._process(b,slots,pending,id,command,inputs,observed)
-            head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction"}[command],
+            head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}[command],
                             dict(id=id,command=command,inputs=inputs,output=output))
             return output,head
 
-    def snapshot(self,id,kind,slot,observed,*,signal,books,fx):
-        return self._submit(id,"snapshot",dict(kind=kind,slot=slot,signal=signal,books=books,fx=fx),observed)
+    def snapshot(self,id,kind,slot,observed,*,signal,books,fx,valuation_policy=None,expected_head=None):
+        p=dict(kind=kind,slot=slot,signal=signal,books=books,fx=fx)
+        if valuation_policy is not None:p["valuation_policy"]=valuation_policy
+        return self._submit(id,"snapshot",p,observed,expected_head=expected_head)
 
-    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None):
-        return self._submit(id,"fill",dict(execution=execution,books=books,fx=fx,
-             quantity=dec(quantity),side=side,signal=signal,reason=reason),observed,expected_head=expected_head)
+    def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None,valuation_policy=None):
+        p=dict(execution=execution,books=books,fx=fx,quantity=dec(quantity),side=side,signal=signal,reason=reason)
+        if valuation_policy is not None:p["valuation_policy"]=valuation_policy
+        return self._submit(id,"fill",p,observed,expected_head=expected_head)
+
+    def poll_valuation_fx(self,id,target,primary,observed,*,fallback=None):
+        return self._submit(id,"valuation_fx_poll",dict(target=target,primary=primary,fallback=fallback),observed)
+
+    def hold_valuation_fx(self,id,target,observed):
+        return self._submit(id,"valuation_fx_hold",dict(target=target),observed)
 
     def settle_fx(self,id,target,primary,finalized,*,fallback=None):
         return self._submit(id,"fx_settle",dict(target=target,primary=primary,fallback=fallback),finalized)
@@ -182,7 +223,9 @@ class CapturedSpot:
     def pending_fx(self):
         with self._locked():
             _,_,_,pending,_=self._rebuild()
-            return {key:dict(reference=at.isoformat(),deadline=(at+FX_GRACE).isoformat()) for key,at in pending.items()}
+            return {key:(dict(reference=at["reference"].isoformat(),deadline=valuation_deadline(at["reference"]).isoformat(),policy=at["policy"])
+                         if isinstance(at,dict) else dict(reference=at.isoformat(),deadline=(at+FX_GRACE).isoformat()))
+                    for key,at in pending.items()}
 
     def replay(self,expected_head=None):
         with self._locked():
@@ -198,11 +241,12 @@ class CapturedSpot:
             resolved={};held=set();obs=[];fills=[];statuses=[]
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
-                if p["command"]=="fx_settle": resolved[o["target"]]=o["fx_krw_usdt"]
-                elif p["command"]=="fx_hold": held.add(o["target"])
+                if p["command"]=="fx_settle" or (p["command"]=="valuation_fx_poll" and o["fx_status"]=="final"):
+                    resolved[o["target"]]=o["fx_krw_usdt"]
+                elif p["command"] in ("fx_hold","valuation_fx_hold"): held.add(o["target"])
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
-                if p["command"] in ("fx_settle","fx_hold"):continue
+                if p["command"] in ("fx_settle","fx_hold","valuation_fx_poll","valuation_fx_hold"):continue
                 if p["command"]=="fill":
                     x=o["post_fill"];t=timestamp(x["observed"]);kind="post_fill";fills.append(t)
                 else:
@@ -215,7 +259,9 @@ class CapturedSpot:
                 statuses.append((p["id"],status))
             report,mdd=nav_snapshots(self.window,obs,complete=complete,fills=fills,allow_pending_fx=True)
             samples=[dict(r,id=id,fx_status=status) for r,(id,status) in zip(report,statuses)]
-            return dict(score_eligible=False,rank_mdd_pct=mdd,samples=samples,
+            versioned=any(r["body"]["payload"].get("inputs",{}).get("valuation_policy")==VALUATION_POLICY for r in rows)
+            details=dict(valuation_policy=VALUATION_POLICY) if versioned else {}
+            return dict(score_eligible=False,rank_mdd_pct=mdd,samples=samples,**details,
                         held_count=sum(s=="pending_hold" for _,s in statuses),
                         pending_count=sum(s=="pending" for _,s in statuses),
                         rules_version=HOST_MDD_RULES_VERSION)
@@ -230,7 +276,7 @@ class CapturedSpot:
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
                 if p["command"]=="fx_settle":continue
-                require(p["command"]!="fx_hold","historical strict MDD cannot process held FX; use host_rank_mdd")
+                require(p["command"] not in ("fx_hold","valuation_fx_poll","valuation_fx_hold"),"historical strict MDD cannot process held FX; use host_rank_mdd")
                 if p["command"]=="fill":
                     x=o["post_fill"];t=timestamp(x["observed"]);fills.append(t)
                     value=x["fx_krw_usdt"] if x["fx_krw_usdt"] is not None else settled[p["id"]]

@@ -150,4 +150,78 @@ def main():
     s=klass(root,window,allow_one_holding=a.held_shadow)
     if not a.shadow_next_hour:s.runner.replay(a.expected_head)
     print(canonical(s.run_next(a.max_wait)))
+
+class ValuationShadowScheduler(Scheduler):
+    """11:06 host evaluation path. Slot and FX workers are separate.
+    The FX worker holds no scheduler/writer lease during network waiting.
+    Only explicit non-scored domestic spot shadow is supported.
+    """
+    def run_next(self,max_wait=180,*,expected_head=None):
+        from dot_valuation_fx import POLICY
+        with self.lease():
+            slots,pending,head,markets=self.inspect()
+            if expected_head is not None:require(head==expected_head,"external head mismatch before slot write")
+            require(all(isinstance(v,dict) for v in pending.values()),"legacy unresolved FX")
+            remaining=[x for x in self.runner.due(self.window.ends) if x not in slots]
+            if not remaining:return dict(complete=not pending,head=head,pending_count=len(pending),score_eligible=False)
+            kind,slot=remaining[0]
+            if self.clock()<slot:
+                # No blocking until future slot, so trading/risk loop is free.
+                return dict(next_slot=slot,head=head,pending_count=len(pending),score_eligible=False)
+            observed=self.clock()
+            require(timedelta(0)<=observed-slot<=OBSERVATION_LAG,"missed slot; no backfill")
+            refs=[]
+            for market in markets:
+                remaining=(slot+OBSERVATION_LAG-self.clock()).total_seconds()
+                require(remaining>0,"missed book deadline")
+                refs.append(self.capture(self.runner.archive,"upbit","book",market,timeout=min(4,remaining)))
+            observed=self.clock()
+            require(timedelta(0)<=observed-slot<=OBSERVATION_LAG,"missed slot book; no backfill")
+            id="slot:"+kind+":"+slot.isoformat()
+            mark,head=self.runner.snapshot(id,kind,slot,observed,signal=slot-timedelta(microseconds=1),
+                       books=refs,fx=None,valuation_policy=POLICY,expected_head=head)
+            return dict(mark=mark,head=head,score_eligible=False,pending_count=len(pending)+1)
+
+    def poll_once(self):
+        # A separate per-ledger FX lease prevents duplicate competing workers.
+        # It never conflicts with the economic scheduler or writer locks.
+        with (self.root/"valuation_fx_worker.lock").open("a") as f:
+            try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError as exc:raise Blocked("valuation FX worker already running") from exc
+            return self._poll_once()
+
+    def run_fx_worker(self,duration=370,interval=2):
+        """Dedicated process loop; never invoke on a trading/risk thread.
+        Duration is bounded for a rehearsal; no request while no marks pending.
+        """
+        require(0<duration<=3600 and 0<interval<=10,"invalid FX worker cadence")
+        end=self.clock()+timedelta(seconds=duration);results=[]
+        while self.clock()<=end:
+            results.extend(self.poll_once())
+            if self.clock()>=end:break
+            self.sleep(min(interval,(end-self.clock()).total_seconds()))
+        return results
+
+    def _poll_once(self):
+        """Independent bounded FX worker iteration. Never sleeps or owns the
+        trade/slot lease during HTTP. All raw polls persist as correction rows.
+        Caller runs in a separate worker from trade and liquidation ticks.
+        """
+        from dot_valuation_fx import POLICY
+        pending=self.runner.pending_fx();results=[]
+        require(all(v.get("policy")==POLICY for v in pending.values()),"legacy pending FX")
+        if not pending:return results
+        for target,v in pending.items():
+            if self.clock()>timestamp(v["deadline"]):
+                o,h=self.runner.hold_valuation_fx("eval-hold:"+target,target,self.clock())
+                results.append(dict(output=o,head=h))
+        pending=self.runner.pending_fx()
+        if not pending:return results
+        ref=self.capture(self.runner.archive,"upbit","fx_eval","KRW-USDT",timeout=4)
+        for target in pending:
+            # The durable raw response and actual receipt time are checked in replay.
+            o,h=self.runner.poll_valuation_fx("eval-poll:"+target+":"+ref[7:],target,ref,self.clock())
+            results.append(dict(output=o,head=h))
+        return results
+
 if __name__=="__main__":main()

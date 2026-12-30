@@ -12,8 +12,9 @@ from pathlib import Path
 from preflight import D,SEED_KRW,require
 from readiness_v2 import canonical,schedule,aware,RoundWindow,HOST_MDD_RULES_VERSION
 from run_common_fixture_v2 import run
-from dot_slot_scheduler import HostMDDShadowScheduler,validate_window
+from dot_slot_scheduler import HostMDDShadowScheduler,ValuationShadowScheduler,validate_window
 from dot_spot_runtime import CapturedSpot
+from dot_valuation_fx import POLICY as VALUATION_POLICY
 from durable_spot import timestamp
 
 ROOT=Path(__file__).resolve().parent
@@ -44,7 +45,7 @@ def official_preflight(at,number,root=ROOT):
                 round=number,window=dict(starts=window.starts,ends=window.ends),clock=clock,
                 official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
                 candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
-                seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,blockers=blockers)
+                seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,valuation_policy=VALUATION_POLICY,blockers=blockers)
 
 def checked_shadow(root,metadata,expected_head):
     root=Path(root);metadata=Path(metadata)
@@ -70,37 +71,50 @@ def verify_shadow(root,metadata,expected_head):
         complete=all(s in slots for s in r.due(w.ends))
     mdd=r.host_rank_mdd(complete=complete) if slots else None
     pending_fx=r.pending_fx()
+    if any(v.get("policy")==VALUATION_POLICY for v in pending_fx.values()):complete=False
     # Any concurrent mutation during read-only report assembly invalidates it.
     r.replay(expected_head)
     return dict(mode="shadow_verify",score_eligible=False,head=head,rows=len(rows),state=state,
                 complete=complete,pending_fx=pending_fx,rank_mdd=mdd,
                 slots=[dict(kind=k,at=t) for k,t in slots])
 
-def step_shadow(root,metadata,expected_head,*,max_wait=180,allow_one_holding=False):
+def step_shadow(root,metadata,expected_head,*,max_wait=180,allow_one_holding=False,valuation_v2=False):
     w=checked_shadow(root,metadata,expected_head)
-    s=HostMDDShadowScheduler(root,w,allow_one_holding=allow_one_holding)
+    s=(ValuationShadowScheduler if valuation_v2 else HostMDDShadowScheduler)(root,w,allow_one_holding=allow_one_holding)
     # Anchor is checked *under scheduler lease*, before any economic row write.
     out=s.run_next(max_wait,expected_head=expected_head)
     return dict(mode="shadow_step",score_eligible=False,result=out)
+
+def poll_shadow_fx(root,metadata,expected_head,*,duration=None,interval=2):
+    w=checked_shadow(root,metadata,expected_head)
+    s=ValuationShadowScheduler(root,w,allow_one_holding=True)
+    s.runner.replay(expected_head)
+    return dict(mode="valuation_fx_worker",score_eligible=False,results=s.poll_once() if duration is None else s.run_fx_worker(duration,interval))
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True)
     pf=sub.add_parser("preflight");pf.add_argument("--round",type=int,required=True)
-    for name in ("verify-shadow","step-shadow"):
+    for name in ("verify-shadow","step-shadow","poll-shadow-fx"):
         t=sub.add_parser(name);t.add_argument("root",type=Path)
         t.add_argument("--window",type=Path,required=True)
         t.add_argument("--expected-head",required=True)
+        if name=="poll-shadow-fx":
+            t.add_argument("--duration",type=float,help="dedicated FX worker duration in seconds")
+            t.add_argument("--interval",type=float,default=2)
         if name=="step-shadow":
             t.add_argument("--max-wait",type=float,default=180)
             t.add_argument("--held-shadow",action="store_true")
+            t.add_argument("--valuation-v2",action="store_true",help="host 11:06 nonblocking evaluation")
     a=p.parse_args()
     if a.cmd=="preflight":
         result=official_preflight(datetime.now(timezone.utc),a.round)
     elif a.cmd=="verify-shadow":
         result=verify_shadow(a.root,a.window,a.expected_head)
+    elif a.cmd=="poll-shadow-fx":
+        result=poll_shadow_fx(a.root,a.window,a.expected_head,duration=a.duration,interval=a.interval)
     else:
-        result=step_shadow(a.root,a.window,a.expected_head,max_wait=a.max_wait,allow_one_holding=a.held_shadow)
+        result=step_shadow(a.root,a.window,a.expected_head,max_wait=a.max_wait,allow_one_holding=a.held_shadow,valuation_v2=a.valuation_v2)
     print(canonical(result))
 
 if __name__=="__main__": main()
