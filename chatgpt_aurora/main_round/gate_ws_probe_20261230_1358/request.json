@@ -1,0 +1,1 @@
+{"doc":"https://www.gate.com/docs/developers/futures/ws/en/#tickers-notification","header":{"timeUnit":"microsecond"},"payload":{"channel":"futures.tickers","event":"subscribe","payload":["BTC_USDT"],"time":1798606702},"sent":"2026-12-30T04:58:22.734818+00:00","url":"wss://fx-ws.gateio.ws/v4/ws/usdt"}
