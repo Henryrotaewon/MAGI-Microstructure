@@ -12,6 +12,7 @@ from pathlib import Path
 from preflight import D,SEED_KRW,require
 from readiness_v2 import canonical,schedule,aware,RoundWindow,HOST_MDD_RULES_VERSION
 from run_common_fixture_v2 import run
+from run_common_fixture_v4 import run as run_v4
 from dot_slot_scheduler import HostMDDShadowScheduler,ValuationShadowScheduler,PriorValuationShadowScheduler,validate_window
 from dot_spot_runtime import CapturedSpot
 from dot_valuation_fx import POLICY as LEGACY_VALUATION_POLICY
@@ -24,6 +25,7 @@ from host_cost_policy_1626 import (POLICY as COST_POLICY, DEFAULT_MMR, DEFAULT_W
 ROOT=Path(__file__).resolve().parent
 FIXTURE_HASH="40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33"
 FIXTURE_COMMIT="d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
+V4_FIXTURE_HASH="17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90"
 SOURCE="https://app.notion.com/p/4441dd2a90778148a25ae4397cb4d651"
 
 def official_preflight(at,number,root=ROOT):
@@ -39,6 +41,12 @@ def official_preflight(at,number,root=ROOT):
     report=json.loads((root/"official_v3_aurora_recheck_20261229.json").read_text())
     require(report["fixture_commit"]==FIXTURE_COMMIT and report["source"]==SOURCE
             and report["result"]==expected,"official execution evidence mismatch")
+    v4=root/"common_fixture_v4_lean.json"
+    require(sha256(v4.read_bytes()).hexdigest()==V4_FIXTURE_HASH,"v4 fixture pin mismatch")
+    v4got=run_v4(v4)
+    v4expected=json.loads((root/"common_fixture_v4_lean_result.json").read_text())
+    require(json.loads(canonical(v4got))==v4expected and v4got["self_passed"]==15 and v4got["delta_passed"]==5,
+            "v4 fixture recheck mismatch")
     clock=("before_start" if at<window.starts else "after_end" if at>=window.ends else "within_window")
     # These are explicit blockers, not user-controlled enabling flags.
     # This executable is deliberately not capable of score activation.
@@ -48,6 +56,7 @@ def official_preflight(at,number,root=ROOT):
     return dict(status="BLOCKED",score_eligible=False,mode="read_only_paper_preflight",
                 round=number,window=dict(starts=window.starts,ends=window.ends),clock=clock,
                 official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
+                current_common_fixture=dict(version=v4got["version"],sha256=V4_FIXTURE_HASH,retained_cases=10,delta_cases=5,self_cases=15,independent_crosscheck_pending=True),
                 candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
                 seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,valuation_policy=VALUATION_POLICY,product_policy=PRODUCT_POLICY,
                 cost_policy=dict(version=COST_POLICY,source=COST_CIRCULATION,official_first=True,
