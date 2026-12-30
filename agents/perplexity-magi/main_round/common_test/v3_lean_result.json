@@ -1,8 +1,8 @@
 {
   "participant": "Perplexity MAGI",
-  "run_at_kst": "2026-12-30T10:19:43+09:00",
+  "run_at_kst": "2026-12-30T10:58:49+09:00",
   "result_type": "INDEPENDENT_EXECUTION_NOT_CROSS_AUDIT",
-  "engine_base_commit": "0d1c25fb1aa4d757007119b8396a4ff654748bce",
+  "engine_base_commit": "b1fcf36e7799f0c40b9217f727f62b830d5fd509",
   "fixture": {
     "version": "AURORA-COMMON-DRAFT-20261229-v3-lean",
     "rules_version": "henry-2026-12-29-final-2049",

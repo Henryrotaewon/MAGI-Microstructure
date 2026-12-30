@@ -591,10 +591,15 @@ class AppendOnlyLedger:
         fx_candle: FxCandleRecord | None,
         nav_krw_fn: Any,
         existing_nav_krw: Decimal | int | float | str | None = None,
+        now_ts: Decimal | int | float | str | None = None,
     ) -> dict[str, Any]:
         """Append-only FX snapshot handling under Finalized Item 3 + ruling 6-5.
 
-        - If fx_candle is None: appends a PROVISIONAL row awaiting the 60s grace.
+        - If fx_candle is None and now_ts - ref_ts > 60s: appends a PENDING_HOLD
+          row with the same ref_ts and existing_nav_krw so missing candles still
+          enter ranking MDD without substituting an arbitrary FX rate.
+        - If fx_candle is None (within 60s grace or now_ts omitted): appends a
+          PROVISIONAL row awaiting the 60s grace.
         - If fx_candle is valid and within 60s: appends a SETTLED row.
         - If fx_candle is valid but > 60s late: appends a PENDING_HOLD row keeping
           existing_nav_krw (when already computed from real KRW quotes/ledger) so
@@ -602,6 +607,15 @@ class AppendOnlyLedger:
         - If fx_candle violates candle/source/backdating rules: raises ValueError.
         """
         if fx_candle is None:
+            if now_ts is not None and (_d(now_ts) - _d(ref_ts)) > FX_GRACE_SECONDS:
+                return self.record_snapshot(
+                    kind=kind,
+                    ref_ts=ref_ts,
+                    nav_krw=existing_nav_krw,
+                    fx_status="PENDING_HOLD",
+                    fx_candle=None,
+                    note="FX candle never arrived within 60s receipt grace; held pending review (existing KRW NAV kept for MDD)",
+                )
             return self.record_snapshot(
                 kind=kind,
                 ref_ts=ref_ts,

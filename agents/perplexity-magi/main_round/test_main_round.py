@@ -264,6 +264,44 @@ class TestOrganizerConfirmations20261230(unittest.TestCase):
         self.assertEqual(mdd["count"], 3)
         self.assertEqual(mdd["max_drawdown_pct"], Decimal("2"))
 
+    def test_missing_fx_candle_after_60s_becomes_pending_hold_in_mdd(self) -> None:
+        # 5,000,000 -> 4,900,000 (candle never arrives) -> 5,040,000
+        ledger = AppendOnlyLedger()
+        ledger.record_snapshot(kind="START", ref_ts=0, nav_krw="5000000", fx_status="SETTLED")
+
+        # Within 60s grace: still PROVISIONAL (excluded from MDD)
+        prov = ledger.record_fx_snapshot_event(
+            kind="HOURLY",
+            ref_ts=3600,
+            fx_candle=None,
+            nav_krw_fn=lambda fx: Decimal("9999999"),
+            existing_nav_krw="4900000",
+            now_ts=3660,
+        )
+        self.assertEqual(prov["fx_status"], "PROVISIONAL")
+        self.assertEqual(prov["nav_krw"], "4900000")
+
+        ledger.record_snapshot(kind="ROUND_END_0900", ref_ts=7200, nav_krw="5040000", fx_status="SETTLED")
+        self.assertEqual(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("0"))
+
+        # After 60s grace with fx_candle still None: append PENDING_HOLD with same ref_ts and NAV
+        hold = ledger.record_fx_snapshot_event(
+            kind="HOURLY",
+            ref_ts=3600,
+            fx_candle=None,
+            nav_krw_fn=lambda fx: Decimal("9999999"),
+            existing_nav_krw="4900000",
+            now_ts=Decimal("3660.1"),
+        )
+        self.assertEqual(hold["fx_status"], "PENDING_HOLD")
+        self.assertEqual(hold["ref_ts"], "3600")
+        self.assertEqual(hold["nav_krw"], "4900000")
+        self.assertIsNone(hold["fx_candle"])
+
+        mdd = ledger.ranking_mdd()
+        self.assertEqual(mdd["count"], 3)
+        self.assertEqual(mdd["max_drawdown_pct"], Decimal("2"))
+
     def test_enforce_standard_15m_transfer_eta(self) -> None:
         ledger = AppendOnlyLedger()
         ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
