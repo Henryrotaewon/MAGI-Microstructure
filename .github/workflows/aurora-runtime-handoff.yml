@@ -1,0 +1,90 @@
+name: Aurora isolated PAPER handoff rehearsal
+on:
+  push:
+    branches: [aurora-dot-marketdata-20261229]
+    paths: ['.github/workflows/aurora-runtime-handoff.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: aurora-isolated-runtime-rehearsal
+  cancel-in-progress: false
+jobs:
+  handoff:
+    if: github.ref == 'refs/heads/aurora-dot-marketdata-20261229' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GIT_TERMINAL_PROMPT: '0'
+      STATE_BRANCH: aurora-paper-runtime-state-rehearsal-52755748699
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require successful predecessor and fresh state checkout
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          test "$(gh run view 52755748699 --repo "$GITHUB_REPOSITORY" --json conclusion -q .conclusion)" = success
+          gh auth setup-git
+          CO="$RUNNER_TEMP/aurora-handoff-checkout"
+          ROOT="$RUNNER_TEMP/aurora-handoff-state"
+          git clone --depth 1 --branch "$STATE_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$CO"
+          git -C "$CO" config user.name "github-actions[bot]"
+          git -C "$CO" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from dot_remote_checkpoint import restore
+          from readiness_v2 import RoundWindow,canonical
+          from durable_spot import timestamp
+          from dot_spot_runtime import CapturedSpot
+          from dot_integrated_shadow import Strategy
+          t=Path(os.environ["RUNNER_TEMP"]);dest=t/"aurora-handoff-state"
+          m=restore(t/"aurora-handoff-checkout",os.environ["STATE_BRANCH"],dest)
+          assert m["journal_head"]=="415c31e59549e8a5bb7dbf81aded60e17959726237ba8d99d250962097db5ba4", "unexpected predecessor head"
+          w=json.loads((dest/"window.json").read_text())
+          window=RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"])
+          runner=CapturedSpot(dest/"aurora-shadow-r1",window)
+          intents=Strategy(runner).verify_intents(m["journal_head"])
+          report=runner.host_rank_mdd()
+          assert any(x["kind"]=="start" for x in report["samples"]), "predecessor did not capture start"
+          print(canonical(dict(restored_head=m["journal_head"],verified_intents=intents,rank=report,score_eligible=False)))
+          with open(os.environ["GITHUB_ENV"],"a") as f:
+              f.write(f'HANDOFF_HEAD={m["journal_head"]}\nHANDOFF_END={int(timestamp(w["ends"]).timestamp())}\n')
+          PY
+      - name: Continue same isolated ledger to actual end
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          ROOT="$RUNNER_TEMP/aurora-handoff-state"
+          CO="$RUNNER_TEMP/aurora-handoff-checkout"
+          duration=$((HANDOFF_END+370-$(date +%s)))
+          test "$duration" -gt 0
+          python dot_integrated_shadow.py run "$ROOT/aurora-shadow-r1" --window "$ROOT/window.json" --expected-head "$HANDOFF_HEAD" --seconds "$duration" --state-checkout "$CO" --state-branch "$STATE_BRANCH"
+      - name: Verify end and final ledger in another clean checkout
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "$STATE_BRANCH" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/aurora-handoff-readback"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from dot_remote_checkpoint import restore
+          from readiness_v2 import RoundWindow,canonical
+          from durable_spot import timestamp
+          from dot_spot_runtime import CapturedSpot
+          from dot_integrated_shadow import Strategy
+          t=Path(os.environ["RUNNER_TEMP"]);dest=t/"aurora-handoff-verified"
+          m=restore(t/"aurora-handoff-readback",os.environ["STATE_BRANCH"],dest)
+          w=json.loads((dest/"window.json").read_text())
+          window=RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"])
+          r=CapturedSpot(dest/"aurora-shadow-r1",window)
+          report=r.host_rank_mdd(complete=True)
+          intents=Strategy(r).verify_intents(m["journal_head"])
+          print(canonical(dict(checkpoint=m["journal_head"],verified_intents=intents,rank=report,score_eligible=False)))
+          assert m["journal_head"]==r.replay()[1]
+          assert any(x["kind"]=="end" for x in report["samples"]), "actual ending observation missed"
+          assert not report.get("missing_nav") and report["pending_count"]==0 and report["held_count"]==0, "isolated end or mandatory marks incomplete"
+          PY

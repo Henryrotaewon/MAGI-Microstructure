@@ -1,0 +1,18 @@
+{
+  "run_id": 52755748699,
+  "job_id": 163283682601,
+  "head_sha": "cb28eb7ff9d899620aa44d1a7f01f1bb434b1e7b",
+  "conclusion": "success",
+  "checkpoint_commit": "67c3019f05423729e7d3450923b63c39f03f18ec",
+  "journal_head": "415c31e59549e8a5bb7dbf81aded60e17959726237ba8d99d250962097db5ba4",
+  "actual_start": "2026-12-30T23:00:00.000767+09:00",
+  "fx_final": "2026-12-30T23:00:01.033435+09:00",
+  "fx": "1346.00000000",
+  "nav": "5000000",
+  "pending_count": 0,
+  "decisions": 1,
+  "fills": 0,
+  "errors": [],
+  "official_activated": false,
+  "distinct_worker_followup": "manual push-triggered isolated test, not official schedule"
+}
