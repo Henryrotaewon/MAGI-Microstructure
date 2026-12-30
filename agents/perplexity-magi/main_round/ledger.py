@@ -500,10 +500,10 @@ def compute_ranking_mdd(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
     Finalized Item 2 + Organizer ruling 2026-12-30 00:16 KST (6-5):
     - Includes START, HOURLY, POST_FILL, DAILY_0730, and ROUND_END_0900 snapshots
       in chronological order.
-    - Includes both SETTLED and PENDING_HOLD snapshots when a real-quote KRW
-      nav_krw is already recorded (FX >60s hold must NOT suppress known NAV from
-      ranking MDD, and no arbitrary FX substitution is allowed).
-    - Skips PROVISIONAL rows without nav_krw.
+    - Includes SETTLED, PENDING_HOLD, and PROVISIONAL snapshots when a real-quote
+      KRW nav_krw is already recorded (Rule 6-3: provisional real-quote NAV must
+      enter ranking MDD without substituting arbitrary FX rates).
+    - Skips rows without nav_krw (nav_krw is None).
     """
     eligible = [
         s for s in snapshots
@@ -815,6 +815,102 @@ class AppendOnlyLedger:
             "at_ts": str(_d(at_ts)),
             "deferred_slots": list(deferred_slots or []),
         })
+
+    def record_missed_snapshot(
+        self,
+        *,
+        kind: str,
+        slot_key: str,
+        scheduled_kst: str,
+        ref_ts: Decimal | int | float | str,
+        detected_at_ts: Decimal | int | float | str,
+        delay_seconds: int,
+        reason: str = "quote_unavailable_at_scheduled_time",
+    ) -> dict[str, Any]:
+        """Append immutable evidence for a missed past valuation slot.
+
+        Never substitutes a later quote or current position into a past ref_ts
+        SNAPSHOT; preserves the exact gap for organizer reconciliation.
+        """
+        return self._append("MISSED_SNAPSHOT", {
+            "kind": kind,
+            "slot_key": slot_key,
+            "scheduled_kst": scheduled_kst,
+            "ref_ts": str(_d(ref_ts)),
+            "detected_at_ts": str(_d(detected_at_ts)),
+            "delay_seconds": delay_seconds,
+            "reason": reason,
+        })
+
+    def serialize_used_book_qty(self) -> dict[str, str]:
+        """Serialize 10% depth consumption map for durable restart recovery."""
+        return {
+            json.dumps([ex, sym, bv, side]): str(qty)
+            for (ex, sym, bv, side), qty in sorted(self.used_book_qty.items())
+        }
+
+    @staticmethod
+    def deserialize_used_book_qty(
+        raw: dict[str, str] | None,
+        events: list[dict[str, Any]] | None = None,
+    ) -> dict[tuple[str, str, str, str], Decimal]:
+        """Restore 10% depth consumption map, falling back to TRADE event replay."""
+        out: dict[tuple[str, str, str, str], Decimal] = {}
+        if isinstance(raw, dict):
+            for k, v in raw.items():
+                parts = json.loads(k)
+                if isinstance(parts, list) and len(parts) == 4:
+                    out[(str(parts[0]), str(parts[1]), str(parts[2]), str(parts[3]))] = _d(v)
+            return out
+        # Fallback replay from append-only TRADE events for legacy state files
+        for ev in events or []:
+            if ev.get("type") == "TRADE":
+                q = ev.get("quote") or {}
+                ex = q.get("exchange")
+                sym = q.get("symbol")
+                bv = q.get("book_version")
+                side = q.get("side")
+                qty = ev.get("qty")
+                if ex and sym and bv and side and qty is not None:
+                    key = (str(ex), str(sym), str(bv), str(side))
+                    out[key] = out.get(key, Decimal("0")) + _d(qty)
+        return out
+
+    @staticmethod
+    def verify_balances_match_events(
+        balances: dict[str, dict[str, Decimal]],
+        events: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Verify top-level balances agree with the latest balances_after in events."""
+        last_snap: dict[str, dict[str, str]] | None = None
+        last_seq: int | None = None
+        for ev in events:
+            if isinstance(ev.get("balances_after"), dict):
+                last_snap = ev["balances_after"]
+                last_seq = ev.get("seq")
+        if last_snap is None:
+            return {"ok": True, "checked_seq": None, "mismatch": None}
+
+        all_ex = set(balances.keys()) | set(last_snap.keys())
+        for ex in sorted(all_ex):
+            saved_ex = balances.get(ex, {})
+            ev_ex = last_snap.get(ex, {})
+            all_assets = set(saved_ex.keys()) | set(ev_ex.keys())
+            for asset in sorted(all_assets):
+                saved_val = saved_ex.get(asset, Decimal("0"))
+                ev_val = _d(ev_ex.get(asset, "0"))
+                if saved_val != ev_val:
+                    return {
+                        "ok": False,
+                        "checked_seq": last_seq,
+                        "mismatch": {
+                            "exchange": ex,
+                            "asset": asset,
+                            "saved": str(saved_val),
+                            "event_balances_after": str(ev_val),
+                        },
+                    }
+        return {"ok": True, "checked_seq": last_seq, "mismatch": None}
 
     def start_transfer(
         self,

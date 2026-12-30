@@ -124,10 +124,26 @@ class TestRunnerHardening(unittest.TestCase):
         base = symbol.split("-", 1)[1]
         ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
         ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
-        # Debit cash to match held coin
-        notional = Decimal(entry_price) * Decimal(qty)
-        ledger.balances["upbit_krw"]["KRW"] -= notional
-        ledger.balances["upbit_krw"][base] = Decimal(qty)
+        # Record real spot buy trade so balances match append-only events
+        buy_ts = now_ts - Decimal("3600")
+        seed_q = QuoteRecord(
+            exchange="upbit_krw",
+            symbol=symbol,
+            book_version=f"seed-{symbol}",
+            side="buy",
+            price=Decimal(entry_price),
+            available_qty=Decimal(qty) * Decimal("20"),
+            exchange_ts=buy_ts,
+            received_ts=buy_ts + Decimal("0.2"),
+        )
+        ledger.execute_spot_trade(
+            quote=seed_q,
+            qty=Decimal(qty),
+            signal_ts=buy_ts - Decimal("0.5"),
+            decision_ts=buy_ts + Decimal("0.5"),
+            base_asset=base,
+            is_exit=False,
+        )
         # Record START snapshot
         ledger.record_snapshot(
             kind="START",
@@ -474,9 +490,25 @@ class TestRunnerHardening(unittest.TestCase):
             # Seed two open positions both breaching -7% hard stop
             ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
             ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
-            ledger.balances["upbit_krw"]["KRW"] -= Decimal("1000000") + Decimal("1000000")
-            ledger.balances["upbit_krw"]["BTC"] = Decimal("0.01")
-            ledger.balances["upbit_krw"]["ETH"] = Decimal("0.25")
+            buy_ts = now_ts - Decimal("3600")
+            for sym, base, p, q in [("KRW-BTC", "BTC", "100000000", "0.01"), ("KRW-ETH", "ETH", "4000000", "0.25")]:
+                ledger.execute_spot_trade(
+                    quote=QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=sym,
+                        book_version=f"seed-{sym}",
+                        side="buy",
+                        price=Decimal(p),
+                        available_qty=Decimal(q) * Decimal("20"),
+                        exchange_ts=buy_ts,
+                        received_ts=buy_ts + Decimal("0.2"),
+                    ),
+                    qty=Decimal(q),
+                    signal_ts=buy_ts - Decimal("0.5"),
+                    decision_ts=buy_ts + Decimal("0.5"),
+                    base_asset=base,
+                    is_exit=False,
+                )
             ledger.record_snapshot(
                 kind="START",
                 ref_ts=Decimal(f"{ROUNDS[0].start_kst.timestamp():.6f}"),

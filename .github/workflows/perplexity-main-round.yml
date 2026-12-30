@@ -86,10 +86,15 @@ jobs:
             --round 1 \
             --branch main-round-state-perplexity \
             --ledger-file round1_ledger.json \
-            --commit-only || true
-          exit "$RC"
+            --commit-only
+          COMMIT_RC=$?
+          if [ "$RC" -ne 0 ]; then
+            exit "$RC"
+          fi
+          exit "$COMMIT_RC"
 
       - name: Safety commit & push on any exit
+        id: safety_push
         if: always() && steps.window.outputs.open == 'true'
         env:
           PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
@@ -100,11 +105,11 @@ jobs:
               --round 1 \
               --branch main-round-state-perplexity \
               --ledger-file round1_ledger.json \
-              --commit-only || true
+              --commit-only
           fi
 
       - name: Start the next Round 1 job
-        if: always() && steps.window.outputs.open == 'true'
+        if: always() && steps.window.outputs.open == 'true' && steps.safety_push.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

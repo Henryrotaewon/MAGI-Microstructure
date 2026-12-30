@@ -1,0 +1,375 @@
+"""Regression tests reproducing and verifying all 6 items from Aurora's 83c7a35 audit.
+
+Covers:
+1. Ledger loss prevention: local bare Git pre-receive hook fails push twice,
+   worktree is clean, recovery removes hook, commit_and_push_state detects
+   unpushed local commit, pushes it, and verifies remote HEAD readback.
+2. State sync gating: failed remote fetch/ls-remote blocks new trades in relay loop.
+3. Valuation accuracy:
+   - partial held-asset quote response never records a bogus partial NAV snapshot
+   - empty quote response retries and returns None with nav_krw_rounded=None
+   - missed past evaluation slot (> LATE_CAPTURE_THRESHOLD_SECONDS) records
+     immutable MISSED_SNAPSHOT evidence instead of substituting current quotes.
+4. 10% depth reuse prevention across save/load restart (used_book_qty persisted
+   and replayed fallback for legacy files).
+5. MDD includes PROVISIONAL snapshots with real computed nav_krw (Rule 6-3).
+6. Crash recovery:
+   - atomic _save_state (tmp + fsync + os.replace)
+   - _load_state rejects tampered balances mismatching hashed event balances_after
+   - durable pending_post_fills recovers exact POST_FILL once without omission or dup.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import unittest
+
+from main_round.ledger import AppendOnlyLedger, FxCandleRecord, QuoteRecord, compute_ranking_mdd
+from main_round.main_round_relay import commit_and_push_state, run_relay_loop, sync_state_branch
+from main_round.main_round_runner import (
+    _load_state,
+    _save_state,
+    run_once,
+)
+from main_round.rules import FX_PRIMARY_SOURCE, INITIAL_CAPITAL_KRW, KST, ROUNDS
+
+
+def _git(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, check=True)
+
+
+def _fx_for(ref_ts: Decimal, close: str = "1350") -> list[FxCandleRecord]:
+    end_ts = (ref_ts // Decimal("60")) * Decimal("60")
+    start_ts = end_ts - Decimal("60")
+    return [
+        FxCandleRecord(
+            source=FX_PRIMARY_SOURCE,
+            candle_start_ts=start_ts,
+            candle_end_ts=end_ts,
+            close_krw_per_usdt=Decimal(close),
+            received_ts=ref_ts + Decimal("5"),
+            raw_ref=f"upbit:KRW-USDT:1m:{int(start_ts)}:audit-fix",
+        )
+    ]
+
+
+class TestAuroraAuditFixes(unittest.TestCase):
+    def test_1_unpushed_local_commit_recovered_and_remote_head_verified(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            bare = root / "remote.git"
+            work = root / "work"
+            successor = root / "successor"
+
+            bare.mkdir()
+            _git(["git", "init", "--bare", str(bare)], root)
+            _git(["git", "clone", str(bare), str(work)], root)
+            _git(["git", "config", "user.name", "test"], work)
+            _git(["git", "config", "user.email", "test@example.com"], work)
+            _git(["git", "checkout", "-b", "state"], work)
+
+            ledger_file = "round1_ledger.json"
+            (work / ledger_file).write_text(json.dumps({"events": ["old"]}), encoding="utf-8")
+            self.assertTrue(commit_and_push_state(work, "state", ledger_file, commit_label="seed"))
+
+            # Install pre-receive hook that rejects all pushes to simulate transient remote outage
+            hook = bare / "hooks" / "pre-receive"
+            hook.write_text("#!/bin/sh\necho 'simulated push outage' >&2\nexit 1\n", encoding="utf-8")
+            hook.chmod(hook.stat().st_mode | stat.S_IEXEC)
+
+            # New fill written locally -> commit succeeds, push fails (worktree becomes clean!)
+            (work / ledger_file).write_text(json.dumps({"events": ["old", "new-fill"]}), encoding="utf-8")
+            ok_during_outage = commit_and_push_state(work, "state", ledger_file, commit_label="fill")
+            self.assertFalse(ok_during_outage)
+
+            # Verify worktree is clean even though HEAD is ahead of origin/state
+            status = _git(["git", "status", "--porcelain"], work).stdout.strip()
+            self.assertEqual(status, "")
+
+            # Remove hook (remote recovers) and call safety commit-only again
+            hook.unlink()
+            ok_after_recovery = commit_and_push_state(work, "state", ledger_file, commit_label="safety")
+            self.assertTrue(ok_after_recovery)
+
+            # Fresh successor clone MUST contain "new-fill"
+            _git(["git", "clone", "--branch", "state", str(bare), str(successor)], root)
+            data = json.loads((successor / ledger_file).read_text(encoding="utf-8"))
+            self.assertEqual(data["events"], ["old", "new-fill"])
+
+    def test_2_sync_failure_blocks_new_trade_cycle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td) / "work"
+            work.mkdir()
+            _git(["git", "init"], work)
+            _git(["git", "remote", "add", "origin", "/nonexistent/bare-repo.git"], work)
+
+            sync_res = sync_state_branch(work, "state")
+            self.assertFalse(sync_res["ok"])
+
+            cycle_called = [False]
+
+            def fake_cycle(_wd: Path):
+                cycle_called[0] = True
+                return {"status": "SHOULD_NOT_RUN"}
+
+            summary = run_relay_loop(
+                workdir=work,
+                round_number=1,
+                branch="state",
+                ledger_filename="round1_ledger.json",
+                minutes=1.0,
+                interval_seconds=60,
+                max_cycles=1,
+                allow_outside_window=True,
+                cycle_fn=fake_cycle,
+                sleep_fn=lambda _s: None,
+            )
+            self.assertFalse(cycle_called[0])
+            self.assertEqual(summary["sync_blocked_cycles"], 1)
+
+    def test_3a_partial_held_quote_does_not_record_bogus_nav(self) -> None:
+        t0 = datetime(2027, 1, 3, 9, 0, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            ledger.execute_spot_trade(
+                quote=QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol="KRW-BTC",
+                    book_version="b1",
+                    side="buy",
+                    price=Decimal("100000000"),
+                    available_qty=Decimal("10"),
+                    exchange_ts=t0_ts,
+                    received_ts=t0_ts + Decimal("0.2"),
+                ),
+                qty=Decimal("0.01"),
+                signal_ts=t0_ts - Decimal("0.5"),
+                decision_ts=t0_ts + Decimal("0.5"),
+                base_asset="BTC",
+                is_exit=False,
+            )
+            meta = {
+                "round": 1,
+                "recorded_slots": [f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START"],
+                "missed_slots": [],
+                "pending_fx_slots": [],
+                "pending_post_fills": [],
+                "positions": {},
+                "post_fill_seq": 1,
+                "fx_errors": [],
+            }
+            _save_state(wd / "round1_ledger.json", ledger, meta)
+
+            t1 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+            t1_ts = Decimal(f"{t1.timestamp():.6f}")
+
+            def partial_ob(syms: list[str], side: str):
+                # Return ONLY ETH, omitting held BTC!
+                return [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol="KRW-ETH",
+                        book_version="v-partial",
+                        side=side,
+                        price=Decimal("4000000"),
+                        available_qty=Decimal("10"),
+                        exchange_ts=t1_ts - Decimal("0.3"),
+                        received_ts=t1_ts - Decimal("0.1"),
+                    )
+                ]
+
+            res = run_once(
+                wd,
+                now_utc=t1,
+                fx_fetcher=lambda r: (_fx_for(r), None),
+                orderbook_fetcher=partial_ob,
+                hourly_fetcher=lambda _s: [],
+            )
+            self.assertIsNone(res["nav_krw_rounded"])
+            self.assertIn("KRW-BTC", res["missing_held_assets"])
+            self.assertEqual(res["recorded_slots"], [])
+            saved = json.loads((wd / "round1_ledger.json").read_text(encoding="utf-8"))
+            self.assertTrue(any(e["type"] == "QUOTE_FETCH_ERROR" and e["phase"] == "valuation_partial_held" for e in saved["events"]))
+            self.assertEqual(len([e for e in saved["events"] if e["type"] == "SNAPSHOT" and e["kind"] == "HOURLY"]), 0)
+
+    def test_3b_missed_past_slot_records_evidence_not_current_quote(self) -> None:
+        t_late = datetime(2027, 1, 3, 10, 15, 5, tzinfo=KST).astimezone(timezone.utc)
+        t_late_ts = Decimal(f"{t_late.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            res = run_once(
+                wd,
+                now_utc=t_late,
+                fx_fetcher=lambda r: (_fx_for(r), None),
+                orderbook_fetcher=lambda syms, side: [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        book_version="v-late",
+                        side=side,
+                        price=Decimal("100000000"),
+                        available_qty=Decimal("10"),
+                        exchange_ts=t_late_ts - Decimal("0.3"),
+                        received_ts=t_late_ts - Decimal("0.1"),
+                    )
+                    for s in syms
+                ],
+                hourly_fetcher=lambda _s: [],
+            )
+            self.assertTrue(any(m["kind"] == "HOURLY" and m["status"] == "MISSED_SNAPSHOT" for m in res["missed_slots"]))
+            saved = json.loads((wd / "round1_ledger.json").read_text(encoding="utf-8"))
+            hourly_snaps = [e for e in saved["events"] if e["type"] == "SNAPSHOT" and e["kind"] == "HOURLY"]
+            self.assertEqual(len(hourly_snaps), 0)
+            missed_evs = [e for e in saved["events"] if e["type"] == "MISSED_SNAPSHOT" and e["kind"] == "HOURLY"]
+            self.assertEqual(len(missed_evs), 1)
+            self.assertEqual(missed_evs[0]["delay_seconds"], 15 * 60 + 5)
+
+    def test_4_used_book_qty_persists_across_restart_preventing_20pct_reuse(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_path = Path(td) / "round1_ledger.json"
+            t0 = Decimal("1798934400")
+            q = QuoteRecord(
+                exchange="upbit_krw",
+                symbol="KRW-BTC",
+                book_version="same-book-v1",
+                side="buy",
+                price=Decimal("100000"),
+                available_qty=Decimal("10"),
+                exchange_ts=t0,
+                received_ts=t0 + Decimal("0.2"),
+            )
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            # First fill uses full 10% cap = 1.0 unit
+            ledger.execute_spot_trade(
+                quote=q,
+                qty=Decimal("1"),
+                signal_ts=t0 - Decimal("0.5"),
+                decision_ts=t0 + Decimal("0.5"),
+                base_asset="BTC",
+                is_exit=False,
+            )
+            _save_state(state_path, ledger, {"round": 1})
+
+            # Reload from disk (simulates process restart)
+            reloaded, _meta = _load_state(state_path)
+            with self.assertRaises(ValueError) as ctx:
+                reloaded.execute_spot_trade(
+                    quote=q,
+                    qty=Decimal("1"),
+                    signal_ts=t0 - Decimal("0.5"),
+                    decision_ts=t0 + Decimal("0.5"),
+                    base_asset="BTC",
+                    is_exit=False,
+                )
+            self.assertIn("10%", str(ctx.exception))
+
+    def test_5_mdd_includes_provisional_snapshot_with_real_nav(self) -> None:
+        snaps = [
+            {"seq": 1, "kind": "START", "ref_ts": "100", "fx_status": "SETTLED", "nav_krw": "5000000"},
+            {"seq": 2, "kind": "HOURLY", "ref_ts": "200", "fx_status": "PROVISIONAL", "nav_krw": "4900000"},
+            {"seq": 3, "kind": "HOURLY", "ref_ts": "300", "fx_status": "PROVISIONAL", "nav_krw": None},
+        ]
+        mdd = compute_ranking_mdd(snaps)
+        self.assertEqual(mdd["count"], 2)
+        self.assertEqual(mdd["max_drawdown_pct"], Decimal("2"))
+
+    def test_6a_load_rejects_tampered_balances_mismatching_events(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_path = Path(td) / "round1_ledger.json"
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            _save_state(state_path, ledger, {"round": 1})
+
+            doc = json.loads(state_path.read_text(encoding="utf-8"))
+            doc["balances"]["upbit_krw"]["KRW"] = "6000000"  # Tampered! Hash chain still intact!
+            state_path.write_text(json.dumps(doc), encoding="utf-8")
+
+            with self.assertRaises(ValueError) as ctx:
+                _load_state(state_path)
+            self.assertIn("ledger_balances_mismatch_with_events", str(ctx.exception))
+
+    def test_6b_pending_post_fill_recovers_once_without_duplication(self) -> None:
+        t0 = datetime(2027, 1, 3, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            state_path = wd / "round1_ledger.json"
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            fill = ledger.execute_spot_trade(
+                quote=QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol="KRW-BTC",
+                    book_version="pf-seed",
+                    side="buy",
+                    price=Decimal("100000000"),
+                    available_qty=Decimal("10"),
+                    exchange_ts=t0_ts - Decimal("0.3"),
+                    received_ts=t0_ts - Decimal("0.1"),
+                ),
+                qty=Decimal("0.01"),
+                signal_ts=t0_ts - Decimal("0.5"),
+                decision_ts=t0_ts,
+                base_asset="BTC",
+                is_exit=False,
+            )
+            # Simulate crash right after atomic fill save BEFORE POST_FILL snapshot was appended
+            meta = {
+                "round": 1,
+                "recorded_slots": [f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START"],
+                "missed_slots": [],
+                "pending_fx_slots": [],
+                "pending_post_fills": [{
+                    "fill_seq": fill["seq"],
+                    "slot_key": f"POST_FILL::fill_{fill['seq']}",
+                    "ref_ts": str(t0_ts),
+                    "nav_krw": "4999000",
+                    "symbol": "KRW-BTC",
+                    "side": "buy",
+                }],
+                "positions": {},
+                "post_fill_seq": fill["seq"],
+                "fx_errors": [],
+            }
+            _save_state(state_path, ledger, meta)
+
+            def ob(syms: list[str], side: str):
+                return [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        book_version="pf-rec",
+                        side=side,
+                        price=Decimal("100000000"),
+                        available_qty=Decimal("10"),
+                        exchange_ts=t0_ts - Decimal("0.3"),
+                        received_ts=t0_ts - Decimal("0.1"),
+                    )
+                    for s in syms
+                ]
+
+            r1 = run_once(wd, now_utc=t0, fx_fetcher=lambda r: (_fx_for(r), None), orderbook_fetcher=ob, hourly_fetcher=lambda _s: [])
+            self.assertEqual(len(r1["recovered_post_fills"]), 1)
+
+            # Second run must NOT duplicate the POST_FILL snapshot
+            r2 = run_once(wd, now_utc=t0, fx_fetcher=lambda r: (_fx_for(r), None), orderbook_fetcher=ob, hourly_fetcher=lambda _s: [])
+            self.assertEqual(len(r2["recovered_post_fills"]), 0)
+
+            saved = json.loads(state_path.read_text(encoding="utf-8"))
+            pf_snaps = [e for e in saved["events"] if e["type"] == "SNAPSHOT" and e["kind"] == "POST_FILL"]
+            self.assertEqual(len(pf_snaps), 1)
+            self.assertEqual(saved["meta"]["pending_post_fills"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

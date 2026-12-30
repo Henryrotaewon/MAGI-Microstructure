@@ -205,6 +205,7 @@ PENDING_HOLD_INCLUDED_IN_MDD = True
 MDD_ELIGIBLE_FX_STATUSES: frozenset[str] = frozenset({
     "SETTLED",
     "PENDING_HOLD",
+    "PROVISIONAL",
 })
 
 # Cross-audit gate rules (Organizer ruling 2026-12-29 23:27 KST)

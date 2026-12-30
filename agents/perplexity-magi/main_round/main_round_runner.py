@@ -19,6 +19,7 @@ import argparse
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
+import os
 from pathlib import Path
 from typing import Any, Callable
 
@@ -169,25 +170,43 @@ def _load_state(path: Path, round_spec=ACTIVE_ROUND) -> tuple[AppendOnlyLedger, 
             "enabled_symbols": list(ENABLED_SPOT_SYMBOLS),
             "excluded_scope": list(EXCLUDED_SCOPE),
             "recorded_slots": [],
+            "missed_slots": [],
             "pending_fx_slots": [],
+            "pending_post_fills": [],
             "positions": {},  # symbol -> {entry_price, peak_price, opened_ts, qty}
             "post_fill_seq": 0,
             "fx_errors": [],
         }
         return ledger, meta
     data = json.loads(path.read_text(encoding="utf-8"))
+    events = data.get("events", [])
+    chain = verify_ledger_hash_chain(events)
+    if not chain.get("ok"):
+        raise ValueError(f"ledger_hash_chain_invalid:{chain}")
+
     balances = {
         ex: {asset: Decimal(val) for asset, val in assets.items()}
         for ex, assets in data.get("balances", {}).items()
     }
+    bal_check = AppendOnlyLedger.verify_balances_match_events(balances, events)
+    if not bal_check["ok"]:
+        raise ValueError(f"ledger_balances_mismatch_with_events:{bal_check['mismatch']}")
+
+    used_book_qty = AppendOnlyLedger.deserialize_used_book_qty(
+        data.get("used_book_qty"),
+        events=events,
+    )
     ledger = AppendOnlyLedger(
         initial_capital_krw=Decimal(data.get("initial_capital_krw", str(INITIAL_CAPITAL_KRW))),
-        events=data.get("events", []),
+        events=events,
         balances=balances,
+        used_book_qty=used_book_qty,
     )
     meta = data.get("meta", {})
     meta.setdefault("recorded_slots", [])
+    meta.setdefault("missed_slots", [])
     meta.setdefault("pending_fx_slots", [])
+    meta.setdefault("pending_post_fills", [])
     meta.setdefault("positions", {})
     meta.setdefault("post_fill_seq", 0)
     meta.setdefault("fx_errors", [])
@@ -199,25 +218,53 @@ def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> N
     snapshots = [ev for ev in ledger.events if ev["type"] == "SNAPSHOT"]
     mdd = compute_ranking_mdd(snapshots)
     chain = verify_ledger_hash_chain(ledger.events)
+    bal_check = AppendOnlyLedger.verify_balances_match_events(ledger.balances, ledger.events)
     doc = {
         "initial_capital_krw": str(ledger.initial_capital_krw),
         "balances": ledger._snapshot_balances(),
+        "used_book_qty": ledger.serialize_used_book_qty(),
         "meta": meta,
         "mdd_pct": str(mdd["max_drawdown_pct"]),
         "mdd_snapshot_count": mdd["count"],
         "hash_chain_check": chain,
+        "balance_event_check": bal_check,
         "events": ledger.events,
     }
-    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    payload = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_path, path)
+
+
+def _try_compute_spot_nav_krw(
+    ledger: AppendOnlyLedger,
+    bid_prices: dict[str, Decimal],
+) -> tuple[Decimal | None, list[str]]:
+    """Compute liquidation NAV only when every held non-KRW asset has a bid quote."""
+    upbit_bal = ledger.balances.get("upbit_krw", {})
+    nav = upbit_bal.get("KRW", Decimal("0"))
+    missing: list[str] = []
+    for asset, qty in sorted(upbit_bal.items()):
+        if asset == "KRW" or qty <= Decimal("0"):
+            continue
+        sym = f"KRW-{asset}"
+        if sym not in bid_prices:
+            missing.append(sym)
+            continue
+        nav += qty * bid_prices[sym] * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
+    if missing:
+        return None, missing
+    return nav, []
 
 
 def _compute_spot_nav_krw(ledger: AppendOnlyLedger, bid_prices: dict[str, Decimal]) -> Decimal:
-    nav = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
-    for sym in ENABLED_SPOT_SYMBOLS:
-        base = sym.split("-", 1)[1]
-        qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
-        if qty > 0 and sym in bid_prices:
-            nav += qty * bid_prices[sym] * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
+    """Strict liquidation NAV helper; raises ValueError if any held asset lacks a bid quote."""
+    nav, missing = _try_compute_spot_nav_krw(ledger, bid_prices)
+    if nav is None:
+        raise ValueError(f"missing_bid_quotes_for_held_assets:{missing}")
     return nav
 
 
@@ -397,13 +444,16 @@ def _fetch_batch_quotes_with_retry(
     orderbook_fetcher: OrderbookFetcher,
     max_retries: int = MAX_QUOTE_FETCH_RETRIES,
 ) -> tuple[list[QuoteRecord] | None, int, str | None]:
-    """Fetch batch orderbook quotes with retry on timeout/network errors."""
+    """Fetch batch orderbook quotes with retry on timeout/network errors or empty responses."""
     last_error: str | None = None
     attempts = 0
     for attempt in range(max_retries + 1):
         attempts = attempt + 1
         try:
             quotes = orderbook_fetcher(symbols, side)
+            if not quotes:
+                last_error = "empty_quote_list"
+                continue
             return quotes, attempts, None
         except Exception as exc:
             last_error = f"{type(exc).__name__}:{str(exc)[:180]}"
@@ -636,23 +686,52 @@ def _execute_strategy_cycle(
             else:
                 pos["qty"] = str(remaining)
 
-            # Save immediately after each fill before valuation/FX can fail
+            # Compute NAV immediately so the fill and its durable POST_FILL task
+            # are committed in one atomic save (crash-safe recovery without omission/dup).
+            bid_prices[sym] = sell_q.price
+            nav_after, missing_held = _try_compute_spot_nav_krw(ledger, bid_prices)
+            fill_seq = int(fill["seq"])
+            slot_key = f"POST_FILL::fill_{fill_seq}"
+            meta["post_fill_seq"] = max(int(meta.get("post_fill_seq", 0)), fill_seq)
+            pending_pf: list[dict[str, Any]] = meta.setdefault("pending_post_fills", [])
+            if nav_after is not None:
+                if not any(p.get("slot_key") == slot_key for p in pending_pf):
+                    pending_pf.append({
+                        "fill_seq": fill_seq,
+                        "slot_key": slot_key,
+                        "ref_ts": str(dec_ts),
+                        "nav_krw": str(nav_after),
+                        "symbol": sym,
+                        "side": "sell",
+                    })
+            else:
+                ledger.record_quote_error(
+                    phase="post_fill_partial_held",
+                    symbols=missing_held,
+                    side="sell",
+                    error=f"missing_bid_quotes_for_held_assets:{missing_held}",
+                    at_ts=dec_ts,
+                    attempts=1,
+                    deferred_slots=[slot_key],
+                )
             _persist()
 
-            bid_prices[sym] = sell_q.price
-            nav_after = _compute_spot_nav_krw(ledger, bid_prices)
-            meta["post_fill_seq"] = int(meta.get("post_fill_seq", 0)) + 1
-            snap_res = _record_valuation_slot(
-                ledger,
-                meta,
-                kind="POST_FILL",
-                slot_key=f"POST_FILL::{meta['post_fill_seq']}",
-                ref_ts=dec_ts,
-                now_ts=dec_ts,
-                nav_krw=nav_after,
-                fx_fetcher=fx_fetcher,
-            )
-            _persist()
+            snap_res: dict[str, Any] | None = None
+            if nav_after is not None:
+                snap_res = _record_valuation_slot(
+                    ledger,
+                    meta,
+                    kind="POST_FILL",
+                    slot_key=slot_key,
+                    ref_ts=dec_ts,
+                    now_ts=dec_ts,
+                    nav_krw=nav_after,
+                    fx_fetcher=fx_fetcher,
+                )
+                meta["pending_post_fills"] = [
+                    p for p in meta.get("pending_post_fills", []) if p.get("slot_key") != slot_key
+                ]
+                _persist()
             actions.append({
                 "action": "SELL",
                 "symbol": sym,
@@ -695,7 +774,18 @@ def _execute_strategy_cycle(
         if len(positions) >= magi_strategy.MAX_POS:
             break
         cash = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
-        nav_now = _compute_spot_nav_krw(ledger, bid_prices)
+        nav_now, missing_held_entry = _try_compute_spot_nav_krw(ledger, bid_prices)
+        if nav_now is None:
+            ledger.record_quote_error(
+                phase="entry_nav_partial_held",
+                symbols=missing_held_entry,
+                side="sell",
+                error=f"missing_bid_quotes_for_held_assets:{missing_held_entry}",
+                at_ts=now_ts,
+                attempts=1,
+            )
+            _persist()
+            break
         target_krw = nav_now * Decimal(str(magi_strategy.MAX_WEIGHT))
         cost_mult = Decimal("1") + TAKER_FEES["upbit_krw"] + EXTRA_ONE_WAY_COST_RATE
         budget_krw = min(target_krw, cash / cost_mult)
@@ -802,23 +892,52 @@ def _execute_strategy_cycle(
             "opened_ts": str(dec_ts),
             "qty": str(qty),
         }
-        # Save immediately after each fill before valuation/FX can fail
+        # Compute NAV immediately so the fill and its durable POST_FILL task
+        # are committed in one atomic save (crash-safe recovery without omission/dup).
+        bid_ref = bid_prices.get(sym, buy_q.price)
+        nav_after, missing_held = _try_compute_spot_nav_krw(ledger, {**bid_prices, sym: bid_ref})
+        fill_seq = int(fill["seq"])
+        slot_key = f"POST_FILL::fill_{fill_seq}"
+        meta["post_fill_seq"] = max(int(meta.get("post_fill_seq", 0)), fill_seq)
+        pending_pf: list[dict[str, Any]] = meta.setdefault("pending_post_fills", [])
+        if nav_after is not None:
+            if not any(p.get("slot_key") == slot_key for p in pending_pf):
+                pending_pf.append({
+                    "fill_seq": fill_seq,
+                    "slot_key": slot_key,
+                    "ref_ts": str(dec_ts),
+                    "nav_krw": str(nav_after),
+                    "symbol": sym,
+                    "side": "buy",
+                })
+        else:
+            ledger.record_quote_error(
+                phase="post_fill_partial_held",
+                symbols=missing_held,
+                side="sell",
+                error=f"missing_bid_quotes_for_held_assets:{missing_held}",
+                at_ts=dec_ts,
+                attempts=1,
+                deferred_slots=[slot_key],
+            )
         _persist()
 
-        bid_ref = bid_prices.get(sym, buy_q.price)
-        nav_after = _compute_spot_nav_krw(ledger, {**bid_prices, sym: bid_ref})
-        meta["post_fill_seq"] = int(meta.get("post_fill_seq", 0)) + 1
-        snap_res = _record_valuation_slot(
-            ledger,
-            meta,
-            kind="POST_FILL",
-            slot_key=f"POST_FILL::{meta['post_fill_seq']}",
-            ref_ts=dec_ts,
-            now_ts=dec_ts,
-            nav_krw=nav_after,
-            fx_fetcher=fx_fetcher,
-        )
-        _persist()
+        snap_res: dict[str, Any] | None = None
+        if nav_after is not None:
+            snap_res = _record_valuation_slot(
+                ledger,
+                meta,
+                kind="POST_FILL",
+                slot_key=slot_key,
+                ref_ts=dec_ts,
+                now_ts=dec_ts,
+                nav_krw=nav_after,
+                fx_fetcher=fx_fetcher,
+            )
+            meta["pending_post_fills"] = [
+                p for p in meta.get("pending_post_fills", []) if p.get("slot_key") != slot_key
+            ]
+            _persist()
         actions.append({
             "action": "BUY",
             "symbol": sym,
@@ -830,6 +949,47 @@ def _execute_strategy_cycle(
         })
 
     return actions
+
+
+def _recover_pending_post_fills(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    now_ts: Decimal,
+    fx_fetcher: FxFetcher,
+    state_path: Path,
+) -> list[dict[str, Any]]:
+    """Flush any durable POST_FILL tasks interrupted after fill save without duplicating."""
+    pending = list(meta.get("pending_post_fills", []))
+    if not pending:
+        return []
+    existing_pf_refs = {
+        str(ev.get("ref_ts"))
+        for ev in ledger.events
+        if ev.get("type") == "SNAPSHOT" and ev.get("kind") == "POST_FILL"
+    }
+    recovered: list[dict[str, Any]] = []
+    remaining: list[dict[str, Any]] = []
+    for item in pending:
+        slot_key = item["slot_key"]
+        ref_str = str(item["ref_ts"])
+        if ref_str in existing_pf_refs or slot_key in set(meta.get("recorded_slots", [])):
+            continue
+        res = _record_valuation_slot(
+            ledger,
+            meta,
+            kind="POST_FILL",
+            slot_key=slot_key,
+            ref_ts=Decimal(ref_str),
+            now_ts=now_ts,
+            nav_krw=Decimal(str(item["nav_krw"])),
+            fx_fetcher=fx_fetcher,
+        )
+        recovered.append(res)
+        existing_pf_refs.add(ref_str)
+    meta["pending_post_fills"] = remaining
+    _save_state(state_path, ledger, meta)
+    return recovered
 
 
 def run_once(
@@ -868,6 +1028,15 @@ def run_once(
 
     state_path = workdir / (ledger_filename or _state_filename_for_round(round_spec.round_number))
     ledger, meta = _load_state(state_path, round_spec=round_spec)
+
+    # Step 0.5: Recover any durable POST_FILL tasks interrupted between fill save & snapshot save
+    recovered_post_fills = _recover_pending_post_fills(
+        ledger,
+        meta,
+        now_ts=now_ts,
+        fx_fetcher=_fx_fetch,
+        state_path=state_path,
+    )
 
     # Step 1: Settle any previously PROVISIONAL FX evaluations first
     settled_pending = _settle_pending_fx_slots(ledger, meta, now_ts=now_ts, fx_fetcher=_fx_fetch)
@@ -909,15 +1078,50 @@ def run_once(
             state_path=state_path,
         )
 
-    # Step 3: Capture ALL missing due mandatory slots (including late/backfilled slots & ROUND_END_0900)
+    # Step 3: Capture due mandatory slots.
+    # Rule: Never substitute current quotes/positions into a missed past slot.
+    # Slots overdue beyond LATE_CAPTURE_THRESHOLD_SECONDS (other than START with fixed
+    # 5,000,000 KRW) are recorded as immutable MISSED_SNAPSHOT evidence instead.
     recorded_slots = set(meta.get("recorded_slots", []))
+    missed_slots = set(meta.get("missed_slots", []))
     pending_keys = {p["slot_key"] for p in meta.get("pending_fx_slots", [])}
     due_slots = list_due_mandatory_slots(now_kst, round_spec=round_spec)
-    missing_slots = [s for s in due_slots if s[1] not in recorded_slots and s[1] not in pending_keys]
+    unresolved_slots = [
+        s for s in due_slots
+        if s[1] not in recorded_slots and s[1] not in missed_slots and s[1] not in pending_keys
+    ]
 
     recorded_now: list[dict[str, Any]] = []
-    nav_krw = Decimal("0")
+    missed_now: list[dict[str, Any]] = []
+    ontime_slots: list[tuple[str, str, datetime, int]] = []
+    for kind, slot_key, scheduled_kst in unresolved_slots:
+        delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
+        if kind != "START" and delay_s > LATE_CAPTURE_THRESHOLD_SECONDS:
+            ev_miss = ledger.record_missed_snapshot(
+                kind=kind,
+                slot_key=slot_key,
+                scheduled_kst=scheduled_kst.isoformat(),
+                ref_ts=Decimal(f"{scheduled_kst.timestamp():.6f}"),
+                detected_at_ts=now_ts,
+                delay_seconds=delay_s,
+                reason="quote_unavailable_at_scheduled_time",
+            )
+            missed_slots.add(slot_key)
+            missed_now.append({
+                "slot_key": slot_key,
+                "kind": kind,
+                "scheduled_kst": scheduled_kst.isoformat(),
+                "delay_seconds": delay_s,
+                "status": "MISSED_SNAPSHOT",
+                "seq": ev_miss.get("seq"),
+            })
+        else:
+            ontime_slots.append((kind, slot_key, scheduled_kst, delay_s))
+    meta["missed_slots"] = sorted(missed_slots)
+
+    nav_krw: Decimal | None = None
     valuation_quote_error: str | None = None
+    missing_held_assets: list[str] = []
     bid_list_val, val_attempts, val_err = _fetch_batch_quotes_with_retry(
         list(ENABLED_SPOT_SYMBOLS),
         "sell",
@@ -925,7 +1129,7 @@ def run_once(
     )
     if bid_list_val is None:
         valuation_quote_error = val_err or "empty_valuation_bid_list"
-        deferred = [s[1] for s in missing_slots]
+        deferred = [s[1] for s in ontime_slots]
         ledger.record_quote_error(
             phase="valuation",
             symbols=list(ENABLED_SPOT_SYMBOLS),
@@ -946,10 +1150,30 @@ def run_once(
         })
     else:
         bid_quotes = {q.symbol: q.price for q in bid_list_val}
-        nav_krw = _compute_spot_nav_krw(ledger, bid_quotes)
-        if missing_slots:
-            for kind, slot_key, scheduled_kst in missing_slots:
-                delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
+        nav_krw, missing_held_assets = _try_compute_spot_nav_krw(ledger, bid_quotes)
+        if nav_krw is None:
+            valuation_quote_error = f"missing_bid_quotes_for_held_assets:{missing_held_assets}"
+            deferred = [s[1] for s in ontime_slots]
+            ledger.record_quote_error(
+                phase="valuation_partial_held",
+                symbols=missing_held_assets,
+                side="sell",
+                error=valuation_quote_error,
+                at_ts=now_ts,
+                attempts=val_attempts,
+                deferred_slots=deferred,
+            )
+            meta.setdefault("quote_errors", []).append({
+                "phase": "valuation_partial_held",
+                "symbols": missing_held_assets,
+                "side": "sell",
+                "error": valuation_quote_error,
+                "attempts": val_attempts,
+                "deferred_slots": deferred,
+                "at_ts": str(now_ts),
+            })
+        elif ontime_slots:
+            for kind, slot_key, scheduled_kst, delay_s in ontime_slots:
                 is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
                 ref_ts = Decimal(f"{scheduled_kst.timestamp():.6f}")
                 res = _record_valuation_slot(
@@ -971,20 +1195,31 @@ def run_once(
     _save_state(state_path, ledger, meta)
 
     if valuation_quote_error is not None:
-        status = "PARTIAL_QUOTE_ERROR" if not (recorded_now or trade_actions or settled_pending) else "RECORDED"
+        status = (
+            "PARTIAL_QUOTE_ERROR"
+            if not (recorded_now or trade_actions or settled_pending or recovered_post_fills)
+            else "RECORDED"
+        )
     else:
-        status = "RECORDED" if (recorded_now or trade_actions or settled_pending) else "NO_SNAPSHOT_DUE"
+        status = (
+            "RECORDED"
+            if (recorded_now or trade_actions or settled_pending or recovered_post_fills or missed_now)
+            else "NO_SNAPSHOT_DUE"
+        )
 
     return {
         "status": status,
         "now_kst": now_kst.isoformat(),
         "in_trading_window": is_in_trading_window(now_dt, round_spec=round_spec),
+        "recovered_post_fills": recovered_post_fills,
         "settled_pending": settled_pending,
         "trade_actions": trade_actions,
         "recorded_slots": recorded_now,
+        "missed_slots": missed_now,
         "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),
         "valuation_quote_error": valuation_quote_error,
-        "nav_krw_rounded": str(round_krw(nav_krw)),
+        "missing_held_assets": missing_held_assets,
+        "nav_krw_rounded": str(round_krw(nav_krw)) if nav_krw is not None else None,
         "events_count": len(ledger.events),
     }
 

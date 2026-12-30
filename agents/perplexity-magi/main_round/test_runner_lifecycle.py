@@ -144,7 +144,7 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
             self.assertEqual(r2["settled_pending"][0]["fx_status"], "SETTLED")
             self.assertEqual(r2["pending_fx_slots_count"], 0)
 
-            # Step 3: 2027-01-03 10:26 KST (late hourly!) + BTC momentum -> backfills 10:00 + executes BUY + POST_FILL
+            # Step 3: 2027-01-03 10:26 KST (late hourly!) + BTC momentum -> records MISSED_SNAPSHOT for 10:00 (no fake backfill) + executes BUY + POST_FILL
             t3 = datetime(2027, 1, 3, 10, 26, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t3
 
@@ -163,8 +163,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
             self.assertEqual(r3["trade_actions"][0]["symbol"], "KRW-BTC")
             self.assertEqual(r3["trade_actions"][0]["post_fill_snapshot"]["kind"], "POST_FILL")
             self.assertTrue(any(
-                s["kind"] == "HOURLY" and s["late_capture"] and s["delay_seconds"] == 26 * 60
-                for s in r3["recorded_slots"]
+                m["kind"] == "HOURLY" and m["status"] == "MISSED_SNAPSHOT" and m["delay_seconds"] == 26 * 60
+                for m in r3["missed_slots"]
             ))
 
             # Step 4: 2027-01-10 08:30 KST (cron slot inside T-35m flatten window) -> flattens BTC cleanly + POST_FILL
@@ -182,8 +182,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 for a in r4["trade_actions"]
             ))
 
-            # Step 5: 2027-01-10 09:04 KST (after 09:00!) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
-            t5 = datetime(2027, 1, 10, 9, 4, tzinfo=KST).astimezone(timezone.utc)
+            # Step 5: 2027-01-10 09:01 KST (within threshold after 09:00!) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
+            t5 = datetime(2027, 1, 10, 9, 1, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t5
             self.assertFalse(is_in_trading_window(t5, round_spec=ACTIVE_ROUND))
             self.assertTrue(is_in_runner_window(t5, round_spec=ACTIVE_ROUND))

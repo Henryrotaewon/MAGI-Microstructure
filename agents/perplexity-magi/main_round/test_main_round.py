@@ -317,7 +317,7 @@ class TestOrganizerConfirmations20261230(unittest.TestCase):
         ledger = AppendOnlyLedger()
         ledger.record_snapshot(kind="START", ref_ts=0, nav_krw="5000000", fx_status="SETTLED")
 
-        # Within 60s grace: still PROVISIONAL (excluded from MDD)
+        # Within 60s grace: PROVISIONAL with real computed nav_krw MUST enter ranking MDD (Rule 6-3)
         prov = ledger.record_fx_snapshot_event(
             kind="HOURLY",
             ref_ts=3600,
@@ -330,7 +330,7 @@ class TestOrganizerConfirmations20261230(unittest.TestCase):
         self.assertEqual(prov["nav_krw"], "4900000")
 
         ledger.record_snapshot(kind="ROUND_END_0900", ref_ts=7200, nav_krw="5040000", fx_status="SETTLED")
-        self.assertEqual(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("0"))
+        self.assertEqual(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("2"))
 
         # After 60s grace with fx_candle still None: append PENDING_HOLD with same ref_ts and NAV
         hold = ledger.record_fx_snapshot_event(
@@ -347,7 +347,8 @@ class TestOrganizerConfirmations20261230(unittest.TestCase):
         self.assertIsNone(hold["fx_candle"])
 
         mdd = ledger.ranking_mdd()
-        self.assertEqual(mdd["count"], 3)
+        # Includes START, PROVISIONAL (real NAV 4,900,000), PENDING_HOLD (4,900,000), and ROUND_END_0900
+        self.assertEqual(mdd["count"], 4)
         self.assertEqual(mdd["max_drawdown_pct"], Decimal("2"))
 
     def test_enforce_standard_15m_transfer_eta(self) -> None:
@@ -558,7 +559,8 @@ class TestValuationFxFiveMinuteFallback(unittest.TestCase):
         self.assertEqual(settled["fx_candle_end_ts"], "3480")
         self.assertEqual(settled["nav_krw"], str(Decimal("1445") * Decimal("3400")))
         ledger.record_snapshot(kind="ROUND_END_0900", ref_ts=7200, nav_krw="5040000", fx_status="SETTLED")
-        self.assertEqual(ledger.ranking_mdd()["count"], 3)
+        # Includes START, 2 PROVISIONAL rows with real NAV 4,900,000, SETTLED prior-candle HOURLY, and ROUND_END_0900
+        self.assertEqual(ledger.ranking_mdd()["count"], 5)
         self.assertGreater(ledger.ranking_mdd()["max_drawdown_pct"], Decimal("0"))
 
     def test_trade_fx_still_forbids_subsequent_candles(self) -> None:

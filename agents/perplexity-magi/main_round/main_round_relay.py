@@ -47,27 +47,138 @@ def log(msg: str) -> None:
     print(f"[{ts}] {msg}", flush=True)
 
 
-def sh(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True)
+DEFAULT_GIT_TIMEOUT_S = 30
 
 
-def sync_state_branch(workdir: Path, branch: str) -> None:
-    """Pull latest remote state if branch exists remotely (avoids duplicate writes)."""
+def sh(cmd: list[str], cwd: Path, *, timeout: int = DEFAULT_GIT_TIMEOUT_S) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        return subprocess.CompletedProcess(
+            cmd,
+            returncode=124,
+            stdout=out,
+            stderr=f"command_timeout_after_{timeout}s",
+        )
+
+
+def _local_head(workdir: Path) -> str | None:
+    res = sh(["git", "rev-parse", "HEAD"], workdir)
+    if res.returncode != 0:
+        return None
+    sha = res.stdout.strip()
+    return sha or None
+
+
+def _remote_branch_head(workdir: Path, branch: str) -> tuple[str | None, bool, str | None]:
+    """Return (remote_sha_or_none, query_ok, error_reason).
+
+    Uses `git ls-remote --exit-code --heads origin <branch>`:
+    - rc 0: branch exists, SHA returned
+    - rc 2: branch does not exist yet (valid for first run)
+    - other rc: transport/auth/timeout error
+    """
     ls = sh(["git", "ls-remote", "--exit-code", "--heads", "origin", branch], workdir)
-    if ls.returncode != 0:
-        return
+    if ls.returncode == 0:
+        first = ls.stdout.strip().splitlines()
+        if first:
+            sha = first[0].split()[0].strip()
+            return sha or None, True, None
+        return None, False, "ls_remote_empty_output"
+    if ls.returncode == 2:
+        return None, True, None
+    return None, False, f"ls_remote_failed:{ls.stderr.strip()[:200]}"
+
+
+def sync_state_branch(workdir: Path, branch: str) -> dict[str, Any]:
+    """Sync latest remote state before trading.
+
+    Returns `{ok, remote_exists, remote_head, local_head, reason}`.
+    Callers MUST NOT execute new trades when `ok` is False.
+    """
+    remote_head, query_ok, err = _remote_branch_head(workdir, branch)
+    if not query_ok:
+        log(f"state sync check failed (blocking trade cycle): {err}")
+        return {
+            "ok": False,
+            "remote_exists": False,
+            "remote_head": None,
+            "local_head": _local_head(workdir),
+            "reason": err,
+        }
+    if remote_head is None:
+        return {
+            "ok": True,
+            "remote_exists": False,
+            "remote_head": None,
+            "local_head": _local_head(workdir),
+            "reason": None,
+        }
+
     fetch = sh(["git", "fetch", "origin", branch], workdir)
     if fetch.returncode != 0:
-        log(f"state fetch failed (continuing with local): {fetch.stderr.strip()[:200]}")
-        return
+        reason = f"fetch_failed:{fetch.stderr.strip()[:200]}"
+        log(f"state fetch failed (blocking trade cycle): {reason}")
+        return {
+            "ok": False,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": _local_head(workdir),
+            "reason": reason,
+        }
+
+    local_head = _local_head(workdir)
+    if local_head is not None and local_head == remote_head:
+        return {
+            "ok": True,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": local_head,
+            "reason": None,
+        }
+
     status = sh(["git", "status", "--porcelain"], workdir)
+    if status.returncode != 0:
+        reason = f"status_failed:{status.stderr.strip()[:200]}"
+        log(f"state status check failed (blocking trade cycle): {reason}")
+        return {
+            "ok": False,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": local_head,
+            "reason": reason,
+        }
     if status.stdout.strip():
-        log("state worktree has local changes; skipping rebase pull before cycle")
-        return
+        log("state worktree has local changes; blocking trade cycle until pushed/reconciled")
+        return {
+            "ok": False,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": local_head,
+            "reason": "local_dirty_worktree_before_sync",
+        }
+
     pull = sh(["git", "pull", "--rebase", "origin", branch], workdir)
     if pull.returncode != 0:
         sh(["git", "rebase", "--abort"], workdir)
-        log(f"state pull --rebase failed (continuing with local): {pull.stderr.strip()[:200]}")
+        reason = f"pull_rebase_failed:{pull.stderr.strip()[:200]}"
+        log(f"state pull --rebase failed (blocking trade cycle): {reason}")
+        return {
+            "ok": False,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": _local_head(workdir),
+            "reason": reason,
+        }
+
+    return {
+        "ok": True,
+        "remote_exists": True,
+        "remote_head": remote_head,
+        "local_head": _local_head(workdir),
+        "reason": None,
+    }
 
 
 def commit_and_push_state(
@@ -78,44 +189,80 @@ def commit_and_push_state(
     commit_label: str,
     dry_run: bool = False,
 ) -> bool:
-    """Commit and push the ledger file if modified. Returns True if a commit was created."""
+    """Commit dirty ledger changes AND push any unpushed local commits.
+
+    Verifies remote HEAD readback equals local HEAD before returning True.
+    Returns False if commit, push, or remote verification fails.
+    """
     ledger_path = workdir / ledger_filename
     if not ledger_path.exists():
-        return False
+        # No ledger created yet (e.g. waiting before start)
+        return True
 
     status = sh(["git", "status", "--porcelain", "--", ledger_filename], workdir)
     if status.returncode != 0:
         log(f"git status failed: {status.stderr.strip()[:200]}")
         return False
-    if not status.stdout.strip():
-        return False
+    is_dirty = bool(status.stdout.strip())
 
     if dry_run:
-        log(f"dry-run: would commit {ledger_filename} ({commit_label})")
+        if is_dirty:
+            log(f"dry-run: would commit {ledger_filename} ({commit_label})")
         return True
 
-    sh(["git", "config", "user.name", "perplexity-magi-bot"], workdir)
-    sh(["git", "config", "user.email", "noreply@perplexity.ai"], workdir)
-    add = sh(["git", "add", "--", ledger_filename], workdir)
-    if add.returncode != 0:
-        log(f"git add failed: {add.stderr.strip()[:200]}")
+    if is_dirty:
+        sh(["git", "config", "user.name", "perplexity-magi-bot"], workdir)
+        sh(["git", "config", "user.email", "noreply@perplexity.ai"], workdir)
+        add = sh(["git", "add", "--", ledger_filename], workdir)
+        if add.returncode != 0:
+            log(f"git add failed: {add.stderr.strip()[:200]}")
+            return False
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        commit = sh(["git", "commit", "-m", f"{commit_label} {ts}"], workdir)
+        if commit.returncode != 0:
+            log(f"git commit failed: {commit.stderr.strip()[:200]}")
+            return False
+
+    local_head = _local_head(workdir)
+    if local_head is None:
+        log("git rev-parse HEAD failed")
         return False
 
-    ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    commit = sh(["git", "commit", "-m", f"{commit_label} {ts}"], workdir)
-    if commit.returncode != 0:
-        log(f"git commit failed: {commit.stderr.strip()[:200]}")
+    # Check remote HEAD even when worktree is clean (catches previously unpushed commits!)
+    remote_head, query_ok, err = _remote_branch_head(workdir, branch)
+    if not query_ok:
+        log(f"remote head check failed: {err}")
         return False
+    if remote_head == local_head:
+        return True
 
     push = sh(["git", "push", "origin", f"HEAD:{branch}"], workdir)
     if push.returncode != 0:
         log(f"initial push failed, retrying after pull --rebase: {push.stderr.strip()[:200]}")
-        sh(["git", "pull", "--rebase", "origin", branch], workdir)
+        pull = sh(["git", "pull", "--rebase", "origin", branch], workdir)
+        if pull.returncode != 0:
+            sh(["git", "rebase", "--abort"], workdir)
+            log(f"pull --rebase during push retry failed: {pull.stderr.strip()[:200]}")
+            return False
+        local_head = _local_head(workdir)
+        if local_head is None:
+            log("git rev-parse HEAD failed after rebase")
+            return False
         push2 = sh(["git", "push", "origin", f"HEAD:{branch}"], workdir)
         if push2.returncode != 0:
             log(f"push retry failed: {push2.stderr.strip()[:200]}")
             return False
-    log(f"committed and pushed {ledger_filename} to {branch}")
+
+    # Remote readback verification: confirm remote HEAD equals local HEAD
+    verified_head, verify_ok, verify_err = _remote_branch_head(workdir, branch)
+    if not verify_ok or verified_head != local_head:
+        log(
+            f"remote readback verification FAILED: expected={local_head} "
+            f"remote={verified_head} err={verify_err}"
+        )
+        return False
+
+    log(f"committed/pushed and verified {ledger_filename} on {branch} at {verified_head[:12]}")
     return True
 
 
@@ -141,7 +288,10 @@ def run_relay_loop(
     deadline = time.time() + minutes * 60.0
     cycles_executed = 0
     cycle_errors = 0
+    sync_blocked_cycles = 0
     commits_pushed = 0
+    push_failures = 0
+    last_push_ok = True
 
     _run = cycle_fn or (
         lambda wd: run_once(
@@ -177,16 +327,23 @@ def run_relay_loop(
         # Inside active window (or allow_outside_window for isolated test)
         cycles_executed += 1
         cycle_failed = False
+        sync_ok = True
         if not dry_run_git:
-            sync_state_branch(workdir, branch)
+            sync_res = sync_state_branch(workdir, branch)
+            sync_ok = bool(sync_res.get("ok"))
 
-        try:
-            res = _run(workdir)
-            log(f"cycle={cycles_executed} result={json.dumps(res, ensure_ascii=False)}")
-        except Exception as exc:
+        if not sync_ok:
+            sync_blocked_cycles += 1
             cycle_failed = True
-            cycle_errors += 1
-            log(f"cycle={cycles_executed} ERROR={type(exc).__name__}:{exc}")
+            log(f"cycle={cycles_executed} BLOCKED_DUE_TO_SYNC_FAILURE reason={sync_res.get('reason')}")
+        else:
+            try:
+                res = _run(workdir)
+                log(f"cycle={cycles_executed} result={json.dumps(res, ensure_ascii=False)}")
+            except Exception as exc:
+                cycle_failed = True
+                cycle_errors += 1
+                log(f"cycle={cycles_executed} ERROR={type(exc).__name__}:{exc}")
 
         pushed = commit_and_push_state(
             workdir,
@@ -195,8 +352,11 @@ def run_relay_loop(
             commit_label=f"{label} (cycle {cycles_executed}{', after error' if cycle_failed else ''})",
             dry_run=dry_run_git,
         )
+        last_push_ok = pushed
         if pushed:
             commits_pushed += 1
+        else:
+            push_failures += 1
 
         if max_cycles is not None and cycles_executed >= max_cycles:
             break
@@ -213,7 +373,10 @@ def run_relay_loop(
         "ledger_filename": ledger_filename,
         "cycles_executed": cycles_executed,
         "cycle_errors": cycle_errors,
+        "sync_blocked_cycles": sync_blocked_cycles,
         "commits_pushed": commits_pushed,
+        "push_failures": push_failures,
+        "remote_verified": last_push_ok,
     }
 
 
@@ -237,9 +400,9 @@ def main() -> None:
     label = args.commit_label or f"main-round-{args.round}: ledger snapshot"
 
     if args.commit_only:
-        pushed = commit_and_push_state(workdir, branch, ledger_filename, commit_label=label)
-        print(json.dumps({"commit_only": True, "branch": branch, "ledger_file": ledger_filename, "pushed": pushed}))
-        return
+        ok = commit_and_push_state(workdir, branch, ledger_filename, commit_label=label)
+        print(json.dumps({"commit_only": True, "branch": branch, "ledger_file": ledger_filename, "remote_verified": ok}))
+        sys.exit(0 if ok else 1)
 
     summary = run_relay_loop(
         workdir=workdir,
@@ -253,7 +416,7 @@ def main() -> None:
         commit_label=label,
     )
     print(json.dumps(summary, ensure_ascii=False))
-    sys.exit(0)
+    sys.exit(0 if summary["remote_verified"] else 1)
 
 
 if __name__ == "__main__":
