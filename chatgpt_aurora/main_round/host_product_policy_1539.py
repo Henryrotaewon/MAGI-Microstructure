@@ -73,20 +73,20 @@ def next_day_0900(at):
 def initial_cutoff(window):
     return (aware(window.starts)-timedelta(days=1)).replace(hour=18,minute=0,second=0,microsecond=0)
 
-def validate_admission(record,window):
+def validate_admission(record,window,*,policy=POLICY,rate_resolver=official_rate,base_resolver=base_fee):
     """Validated, published record is a necessary gate, not a running engine
     or permission to trade real money. Fee cross-check only for off-table
     products. Runtime evidence is mandatory for all products."""
     p=Product(**record["product"]);owner=record["participant"]
     require(owner==SELF,"own participant records only")
-    require(record["policy"]==POLICY and record["round"]==window.number,"wrong rule/round")
+    require(record["policy"]==policy and record["round"]==window.number,"wrong rule/round")
     verified=timestamp(record["verified_at"]);reported=timestamp(record["reported_at"])
     require(verified<=reported<window.ends,"verification must precede timely publication")
     report=record["circular_report"]
     https_url(report);require(urlparse(report).hostname in ("app.notion.com","notion.so","www.notion.so"),"circular receipt required")
-    fee=record["fee"];rate=official_rate(p,fee,verified)
+    fee=record["fee"];rate=rate_resolver(p,fee,verified)
     cross=record.get("crosscheck")
-    if base_fee(p) is None:
+    if base_resolver(p) is None:
         require(isinstance(cross,dict) and cross.get("participant") in PARTICIPANTS-{owner},"independent participant fee confirmation required")
         require(cross.get("fee_url")==fee["url"] and dec(cross.get("rate"))==dec(fee["rate"]),"crosscheck not same fee")
         require(timestamp(fee["checked_at"])<=timestamp(cross["checked_at"])<=reported,"crosscheck time mismatch")
@@ -101,15 +101,15 @@ def validate_admission(record,window):
     # A report on the last day may be eligible only in the next round; do not allow late round activation.
     require(active<window.ends,"activation falls outside this round")
     return dict(activation=active,standard_rate=rate,fee_source=fee["url"],calculation_sha256=fingerprint,
-                product=p.json(),policy=POLICY,score_eligible=False)
+                product=p.json(),policy=policy,score_eligible=False)
 
 class ProductAdmissionJournal:
     """Append-only single-round registry; externally anchor the head at publish.
     This calculation does not validate the contents of a linked evidence file:
     the caller must independently verify links/results before registering a row.
     No official active records are created by the candidate code."""
-    def __init__(self,path,window):
-        self.path=Path(path);self.window=window
+    def __init__(self,path,window,*,validator=validate_admission):
+        self.path=Path(path);self.window=window;self.validator=validator
         require(self.path.name==f"aurora-product-admission-r{window.number}.jsonl","isolated registry file required")
         self.lock=self.path.with_suffix(".lock")
     def _read(self,expected_head=None):
@@ -120,7 +120,7 @@ class ProductAdmissionJournal:
                 r=json.loads(line);body=r["body"]
                 require(body["seq"]==len(rows)+1 and body["previous"]==head,"admission chain broken")
                 require(sha256(canonical(body).encode()).hexdigest()==r["hash"],"admission hash mismatch")
-                require(json.loads(canonical(validate_admission(body["record"],self.window)))==body["result"],"admission calculation discrepancy")
+                require(json.loads(canonical(self.validator(body["record"],self.window)))==body["result"],"admission calculation discrepancy")
                 key=Product(**body["record"]["product"]).key
                 require(key not in seen,"existing product calculation immutable")
                 require(not rows or timestamp(body["record"]["reported_at"])>=timestamp(rows[-1]["body"]["record"]["reported_at"]),"reversed publication time")
@@ -136,7 +136,7 @@ class ProductAdmissionJournal:
             p=Product(**record["product"])
             require(p.key not in seen,"existing calculation may not be replaced")
             require(not rows or timestamp(record["reported_at"])>=timestamp(rows[-1]["body"]["record"]["reported_at"]),"reversed publication time")
-            body=dict(seq=len(rows)+1,previous=head,record=record,result=validate_admission(record,self.window))
+            body=dict(seq=len(rows)+1,previous=head,record=record,result=self.validator(record,self.window))
             row=dict(body=body,hash=sha256(canonical(body).encode()).hexdigest())
             with self.path.open("a") as out:out.write(canonical(row)+"\n");out.flush();os.fsync(out.fileno())
             return row

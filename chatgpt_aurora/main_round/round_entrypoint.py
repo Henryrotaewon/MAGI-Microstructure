@@ -16,7 +16,7 @@ from dot_slot_scheduler import HostMDDShadowScheduler,ValuationShadowScheduler,P
 from dot_spot_runtime import CapturedSpot
 from dot_valuation_fx import POLICY as LEGACY_VALUATION_POLICY
 from dot_fx_1251 import POLICY as VALUATION_POLICY
-from host_product_policy_1539 import POLICY as PRODUCT_POLICY
+from host_domestic_policy_1548 import POLICY as PRODUCT_POLICY
 from durable_spot import timestamp
 
 ROOT=Path(__file__).resolve().parent
@@ -48,7 +48,7 @@ def official_preflight(at,number,root=ROOT):
                 official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
                 candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
                 seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,valuation_policy=VALUATION_POLICY,product_policy=PRODUCT_POLICY,
-                fee_floors=dict(overseas_spot="0.001",usdt_linear_perpetual="0.0005",higher_official_rate=True,extra="0.0005"),
+                fee_floors=dict(domestic_krw_spot={"upbit":"0.0005","bithumb":"0.0004","coinone":"0","digitalx":"0"},overseas_spot="0.001",usdt_linear_perpetual="0.0005",higher_official_rate=True,extra="0.0005"),
                 added_product_rule="verified+published; next day 09:00 KST; no off-table fee submission deadline; independent participant confirmation",
                 blockers=blockers)
 
