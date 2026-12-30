@@ -33,8 +33,11 @@ import unittest
 from main_round.ledger import AppendOnlyLedger, FxCandleRecord, QuoteRecord, compute_ranking_mdd
 from main_round.main_round_relay import commit_and_push_state, run_relay_loop, sync_state_branch
 from main_round.main_round_runner import (
+    ACTIVE_ROUND,
+    _execute_strategy_cycle,
     _load_state,
     _save_state,
+    magi_strategy,
     run_once,
 )
 from main_round.rules import FX_PRIMARY_SOURCE, INITIAL_CAPITAL_KRW, KST, ROUNDS
@@ -639,6 +642,180 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertEqual(unresolved[0]["status"], "UNRESOLVED_MISSING_QUOTE")
             self.assertIn("KRW-ETH", unresolved[0]["missing_symbols"])
             self.assertEqual(saved["meta"]["pending_post_fills"], [])
+
+    def test_12_workflow_gate_blocks_cancelled_and_timed_out(self) -> None:
+        import os
+        import subprocess
+        wf_dir = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+        targets = [
+            "perplexity-main-round.yml",
+            "perplexity-main-round-2.yml",
+            "perplexity-main-round-3.yml",
+        ]
+        for wf_name in targets:
+            text = (wf_dir / wf_name).read_text(encoding="utf-8")
+            block = text.split("      - name: Gate against stale state after prior failure\n", 1)[1].split(
+                "      - uses: actions/checkout", 1
+            )[0]
+            script = "\n".join(x[10:] for x in block.split("        run: |\n", 1)[1].splitlines() if x.strip()) + "\n"
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d)
+                gh = p / "gh"
+                gh.write_text('#!/bin/sh\n[ "$GH_FIX_FAIL" = "yes" ] && exit 1\nprintf "%s" "$GH_FIX_JSON"\n')
+                gh.chmod(0o755)
+                cases = [
+                    ("success", "success", "false", False, False),
+                    ("failure", "failure", "false", False, True),
+                    ("cancelled", "cancelled", "false", False, True),
+                    ("timed_out", "timed_out", "false", False, True),
+                    ("reconciled_manual", "cancelled", "true", False, False),
+                    ("status_api_error", "", "false", True, True),
+                ]
+                for case_name, concl, override, api_fail, expect_blocked in cases:
+                    env = os.environ | {
+                        "PATH": f"{p}:{os.environ['PATH']}",
+                        "GITHUB_REPOSITORY": "fixture/repo",
+                        "GITHUB_OUTPUT": str(p / "output"),
+                        "GITHUB_RUN_ID": "99",
+                        "GH_FIX_FAIL": "yes" if api_fail else "no",
+                        "GH_FIX_JSON": json.dumps([{"databaseId": 88, "conclusion": concl}]),
+                        "ALLOW_AFTER_FAILURE": override,
+                    }
+                    res = subprocess.run(
+                        ["bash", "-e", "-c", f'export PATH="{p}:$PATH"\n{script}'],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(res.returncode != 0, expect_blocked, f"{wf_name} {case_name}: {res.stderr}")
+
+    def test_13_sell_post_fill_thin_depth_records_missed_and_unresolved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "round1_ledger.json"
+            now = ACTIVE_ROUND.end_kst - timedelta(minutes=30)
+            t = Decimal(str(now.timestamp()))
+            ledger, meta = _load_state(state_path)
+            for sym in ("KRW-BTC", "KRW-ETH"):
+                ledger.execute_spot_trade(
+                    quote=QuoteRecord("upbit_krw", sym, "entry", "buy", Decimal("100"), Decimal("10"), t - 2, t - 2),
+                    qty=Decimal("1"),
+                    signal_ts=t - 3,
+                    decision_ts=t - 1,
+                    base_asset=sym[4:],
+                )
+                meta["positions"][sym] = {
+                    "entry_price": "100",
+                    "peak_price": "100",
+                    "opened_ts": str(t - 3),
+                    "qty": "1",
+                }
+            _save_state(state_path, ledger, meta)
+
+            def ob_thin_eth(syms: list[str], side: str):
+                out = []
+                for s in syms:
+                    depth = Decimal("0.01") if s == "KRW-ETH" else Decimal("10")
+                    out.append(QuoteRecord("upbit_krw", s, "exit", side, Decimal("100"), depth, t + Decimal("0.1"), t + Decimal("0.1")))
+                return out
+
+            _execute_strategy_cycle(
+                ledger,
+                meta,
+                now_utc=now,
+                now_ts=t,
+                orderbook_fetcher=ob_thin_eth,
+                hourly_fetcher=lambda _s: [],
+                fx_fetcher=lambda _ts: ([], None),
+                state_path=state_path,
+            )
+            reloaded, rmeta = _load_state(state_path)
+            pf_snaps = [e for e in reloaded.events if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"]
+            pf_missed = [e for e in reloaded.events if e.get("type") == "MISSED_SNAPSHOT" and e.get("kind") == "POST_FILL"]
+            self.assertEqual(len(pf_snaps), 0)
+            self.assertEqual(len(pf_missed), 2)
+            self.assertTrue(all("insufficient_orderbook_depth_10pct_for_held_assets" in e["reason"] for e in pf_missed))
+            self.assertEqual(len(rmeta["unresolved_post_fills"]), 2)
+            self.assertTrue(all(u["status"] == "UNRESOLVED_INSUFFICIENT_DEPTH" for u in rmeta["unresolved_post_fills"]))
+            self.assertTrue(all("KRW-ETH" in u["insufficient_depth_symbols"] for u in rmeta["unresolved_post_fills"]))
+            self.assertEqual(rmeta["pending_post_fills"], [])
+
+    def test_14_buy_post_fill_thin_depth_records_missed_and_unresolved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "round1_ledger.json"
+            now = ACTIVE_ROUND.start_kst + timedelta(hours=2)
+            t = Decimal(str(now.timestamp()))
+            ledger, meta = _load_state(state_path)
+            ledger.execute_spot_trade(
+                quote=QuoteRecord("upbit_krw", "KRW-ETH", "entry", "buy", Decimal("1000"), Decimal("100"), t - 2, t - 2),
+                qty=Decimal("1"),
+                signal_ts=t - 3,
+                decision_ts=t - 1,
+                base_asset="ETH",
+            )
+            meta["positions"]["KRW-ETH"] = {
+                "entry_price": "1000",
+                "peak_price": "1000",
+                "opened_ts": str(t - 3),
+                "qty": "1",
+            }
+            _save_state(state_path, ledger, meta)
+
+            def ob_thin_eth(syms: list[str], side: str):
+                out = []
+                for s in syms:
+                    depth = Decimal("0.01") if s == "KRW-ETH" else Decimal("1000")
+                    price = Decimal("1000") if s == "KRW-ETH" else Decimal("10000")
+                    out.append(QuoteRecord("upbit_krw", s, "bk", side, price, depth, t + Decimal("0.1"), t + Decimal("0.1")))
+                return out
+
+            def hourly_momentum(sym: str):
+                if sym != "KRW-BTC":
+                    return []
+                # Rising closes to trigger momentum entry on KRW-BTC
+                return [
+                    {"t": float(t) - (30 - i) * 3600, "o": 100 + i * 2, "h": 102 + i * 2, "l": 99 + i * 2, "c": 101 + i * 2, "v": 1000 + i * 100}
+                    for i in range(30)
+                ]
+
+            orig_max_pos = magi_strategy.MAX_POS
+            orig_mom = magi_strategy.momentum
+            orig_score = magi_strategy.score
+            orig_feat = magi_strategy.features
+            magi_strategy.MAX_POS = 3
+            magi_strategy.momentum = lambda _f: True
+            magi_strategy.score = lambda _f: 1.0
+            magi_strategy.features = lambda bars, **_kw: {"ok": True, "r6": 1.0} if bars else None
+            try:
+                actions = _execute_strategy_cycle(
+                    ledger,
+                    meta,
+                    now_utc=now,
+                    now_ts=t,
+                    orderbook_fetcher=ob_thin_eth,
+                    hourly_fetcher=hourly_momentum,
+                    fx_fetcher=lambda _ts: ([], None),
+                    state_path=state_path,
+                )
+            finally:
+                magi_strategy.MAX_POS = orig_max_pos
+                magi_strategy.momentum = orig_mom
+                magi_strategy.score = orig_score
+                magi_strategy.features = orig_feat
+
+            # Because entry sizing checks nav_now without thin check, check if BUY executed
+            buy_actions = [a for a in actions if a.get("action") == "BUY"]
+            self.assertEqual(len(buy_actions), 1)
+            reloaded, rmeta = _load_state(state_path)
+            pf_snaps = [e for e in reloaded.events if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"]
+            pf_missed = [e for e in reloaded.events if e.get("type") == "MISSED_SNAPSHOT" and e.get("kind") == "POST_FILL"]
+            self.assertEqual(len(pf_snaps), 0)
+            self.assertEqual(len(pf_missed), 1)
+            self.assertIn("insufficient_orderbook_depth_10pct_for_held_assets", pf_missed[0]["reason"])
+            self.assertEqual(len(rmeta["unresolved_post_fills"]), 1)
+            self.assertEqual(rmeta["unresolved_post_fills"][0]["side"], "buy")
+            self.assertEqual(rmeta["unresolved_post_fills"][0]["status"], "UNRESOLVED_INSUFFICIENT_DEPTH")
+            self.assertIn("KRW-ETH", rmeta["unresolved_post_fills"][0]["insufficient_depth_symbols"])
+            self.assertEqual(rmeta["pending_post_fills"], [])
 
 
 if __name__ == "__main__":

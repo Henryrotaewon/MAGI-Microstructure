@@ -68,8 +68,8 @@ jobs:
           print("")
           ' "$LAST_JSON")
           echo "last_conclusion=$LAST_CONCLUSION" >> "$GITHUB_OUTPUT"
-          if [ "$LAST_CONCLUSION" = "failure" ]; then
-            echo "::error::Previous Round 2 run ended in failure. Blocking cron/auto restart so stale remote state is never traded. Inspect any round2-unpushed-ledger-* artifact, reconcile main-round-2-state-perplexity, and resume with allow_after_failure=true."
+          if [ -n "$LAST_CONCLUSION" ] && [ "$LAST_CONCLUSION" != "success" ]; then
+            echo "::error::Previous Round 2 run ended in $LAST_CONCLUSION (not success). Blocking cron/auto restart so stale remote state is never traded. Inspect any round2-unpushed-ledger-* artifact, reconcile main-round-2-state-perplexity, and resume with allow_after_failure=true."
             exit 1
           fi
 

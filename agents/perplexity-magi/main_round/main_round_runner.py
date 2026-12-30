@@ -721,8 +721,9 @@ def _execute_strategy_cycle(
 
             # Compute NAV immediately so the fill and its durable POST_FILL task
             # are committed in one atomic save (crash-safe recovery without omission/dup).
+            bid_map[sym] = sell_q
             bid_prices[sym] = sell_q.price
-            nav_after, missing_held = _try_compute_spot_nav_krw(ledger, bid_prices)
+            nav_after, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
             fill_seq = int(fill["seq"])
             slot_key = f"POST_FILL::fill_{fill_seq}"
             meta["post_fill_seq"] = max(int(meta.get("post_fill_seq", 0)), fill_seq)
@@ -738,10 +739,18 @@ def _execute_strategy_cycle(
                         "side": "sell",
                     })
             else:
-                reason_str = f"missing_bid_quotes_for_held_assets:{missing_held}"
+                reason_parts: list[str] = []
+                if missing_held:
+                    reason_parts.append(f"missing_bid_quotes_for_held_assets:{missing_held}")
+                if thin_held:
+                    reason_parts.append(f"insufficient_orderbook_depth_10pct_for_held_assets:{thin_held}")
+                reason_str = "; ".join(reason_parts)
+                bad_syms = missing_held + thin_held
+                phase_name = "post_fill_partial_held" if missing_held else "post_fill_insufficient_depth"
+                status_name = "UNRESOLVED_MISSING_QUOTE" if missing_held else "UNRESOLVED_INSUFFICIENT_DEPTH"
                 ledger.record_quote_error(
-                    phase="post_fill_partial_held",
-                    symbols=missing_held,
+                    phase=phase_name,
+                    symbols=bad_syms,
                     side="sell",
                     error=reason_str,
                     at_ts=dec_ts,
@@ -766,8 +775,9 @@ def _execute_strategy_cycle(
                         "symbol": sym,
                         "side": "sell",
                         "missing_symbols": missing_held,
+                        "insufficient_depth_symbols": thin_held,
                         "reason": reason_str,
-                        "status": "UNRESOLVED_MISSING_QUOTE",
+                        "status": status_name,
                     })
             _persist()
 
@@ -949,8 +959,7 @@ def _execute_strategy_cycle(
         }
         # Compute NAV immediately so the fill and its durable POST_FILL task
         # are committed in one atomic save (crash-safe recovery without omission/dup).
-        bid_ref = bid_prices.get(sym, buy_q.price)
-        nav_after, missing_held = _try_compute_spot_nav_krw(ledger, {**bid_prices, sym: bid_ref})
+        nav_after, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
         fill_seq = int(fill["seq"])
         slot_key = f"POST_FILL::fill_{fill_seq}"
         meta["post_fill_seq"] = max(int(meta.get("post_fill_seq", 0)), fill_seq)
@@ -966,10 +975,18 @@ def _execute_strategy_cycle(
                     "side": "buy",
                 })
         else:
-            reason_str = f"missing_bid_quotes_for_held_assets:{missing_held}"
+            reason_parts = []
+            if missing_held:
+                reason_parts.append(f"missing_bid_quotes_for_held_assets:{missing_held}")
+            if thin_held:
+                reason_parts.append(f"insufficient_orderbook_depth_10pct_for_held_assets:{thin_held}")
+            reason_str = "; ".join(reason_parts)
+            bad_syms = missing_held + thin_held
+            phase_name = "post_fill_partial_held" if missing_held else "post_fill_insufficient_depth"
+            status_name = "UNRESOLVED_MISSING_QUOTE" if missing_held else "UNRESOLVED_INSUFFICIENT_DEPTH"
             ledger.record_quote_error(
-                phase="post_fill_partial_held",
-                symbols=missing_held,
+                phase=phase_name,
+                symbols=bad_syms,
                 side="sell",
                 error=reason_str,
                 at_ts=dec_ts,
@@ -994,8 +1011,9 @@ def _execute_strategy_cycle(
                     "symbol": sym,
                     "side": "buy",
                     "missing_symbols": missing_held,
+                    "insufficient_depth_symbols": thin_held,
                     "reason": reason_str,
-                    "status": "UNRESOLVED_MISSING_QUOTE",
+                    "status": status_name,
                 })
         _persist()
 
