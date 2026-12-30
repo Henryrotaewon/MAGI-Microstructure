@@ -11,7 +11,7 @@ Scope (explicitly enforced):
 - EXCLUDED (until verified before 2027-01-02 18:00 KST):
   * Futures/perps (Binance, OKX, Gate BTC_USDT) - funding/MM/liquidation settlement pending
   * Cross-exchange transfers - coin-level real withdrawal fee table pending
-  * Bithumb spot trading (0.25% fee) - used solely as FX failover with outage evidence
+  * Bithumb spot trading (0.04% fee per 2026-12-30 15:48 ruling) - used solely as FX failover with outage evidence
 """
 from __future__ import annotations
 

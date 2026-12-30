@@ -11,6 +11,7 @@ Source of truth:
   - Organizer 2026-12-30 11:06 (3-4 valuation-only 5-candle FX fallback rule)
   - Organizer 2026-12-30 12:51 (3-4 no-hold FX rule: prior completed Upbit 1m candle for trade >60s and valuation after 5 follow-up candles)
   - Organizer 2026-12-30 15:39 (1-5, 3-1, 4-3 unrestricted product scope: Binance/OKX/Gate spot 0.10%, all USDT perps 0.05%, Jan 1 deadline removed, mid-round product activation next 09:00 KST)
+  - Organizer 2026-12-30 15:48 (3-1 domestic KRW freely-claimable discounted fees: Upbit 0.05%, Bithumb 0.04%, Coinone 0%, DigitalX/Korbit 0%; extra 0.05% unchanged; overseas unchanged)
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "HOST-UNRESTRICTED-PRODUCTS-20261230-1539"
+RULE_VERSION = "HOST-DOMESTIC-FEES-20261230-1548"
 
 # Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
 OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
@@ -67,8 +68,12 @@ ROUNDS: tuple[RoundSpec, ...] = (
 # Capital & fees (VIP0 pre-discount taker)
 INITIAL_CAPITAL_KRW = Decimal("5000000")
 TAKER_FEES: dict[str, Decimal] = {
-    "upbit_krw": Decimal("0.0005"),           # 0.05%
-    "bithumb_krw": Decimal("0.0025"),         # 0.25%
+    # Organizer ruling 2026-12-30 15:48 KST (3-1): domestic KRW freely-claimable discount rates
+    "upbit_krw": Decimal("0.0005"),           # 0.05% (unchanged)
+    "bithumb_krw": Decimal("0.0004"),         # 0.04% (changed from 0.25%)
+    "coinone_krw": Decimal("0.0000"),         # 0% (added; validate quote feed before trading)
+    "digitalx_krw": Decimal("0.0000"),        # 0% (formerly Korbit; validate quote feed before trading)
+    "korbit_krw": Decimal("0.0000"),          # alias for digitalx_krw
     # Organizer ruling 2026-12-30 15:39 KST (3-1):
     # Spot VIP0 taker 0.10% (use official higher rate if a specific symbol exceeds 0.10%).
     "binance_spot": Decimal("0.0010"),        # 0.10%

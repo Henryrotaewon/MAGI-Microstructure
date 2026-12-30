@@ -51,7 +51,11 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
         self.assertEqual(TAKER_FEES["upbit_krw"], Decimal("0.0005"))
         self.assertEqual(TAKER_FEES["binance_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(TAKER_FEES["okx_usdt_perp"], Decimal("0.0005"))
-        self.assertEqual(TAKER_FEES["bithumb_krw"], Decimal("0.0025"))
+        # 2026-12-30 15:48 KST ruling: domestic KRW freely-claimable discount rates
+        self.assertEqual(TAKER_FEES["bithumb_krw"], Decimal("0.0004"))
+        self.assertEqual(TAKER_FEES["coinone_krw"], Decimal("0.0000"))
+        self.assertEqual(TAKER_FEES["digitalx_krw"], Decimal("0.0000"))
+        self.assertEqual(TAKER_FEES["korbit_krw"], Decimal("0.0000"))
         self.assertEqual(TAKER_FEES["gate_btc_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(
             TAKER_FEES["gate_btc_usdt_perp"] + EXTRA_ONE_WAY_COST_RATE,
