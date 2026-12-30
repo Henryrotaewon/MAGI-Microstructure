@@ -24,6 +24,8 @@ from .rules import (
     CROSS_AUDIT_DAILY_DIFF_PCT,
     CROSS_AUDIT_NAV_THRESHOLD_KRW,
     EXTRA_ONE_WAY_COST_RATE,
+    FX_EVAL_FALLBACK_MAX_CANDLES,
+    FX_EVAL_FALLBACK_TOTAL_WAIT_SECONDS,
     FX_FAILOVER_SOURCE,
     FX_GRACE_SECONDS,
     FX_PRIMARY_SOURCE,
@@ -216,6 +218,135 @@ def validate_fx_candle(
         "expected_candle_end_ts": expected_end,
         "receipt_delay_s": receipt_delay,
         "candle": candle.to_audit_dict(),
+    }
+
+
+def resolve_valuation_fx(
+    candidates: list[FxCandleRecord],
+    *,
+    ref_ts: Decimal | int | float | str,
+    now_ts: Decimal | int | float | str,
+    already_settled_event: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Resolve USDT/KRW FX for VALUATION ONLY under 2026-12-30 11:06 KST rule.
+
+    Trade conversion MUST continue to use validate_fx_candle() (no subsequent
+    candles allowed for trade settlement).
+
+    Rules for evaluation:
+    1. If already settled, return ALREADY_SETTLED without changing the value.
+    2. Original candle (offset 0, ending at floor_minute_ts(ref_ts)) is checked
+       first. Within 60s after ref_ts, settle immediately if received; otherwise
+       stay PROVISIONAL waiting for the original candle.
+    3. If original candle missed the 60s grace, choose the earliest valid candle
+       among the next 5 1m candles (offsets 1..5). If the original candle arrives
+       before a fallback is settled, the original candle takes priority.
+    4. Each fallback candle (offset k in 1..5) is valid up to 60s after its own
+       candle_end_ts. Only after 60s past the 5th candle end (ref_end + 360s)
+       with none of the 6 candles received does status become PENDING_HOLD.
+    """
+    if already_settled_event is not None:
+        return {
+            "status": "ALREADY_SETTLED",
+            "candle_role": already_settled_event.get("fx_candle_role"),
+            "fallback_offset_minutes": already_settled_event.get("fx_fallback_offset_minutes"),
+            "chosen_candle": None,
+            "locked_event": already_settled_event,
+        }
+
+    ref = _d(ref_ts)
+    now = _d(now_ts)
+    primary_end = floor_minute_ts(ref)
+    primary_start = primary_end - Decimal("60")
+    fallback_deadline = primary_end + FX_EVAL_FALLBACK_TOTAL_WAIT_SECONDS
+
+    valid_by_offset: dict[int, FxCandleRecord] = {}
+    for c in candidates:
+        if c.source == FX_PRIMARY_SOURCE:
+            pass
+        elif c.source == FX_FAILOVER_SOURCE and c.outage_evidence:
+            pass
+        else:
+            continue
+        if c.close_krw_per_usdt <= Decimal("0") or not c.raw_ref:
+            continue
+        if c.received_ts > now:
+            continue
+        span = c.candle_end_ts - c.candle_start_ts
+        if span != Decimal("60"):
+            continue
+        diff = c.candle_end_ts - primary_end
+        if diff % Decimal("60") != Decimal("0"):
+            continue
+        offset = int(diff // Decimal("60"))
+        if offset < 0 or offset > FX_EVAL_FALLBACK_MAX_CANDLES:
+            continue
+
+        if offset == 0:
+            # Primary candle must not be backdated before ref_ts.
+            if c.received_ts < ref:
+                continue
+        else:
+            # Fallback candle must be received after its own close and within 60s of close.
+            if c.received_ts < c.candle_end_ts:
+                continue
+            if (c.received_ts - c.candle_end_ts) > FX_GRACE_SECONDS:
+                continue
+
+        # Keep earliest received record if duplicate candidates for same offset.
+        existing = valid_by_offset.get(offset)
+        if existing is None or c.received_ts < existing.received_ts:
+            valid_by_offset[offset] = c
+
+    # Rule 1 & Rule 2 priority: primary candle always wins if not yet settled.
+    if 0 in valid_by_offset:
+        chosen = valid_by_offset[0]
+        return {
+            "status": "SETTLED",
+            "candle_role": "primary",
+            "fallback_offset_minutes": 0,
+            "chosen_candle": chosen,
+            "locked_event": None,
+        }
+
+    # Still within initial 60s grace for the primary candle: wait before using fallback.
+    if (now - ref) <= FX_GRACE_SECONDS:
+        return {
+            "status": "PROVISIONAL",
+            "candle_role": "none",
+            "fallback_offset_minutes": None,
+            "chosen_candle": None,
+            "locked_event": None,
+        }
+
+    # After 60s grace: pick earliest available candle among offsets 1..5.
+    for offset in range(1, FX_EVAL_FALLBACK_MAX_CANDLES + 1):
+        if offset in valid_by_offset:
+            chosen = valid_by_offset[offset]
+            return {
+                "status": "SETTLED",
+                "candle_role": "fallback",
+                "fallback_offset_minutes": offset,
+                "chosen_candle": chosen,
+                "locked_event": None,
+            }
+
+    # None of primary or 5 fallback candles arrived: HOLD only after 5th candle + 60s grace.
+    if now > fallback_deadline:
+        return {
+            "status": "PENDING_HOLD",
+            "candle_role": "none",
+            "fallback_offset_minutes": None,
+            "chosen_candle": None,
+            "locked_event": None,
+        }
+
+    return {
+        "status": "PROVISIONAL",
+        "candle_role": "none",
+        "fallback_offset_minutes": None,
+        "chosen_candle": None,
+        "locked_event": None,
     }
 
 
@@ -568,6 +699,7 @@ class AppendOnlyLedger:
         fx_status: str = "SETTLED",
         fx_candle: FxCandleRecord | None = None,
         note: str = "",
+        extra: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if kind not in MANDATORY_MDD_SNAPSHOT_KINDS:
             raise ValueError(f"unknown snapshot kind: {kind}")
@@ -581,7 +713,91 @@ class AppendOnlyLedger:
             "nav_krw_rounded": nav_rounded,
             "note": note,
         }
+        if extra:
+            payload.update(extra)
         return self._append("SNAPSHOT", payload)
+
+    def _find_settled_snapshot(self, kind: str, ref_ts: Decimal) -> dict[str, Any] | None:
+        ref_str = str(ref_ts)
+        for ev in self.events:
+            if (
+                ev["type"] == "SNAPSHOT"
+                and ev.get("kind") == kind
+                and ev.get("ref_ts") == ref_str
+                and ev.get("fx_status") == "SETTLED"
+            ):
+                return ev
+        return None
+
+    def record_valuation_fx_event(
+        self,
+        *,
+        kind: str,
+        ref_ts: Decimal | int | float | str,
+        now_ts: Decimal | int | float | str,
+        candidates: list[FxCandleRecord],
+        nav_krw_fn: Any,
+        existing_nav_krw: Decimal | int | float | str | None = None,
+    ) -> dict[str, Any]:
+        """Append-only valuation FX resolution under 2026-12-30 11:06 KST rule.
+
+        Non-blocking: trading and liquidation checks can continue freely while
+        a valuation slot waits in PROVISIONAL during the 5-minute fallback window.
+        Records which exact candle was used (fx_candle_role, fx_fallback_offset_minutes)
+        and refuses to alter an already-settled evaluation slot.
+        """
+        ref = _d(ref_ts)
+        settled_existing = self._find_settled_snapshot(kind, ref)
+        res = resolve_valuation_fx(
+            candidates,
+            ref_ts=ref,
+            now_ts=now_ts,
+            already_settled_event=settled_existing,
+        )
+        if res["status"] == "ALREADY_SETTLED":
+            return res["locked_event"]
+
+        meta: dict[str, Any] = {
+            "fx_purpose": "valuation",
+            "fx_candle_role": res["candle_role"],
+            "fx_fallback_offset_minutes": res["fallback_offset_minutes"],
+        }
+        if res["status"] == "SETTLED":
+            chosen: FxCandleRecord = res["chosen_candle"]
+            nav = _d(nav_krw_fn(chosen.close_krw_per_usdt))
+            note = (
+                "settled with primary previous-minute KRW-USDT candle"
+                if res["candle_role"] == "primary"
+                else f"settled with valuation fallback candle (+{res['fallback_offset_minutes']}m)"
+            )
+            return self.record_snapshot(
+                kind=kind,
+                ref_ts=ref,
+                nav_krw=nav,
+                fx_status="SETTLED",
+                fx_candle=chosen,
+                note=note,
+                extra=meta,
+            )
+        if res["status"] == "PENDING_HOLD":
+            return self.record_snapshot(
+                kind=kind,
+                ref_ts=ref,
+                nav_krw=existing_nav_krw,
+                fx_status="PENDING_HOLD",
+                fx_candle=None,
+                note="primary and all 5 fallback 1m candles missing past 60s grace; held pending review (kept for MDD)",
+                extra=meta,
+            )
+        return self.record_snapshot(
+            kind=kind,
+            ref_ts=ref,
+            nav_krw=existing_nav_krw,
+            fx_status="PROVISIONAL",
+            fx_candle=None,
+            note="awaiting primary or next 5 1m valuation FX candles (non-blocking)",
+            extra=meta,
+        )
 
     def record_fx_snapshot_event(
         self,

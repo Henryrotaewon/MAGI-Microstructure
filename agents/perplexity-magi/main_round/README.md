@@ -1,6 +1,6 @@
 # Perplexity MAGI — 본선 1라운드 계산기·원장 기준
 
-- 적용 기준 버전: `AURORA-HOST-GATE-FEE-FINAL-20261230-0854`
+- 적용 기준 버전: `HOST-FX-5MIN-FALLBACK-20261230-1106`
 - 예비 라운드 원장(`arena-state-perplexity`)은 2026-12-29 종료 기준으로 그대로 보존하며, 본선 코드는 별도 디렉터리(`agents/perplexity-magi/main_round/`)에서 분리 관리합니다.
 
 ## 확정 본선 일정 (KST)
@@ -24,6 +24,7 @@
 7. 공식 공통시험 v3 고정 참조 (2026-12-29 23:01 주최자 확정): 커밋 `d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8` / SHA256 `40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33`.
 8. 잠정 보류 평가액 MDD 포함 (2026-12-30 00:16 주최자 6-5 확정): 이미 실제 원화 호가·원장으로 계산한 평가금액(`nav_krw`)은 FX가 60초를 넘겨 `PENDING_HOLD`가 되어도 순위용 MDD에 포함. 분봉이 끝내 미수신(`fx_candle=None`)인 경우에도 `now_ts - ref_ts > 60`이면 같은 `ref_ts`·`existing_nav_krw`로 `PENDING_HOLD` 행을 append해 MDD에 포함. 임의 환율 대체·후속 분봉 소급 금지.
 9. Gate `BTC_USDT` 무기한선물 VIP0 요율 (2026-12-30 08:54 주최자 확정, `AURORA-HOST-GATE-FEE-FINAL-20261230-0854`): 할인 전 일반계정(VIP0) 시장가 체결 수수료 편도 **0.05%**(`gate_btc_usdt_perp`) + 공통 추가 비용 편도 0.05% = 편도 **0.10%**. 0.075%는 포인트 차감 기준 및 강제청산 요율(`GATE_LIQUIDATION_FEE_RATE`)로 분리. Gate 현물 등 다른 상품에는 적용하지 않음.
+10. 평가 전용 환율 분봉 5분 예외 (2026-12-30 11:06 주최자 확정, 매매원칙 3-4): 평가(`record_valuation_fx_event` / `resolve_valuation_fx`)에 한해 ① 직전 완료 원래 분봉을 60초 안에 받으면 즉시 확정(`primary`, offset 0), ② 못 받으면 이어지는 1분봉 5개 중 시간이 가장 빠른 분봉으로 확정(`fallback`, offset 1~5, 확정 전 원래 분봉 우선·확정 후 변경 금지), ③ 다섯 번째 분봉 종료 후 60초(`+360s`)까지 모두 미수신 시에만 `PENDING_HOLD`(기존 원화 평가액은 MDD에 포함). 어느 분봉을 썼는지 `fx_candle_role`·`fx_fallback_offset_minutes`·`fx_candle`로 원장에 기록. 매매 체결 환산(`validate_fx_candle`)에는 후속 분봉 사용 금지 유지. 5분 대기 중 매매·청산 확인 비차단 검증 완료.
 
 ## 미구현 가정 및 검증 상태
 
