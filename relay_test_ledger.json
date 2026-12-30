@@ -5,6 +5,7 @@
       "KRW": "5000000"
     }
   },
+  "used_book_qty": {},
   "meta": {
     "round": 1,
     "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
@@ -26,7 +27,10 @@
     "positions": {},
     "post_fill_seq": 0,
     "fx_errors": [],
-    "last_run_kst": "2026-12-30T18:45:35.436182+09:00"
+    "last_run_kst": "2026-12-30T22:53:15.626861+09:00",
+    "missed_slots": [],
+    "pending_post_fills": [],
+    "unresolved_post_fills": []
   },
   "mdd_pct": "0",
   "mdd_snapshot_count": 0,
@@ -34,6 +38,11 @@
     "ok": true,
     "count": 1,
     "head_hash": "3a7361ad3282c742fd85d6b126841d494c08d97475118938327ef2b502e40a7f"
+  },
+  "balance_event_check": {
+    "ok": true,
+    "checked_seq": 1,
+    "mismatch": null
   },
   "events": [
     {
