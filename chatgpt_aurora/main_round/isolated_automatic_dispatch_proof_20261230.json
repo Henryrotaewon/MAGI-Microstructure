@@ -1,0 +1,10 @@
+{
+  "mode": "isolated no market access no official activation",
+  "workflow_sha": "ac551b665f191d97a3176d5a99b5115018735453",
+  "push_run": 52775532435,
+  "push_conclusion": "success",
+  "workflow_dispatch_run": 52775555760,
+  "successor_conclusion": "success",
+  "precedessor_verified": true,
+  "official_cron_observed": false
+}
