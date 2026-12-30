@@ -1,0 +1,50 @@
+name: Aurora isolated automatic dispatch proof
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aurora-dispatch-proof.yml']
+  workflow_dispatch:
+    inputs:
+      predecessor:
+        description: 'One isolated predecessor run ID'
+        required: true
+        type: string
+      round:
+        description: 'Synthetic argument only, no round activation'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: aurora-dispatch-proof-only
+  cancel-in-progress: false
+jobs:
+  prove:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch one isolated successor only
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh workflow run aurora-dispatch-proof.yml --repo "$GITHUB_REPOSITORY" --ref main -f predecessor="$GITHUB_RUN_ID" -f round=1
+          echo "Isolated dispatch accepted; no code execution, ledger, activation, or market access."
+      - name: Verify automatic dispatch and predecessor success
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREDECESSOR: ${{ inputs.predecessor }}
+          ROUND: ${{ inputs.round }}
+        run: |
+          set -euo pipefail
+          [[ "$PREDECESSOR" =~ ^[0-9]+$ ]]
+          test "$ROUND" = 1
+          test "$PREDECESSOR" != "$GITHUB_RUN_ID"
+          prior=$(gh run view "$PREDECESSOR" --repo "$GITHUB_REPOSITORY" --json conclusion,event,workflowName,headBranch)
+          jq -e '.conclusion=="success" and .event=="push" and .workflowName=="Aurora isolated automatic dispatch proof" and .headBranch=="main"' <<< "$prior"
+          echo "Verified separate automatically dispatched successor $GITHUB_RUN_ID after predecessor $PREDECESSOR; no official activation."
