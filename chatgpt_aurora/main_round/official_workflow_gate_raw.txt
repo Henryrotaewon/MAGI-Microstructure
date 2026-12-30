@@ -1,0 +1,14 @@
+test_matrix (test_official_workflow_gate.GateShell.test_matrix) ... ok
+
+----------------------------------------------------------------------
+Ran 1 test in 0.160s
+
+OK
+{"case": "none", "expected": 0, "exit": 0, "output": ""}
+{"case": "success", "expected": 0, "exit": 0, "output": ""}
+{"case": "failure", "expected": 1, "exit": 1, "output": "::error::Previous run 7 (failure) unsafe; reconcile unpushed evidence before resuming."}
+{"case": "cancelled", "expected": 1, "exit": 1, "output": "::error::Previous run 7 (cancelled) unsafe; reconcile unpushed evidence before resuming."}
+{"case": "timedout", "expected": 1, "exit": 1, "output": "::error::Previous run 7 (timed_out) unsafe; reconcile unpushed evidence before resuming."}
+{"case": "api_failure", "expected": 1, "exit": 1, "output": ""}
+{"case": "manual_reconciled", "expected": 0, "exit": 0, "output": ""}
+{"case": "manual_bad_head", "expected": 1, "exit": 1, "output": "::error::Previous run 7 (failure) unsafe; reconcile unpushed evidence before resuming."}
