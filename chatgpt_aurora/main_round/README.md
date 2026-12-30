@@ -487,3 +487,6 @@ Final notice: https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c
 - Forward sample #7 (20:56 KST) both HOLD, BTC 65,010,000/65,043,000,
   fresh journal replay head 847756532147a730de13062ac2de7430f13ba012713972de368229e9f66612fb.
 - No official score, no real orders, no preliminary checks, no deployment.
+
+### 2026-12-30 16:26 비용·유지증거금 공통 모의 대체값
+공식 확인값 우선, 출금료 불명 건당 2 USDT 상당 및 MMR 불명 2.5%(0.025 × 명목가치, 공제액 0). 공식값 확인 후 회람 게시 다음 날 09:00부터 전향 적용. [정책·검증 범위](COST_POLICY_1626.md). 본선 공식 활성화와 실거래 없음.

@@ -18,6 +18,8 @@ from dot_valuation_fx import POLICY as LEGACY_VALUATION_POLICY
 from dot_fx_1251 import POLICY as VALUATION_POLICY
 from host_domestic_policy_1548 import POLICY as PRODUCT_POLICY
 from durable_spot import timestamp
+from host_cost_policy_1626 import (POLICY as COST_POLICY, DEFAULT_MMR, DEFAULT_WITHDRAWAL_USDT,
+                                   CIRCULATION as COST_CIRCULATION, withdrawal_params, isolated_assessment)
 
 ROOT=Path(__file__).resolve().parent
 FIXTURE_HASH="40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33"
@@ -48,6 +50,9 @@ def official_preflight(at,number,root=ROOT):
                 official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
                 candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
                 seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,valuation_policy=VALUATION_POLICY,product_policy=PRODUCT_POLICY,
+                cost_policy=dict(version=COST_POLICY,source=COST_CIRCULATION,official_first=True,
+                                 withdrawal_usdt=DEFAULT_WITHDRAWAL_USDT,mmr=DEFAULT_MMR,
+                                 replacement="next_day_09_KST_prospective_only"),
                 fee_floors=dict(domestic_krw_spot={"upbit":"0.0005","bithumb":"0.0004","coinone":"0","digitalx":"0"},overseas_spot="0.001",usdt_linear_perpetual="0.0005",higher_official_rate=True,extra="0.0005"),
                 added_product_rule="verified+published; next day 09:00 KST; no off-table fee submission deadline; independent participant confirmation",
                 blockers=blockers)
@@ -102,6 +107,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True)
     pf=sub.add_parser("preflight");pf.add_argument("--round",type=int,required=True)
+    for name in ("paper-transfer-cost","paper-isolated-risk"):
+        t=sub.add_parser(name,help="offline host 16:26 calculator; never score eligible")
+        t.add_argument("inputs",type=Path)
     for name in ("verify-shadow","step-shadow","poll-shadow-fx"):
         t=sub.add_parser(name);t.add_argument("root",type=Path)
         t.add_argument("--window",type=Path,required=True)
@@ -117,6 +125,10 @@ def main():
     a=p.parse_args()
     if a.cmd=="preflight":
         result=official_preflight(datetime.now(timezone.utc),a.round)
+    elif a.cmd in ("paper-transfer-cost","paper-isolated-risk"):
+        inputs=json.loads(a.inputs.read_text())
+        at=timestamp(inputs.pop("at"))
+        result=(withdrawal_params if a.cmd=="paper-transfer-cost" else isolated_assessment)(at=at,**inputs)
     elif a.cmd=="verify-shadow":
         result=verify_shadow(a.root,a.window,a.expected_head)
     elif a.cmd=="poll-shadow-fx":
