@@ -296,6 +296,60 @@ class TestOperationalFixes(unittest.TestCase):
             self.assertIn("python3 -m main_round.gate_check", text, fname)
             self.assertIn("steps.gate.outcome == 'success'", text, fname)
 
+    def test_gate_paginates_past_20_skipped_runs_and_blocks_older_unpushed_failure(self) -> None:
+        # 20 gate-blocked failures in the first batch, hiding real unpushed failure #1001
+        first_20 = [{"databaseId": 1025 - i, "conclusion": "failure"} for i in range(20)]
+        older_runs = [{"id": 1025 - i, "conclusion": "failure"} for i in range(20)] + [
+            {"id": 1001, "conclusion": "failure"},
+        ]
+
+        def fake_gh(args: list[str]) -> str:
+            if args[:2] == ["run", "list"]:
+                return json.dumps(first_20)
+            if args[0] == "api" and "/workflows/" in args[1]:
+                return json.dumps({"total_count": 21, "workflow_runs": older_runs})
+            rid = args[1].split("/")[-2]
+            if rid == "1001":
+                return json.dumps(_make_jobs(loop_concl="failure", safety_concl="failure"))
+            return json.dumps(_make_jobs(loop_concl="skipped", safety_concl="skipped"))
+
+        res = evaluate_gate(
+            repo="o/r",
+            workflow="w.yml",
+            current_run_id="9999",
+            limit=20,
+            max_pages=2,
+            run_gh=fake_gh,
+            sleep_fn=lambda _: None,
+        )
+        self.assertFalse(res["allow"])
+        self.assertEqual(res["checked_run_id"], "1001")
+        self.assertEqual(len(res["skipped_runs"]), 20)
+
+    def test_gate_fails_closed_when_pagination_hits_max_pages_without_decisive_run(self) -> None:
+        first_20 = [{"databaseId": 2000 - i, "conclusion": "failure"} for i in range(20)]
+        page_100 = [{"id": 2000 - i, "conclusion": "failure"} for i in range(100)]
+
+        def fake_gh(args: list[str]) -> str:
+            if args[:2] == ["run", "list"]:
+                return json.dumps(first_20)
+            if args[0] == "api" and "/workflows/" in args[1]:
+                # total_count 500 > 100 * max_pages(1), all skipped -> must fail closed!
+                return json.dumps({"total_count": 500, "workflow_runs": page_100})
+            return json.dumps(_make_jobs(loop_concl="skipped", safety_concl="skipped"))
+
+        res = evaluate_gate(
+            repo="o/r",
+            workflow="w.yml",
+            current_run_id="9999",
+            limit=20,
+            max_pages=1,
+            run_gh=fake_gh,
+            sleep_fn=lambda _: None,
+        )
+        self.assertFalse(res["allow"])
+        self.assertIn("gate_scan_exhausted_without_decisive_run", res["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

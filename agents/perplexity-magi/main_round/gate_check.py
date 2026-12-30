@@ -82,6 +82,7 @@ def evaluate_gate(
     current_run_id: str = "",
     allow_after_failure: bool = False,
     limit: int = 20,
+    max_pages: int = 10,
     retries: int = 3,
     run_gh: RunJsonFetcher = _default_run_gh,
     sleep_fn: Callable[[float], None] = time.sleep,
@@ -90,8 +91,9 @@ def evaluate_gate(
 ) -> dict[str, Any]:
     """Evaluate whether a new workflow run is safe to proceed.
 
-    Returns dict with keys: allow (bool), reason (str), checked_run_id (str|None),
-    skipped_runs (list[dict]).
+    Scans past skipped runs across paginated workflow history so an older unpushed
+    failure cannot age out behind repeated gate-blocked cron runs. Fails closed if
+    pagination hits max_pages before reaching a decisive run.
     """
     if allow_after_failure:
         return {
@@ -100,6 +102,65 @@ def evaluate_gate(
             "checked_run_id": None,
             "skipped_runs": [],
         }
+
+    def _check_batch(batch: list[dict[str, Any]], seen_ids: set[str], skipped: list[dict[str, str]]) -> dict[str, Any] | None:
+        for r in batch:
+            run_id = str(r.get("databaseId") or r.get("id") or "")
+            if not run_id or run_id in seen_ids:
+                continue
+            seen_ids.add(run_id)
+            if current_run_id and run_id == str(current_run_id):
+                continue
+            conclusion = str(r.get("conclusion") or "")
+            if conclusion == "success":
+                return {
+                    "allow": True,
+                    "reason": "prior_run_succeeded",
+                    "checked_run_id": run_id,
+                    "skipped_runs": skipped,
+                }
+
+            try:
+                raw_jobs = _call_with_retry(
+                    lambda rid=run_id: run_gh([
+                        "api", f"repos/{repo}/actions/runs/{rid}/jobs",
+                    ]),
+                    retries=retries,
+                    sleep_fn=sleep_fn,
+                )
+                jobs_payload = json.loads(raw_jobs)
+            except Exception as exc:
+                return {
+                    "allow": False,
+                    "reason": f"gh_jobs_lookup_failed_for_{run_id}:{exc}",
+                    "checked_run_id": run_id,
+                    "skipped_runs": skipped,
+                }
+
+            loop_started, safety_push_ok = _inspect_run_steps(
+                jobs_payload,
+                loop_step_prefixes=loop_step_prefixes,
+                safety_step_name=safety_step_name,
+            )
+            if not loop_started:
+                skipped.append({"run_id": run_id, "conclusion": conclusion, "skip_reason": "trading_loop_never_started"})
+                continue
+
+            if safety_push_ok:
+                return {
+                    "allow": True,
+                    "reason": f"prior_run_{conclusion}_but_safety_push_succeeded",
+                    "checked_run_id": run_id,
+                    "skipped_runs": skipped,
+                }
+
+            return {
+                "allow": False,
+                "reason": f"prior_run_{conclusion}_without_verified_safety_push",
+                "checked_run_id": run_id,
+                "skipped_runs": skipped,
+            }
+        return None
 
     try:
         raw_runs = _call_with_retry(
@@ -114,7 +175,7 @@ def evaluate_gate(
             retries=retries,
             sleep_fn=sleep_fn,
         )
-        runs = json.loads(raw_runs)
+        first_batch = json.loads(raw_runs)
     except Exception as exc:
         return {
             "allow": False,
@@ -123,58 +184,60 @@ def evaluate_gate(
             "skipped_runs": [],
         }
 
+    seen_ids: set[str] = set()
     skipped: list[dict[str, str]] = []
-    for r in runs:
-        run_id = str(r.get("databaseId") or "")
-        if current_run_id and run_id == str(current_run_id):
-            continue
-        conclusion = str(r.get("conclusion") or "")
-        if conclusion == "success":
-            return {
-                "allow": True,
-                "reason": "prior_run_succeeded",
-                "checked_run_id": run_id,
-                "skipped_runs": skipped,
-            }
+    decision = _check_batch(first_batch, seen_ids, skipped)
+    if decision is not None:
+        return decision
 
+    # Only paginate further when the first batch was completely full of skipped runs.
+    if len(first_batch) < limit:
+        return {
+            "allow": True,
+            "reason": "no_blocking_prior_run",
+            "checked_run_id": None,
+            "skipped_runs": skipped,
+        }
+
+    per_page = 100
+    exhausted_history = False
+    for page in range(1, max_pages + 1):
         try:
-            raw_jobs = _call_with_retry(
-                lambda rid=run_id: run_gh([
-                    "api", f"repos/{repo}/actions/runs/{rid}/jobs",
+            raw_page = _call_with_retry(
+                lambda pg=page: run_gh([
+                    "api",
+                    f"repos/{repo}/actions/workflows/{workflow}/runs?status=completed&per_page={per_page}&page={pg}",
                 ]),
                 retries=retries,
                 sleep_fn=sleep_fn,
             )
-            jobs_payload = json.loads(raw_jobs)
+            page_payload = json.loads(raw_page)
         except Exception as exc:
             return {
                 "allow": False,
-                "reason": f"gh_jobs_lookup_failed_for_{run_id}:{exc}",
-                "checked_run_id": run_id,
+                "reason": f"gh_paginated_runs_failed_page_{page}:{exc}",
+                "checked_run_id": None,
                 "skipped_runs": skipped,
             }
 
-        loop_started, safety_push_ok = _inspect_run_steps(
-            jobs_payload,
-            loop_step_prefixes=loop_step_prefixes,
-            safety_step_name=safety_step_name,
-        )
-        if not loop_started:
-            skipped.append({"run_id": run_id, "conclusion": conclusion, "skip_reason": "trading_loop_never_started"})
-            continue
+        page_runs = page_payload.get("workflow_runs") or []
+        total_count = page_payload.get("total_count")
+        decision = _check_batch(page_runs, seen_ids, skipped)
+        if decision is not None:
+            return decision
 
-        if safety_push_ok:
-            return {
-                "allow": True,
-                "reason": f"prior_run_{conclusion}_but_safety_push_succeeded",
-                "checked_run_id": run_id,
-                "skipped_runs": skipped,
-            }
+        if not page_runs or len(page_runs) < per_page:
+            exhausted_history = True
+            break
+        if isinstance(total_count, int) and page * per_page >= total_count:
+            exhausted_history = True
+            break
 
+    if not exhausted_history:
         return {
             "allow": False,
-            "reason": f"prior_run_{conclusion}_without_verified_safety_push",
-            "checked_run_id": run_id,
+            "reason": f"gate_scan_exhausted_without_decisive_run_after_{max_pages}_pages",
+            "checked_run_id": None,
             "skipped_runs": skipped,
         }
 
