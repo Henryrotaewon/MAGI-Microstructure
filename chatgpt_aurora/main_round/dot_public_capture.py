@@ -57,6 +57,12 @@ def url_for(venue, kind, market):
             "unapproved public market")
     if kind == "book":
         return HOST[venue] + ("/v1/orderbook?markets=" + market)
+    if isinstance(kind,str) and re.fullmatch(r"fx_prior_[0-9]{8}T[0-9]{6}Z",kind):
+        require(venue=="upbit" and market==FX_MARKET,"historical FX must use Upbit KRW-USDT")
+        from urllib.parse import urlencode
+        t=datetime.strptime(kind.removeprefix("fx_prior_"),"%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+        require(t.second==0,"historical cutoff must be minute-aligned")
+        return HOST[venue]+"/v1/candles/minutes/1?"+urlencode(dict(market=FX_MARKET,count=1,to=t.strftime("%Y-%m-%dT%H:%M:%SZ")))
     require(kind in ("fx","fx_eval") and market == FX_MARKET, "unapproved endpoint")
     return HOST[venue] + "/v1/candles/minutes/1?market=KRW-USDT&count=" + ("8" if kind=="fx_eval" else "3")
 

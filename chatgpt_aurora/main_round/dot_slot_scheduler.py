@@ -156,8 +156,10 @@ class ValuationShadowScheduler(Scheduler):
     The FX worker holds no scheduler/writer lease during network waiting.
     Only explicit non-scored domestic spot shadow is supported.
     """
+    from dot_valuation_fx import POLICY as policy
+
     def run_next(self,max_wait=180,*,expected_head=None):
-        from dot_valuation_fx import POLICY
+        POLICY=self.policy
         with self.lease():
             slots,pending,head,markets=self.inspect()
             if expected_head is not None:require(head==expected_head,"external head mismatch before slot write")
@@ -207,21 +209,33 @@ class ValuationShadowScheduler(Scheduler):
         trade/slot lease during HTTP. All raw polls persist as correction rows.
         Caller runs in a separate worker from trade and liquidation ticks.
         """
-        from dot_valuation_fx import POLICY
+        POLICY=self.policy
         pending=self.runner.pending_fx();results=[]
         require(all(v.get("policy")==POLICY for v in pending.values()),"legacy pending FX")
         if not pending:return results
+        from dot_fx_1251 import POLICY as PRIOR_POLICY,prior_kind
         for target,v in pending.items():
-            if self.clock()>timestamp(v["deadline"]):
+            if self.clock()>timestamp(v["deadline"]) and POLICY!=PRIOR_POLICY:
                 o,h=self.runner.hold_valuation_fx("eval-hold:"+target,target,self.clock())
                 results.append(dict(output=o,head=h))
         pending=self.runner.pending_fx()
         if not pending:return results
-        ref=self.capture(self.runner.archive,"upbit","fx_eval","KRW-USDT",timeout=4)
-        for target in pending:
-            # The durable raw response and actual receipt time are checked in replay.
+        # New policy makes per-reference historical queries only after expiry.
+        normal=[(target,v) for target,v in pending.items() if self.clock()<=timestamp(v["deadline"]) or POLICY!=PRIOR_POLICY]
+        historical=[(target,v) for target,v in pending.items() if (target,v) not in normal]
+        if normal:
+            ref=self.capture(self.runner.archive,"upbit","fx_eval","KRW-USDT",timeout=4)
+            for target,v in normal:
+                o,h=self.runner.poll_valuation_fx("eval-poll:"+target+":"+ref[7:],target,ref,self.clock())
+                results.append(dict(output=o,head=h))
+        for target,v in historical:
+            ref=self.capture(self.runner.archive,"upbit",prior_kind(timestamp(v["reference"])),"KRW-USDT",timeout=4)
             o,h=self.runner.poll_valuation_fx("eval-poll:"+target+":"+ref[7:],target,ref,self.clock())
             results.append(dict(output=o,head=h))
         return results
+
+class PriorValuationShadowScheduler(ValuationShadowScheduler):
+    """12:51: historical query after expiry, no terminal hold."""
+    from dot_fx_1251 import POLICY as policy
 
 if __name__=="__main__":main()

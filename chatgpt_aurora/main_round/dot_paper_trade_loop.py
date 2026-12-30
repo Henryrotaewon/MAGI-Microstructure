@@ -12,8 +12,9 @@ from preflight import D,SEED_KRW,require,dec
 from readiness_v2 import canonical
 from durable_spot import timestamp
 from round_entrypoint import checked_shadow
-from dot_slot_scheduler import HostMDDShadowScheduler,ValuationShadowScheduler
+from dot_slot_scheduler import HostMDDShadowScheduler,ValuationShadowScheduler,PriorValuationShadowScheduler
 from dot_valuation_fx import POLICY
+from dot_fx_1251 import POLICY as PRIOR_POLICY
 from dot_public_capture import capture_public,book as public_book
 from dot_spot_runtime import CapturedSpot
 
@@ -68,9 +69,9 @@ def inspect(root,metadata,head):
     return dict(score_eligible=False,mode=LABEL,head=verified,state=state,
                 verified_intents=fills,rank_mdd=report)
 
-def step(root,metadata,head,side,*,clock=now,capture=capture_public,valuation_v2=False):
+def step(root,metadata,head,side,*,clock=now,capture=capture_public,valuation_v2=False,valuation_v3=False):
     require(side in ("buy","sell"),"only explicit rehearsal actions")
-    w=checked_shadow(root,metadata,head);s=(ValuationShadowScheduler if valuation_v2 else HostMDDShadowScheduler)(root,w,clock=clock,
+    w=checked_shadow(root,metadata,head);s=(PriorValuationShadowScheduler if valuation_v3 else ValuationShadowScheduler if valuation_v2 else HostMDDShadowScheduler)(root,w,clock=clock,
                                                                  capture=capture,allow_one_holding=True)
     with s.lease():
         state,_=s.runner.replay(head)
@@ -81,7 +82,8 @@ def step(root,metadata,head,side,*,clock=now,capture=capture_public,valuation_v2
                 (side=="sell" and balances.get(("upbit","BTC"),D(0))==QTY),
                 "unexpected rehearsal inventory")
         pending=s.runner.pending_fx()
-        require(all(v.get("policy")==POLICY for v in pending.values()) if valuation_v2 else not pending,"legacy pending FX must be resolved or held")
+        policy=PRIOR_POLICY if valuation_v3 else POLICY if valuation_v2 else None
+        require(all(v.get("policy")==policy for v in pending.values()) if policy else not pending,"legacy pending FX must be resolved or held")
         signal=clock()
         require(w.starts<signal<w.ends,"outside rehearsal")
         digest=save_intent(root,dict(label=LABEL,market=MARKET,quantity=QTY,side=side,
@@ -93,8 +95,8 @@ def step(root,metadata,head,side,*,clock=now,capture=capture_public,valuation_v2
             # Check all asks conservatively; execution engine applies exact VWAP.
             require(QTY*max(p for p,_ in q.asks)*(1+D(".001"))<=MAX_BUY_KRW,"rehearsal budget exceeded")
         out,new=s.runner.fill("paper:"+digest,execution=ref,books=[ref],fx=None,quantity=QTY,
-                   side=side,signal=signal,observed=observed,reason="paper-intent:"+digest,expected_head=head,valuation_policy=POLICY if valuation_v2 else None)
-        settled=dict(pending=True,head=new) if valuation_v2 else s.settle("paper:"+digest,observed)
+                   side=side,signal=signal,observed=observed,reason="paper-intent:"+digest,expected_head=head,valuation_policy=policy)
+        settled=dict(pending=True,head=new) if policy else s.settle("paper:"+digest,observed)
         return dict(score_eligible=False,mode=LABEL,intent=digest,fill=out,fill_head=new,
                     settlement=settled,head=settled["head"])
 
@@ -102,7 +104,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("root");p.add_argument("--window",required=True);p.add_argument("--expected-head",required=True)
     p.add_argument("--rehearsal-side",choices=["buy","sell"])
-    p.add_argument("--valuation-v2",action="store_true");a=p.parse_args()
-    out=step(a.root,a.window,a.expected_head,a.rehearsal_side,valuation_v2=a.valuation_v2) if a.rehearsal_side else inspect(a.root,a.window,a.expected_head)
+    p.add_argument("--valuation-v2",action="store_true");p.add_argument("--valuation-v3",action="store_true");a=p.parse_args()
+    out=step(a.root,a.window,a.expected_head,a.rehearsal_side,valuation_v2=a.valuation_v2,valuation_v3=a.valuation_v3) if a.rehearsal_side else inspect(a.root,a.window,a.expected_head)
     print(canonical(out))
 if __name__=="__main__":main()

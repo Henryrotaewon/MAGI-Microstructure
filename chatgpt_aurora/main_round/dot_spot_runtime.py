@@ -16,6 +16,8 @@ from dot_public_capture import Archive, book as public_book, fx as public_fx
 from dot_fx_grace import grace_fx, FX_GRACE
 from dot_valuation_fx import POLICY as VALUATION_POLICY, deadline as valuation_deadline, select as valuation_select
 
+from dot_fx_1251 import POLICY as PRIOR_POLICY, select as prior_select
+
 OBSERVATION_LAG = timedelta(seconds=5)
 SCORE_ELIGIBLE = False
 # Public KRW-market minimum: https://docs.upbit.com/kr/docs/krw-market-info
@@ -118,6 +120,7 @@ class CapturedSpot:
             require(target in pending and isinstance(pending[target],dict),"unknown or resolved valuation FX target")
             reference=pending[target]["reference"];deadline=valuation_deadline(reference)
             if command=="valuation_fx_hold":
+                require(pending[target]["policy"]==VALUATION_POLICY,"12:51 policy prohibits final hold")
                 require(at>deadline,"valuation grace not yet exceeded")
                 del pending[target]
                 return normalize(dict(target=target,reference=reference,deadline=deadline,
@@ -126,10 +129,12 @@ class CapturedSpot:
                     score_eligible=False))
             require(at>=reference,"poll before mark")
             # Raw response receipts, not write time, determine eligibility.
-            selected=valuation_select(self.archive,p["primary"],reference,at,p.get("fallback"))
+            policy=pending[target]["policy"]
+            selected=(prior_select(self.archive,p["primary"],reference,at,"valuation",fallback=p.get("fallback"))
+                      if policy==PRIOR_POLICY else valuation_select(self.archive,p["primary"],reference,at,p.get("fallback")))
             if selected is None:
                 return normalize(dict(target=target,reference=reference,polled=at,
-                    fx_status="pending",fx_policy=VALUATION_POLICY,score_eligible=False))
+                    fx_status="pending",fx_policy=policy,score_eligible=False))
             require(selected["primary_failure"]=="" or selected["evidence"]==p.get("fallback"),"invalid fallback")
             # Bithumb remains an unvalidated live adapter. Only Upbit operationally.
             require(not selected["primary_failure"],"fallback feed not validated for this runner")
@@ -162,7 +167,7 @@ class CapturedSpot:
         if version is None:
             require(not pending,"pending FX must be finalized before new events")
         else:
-            require(version==VALUATION_POLICY and all(isinstance(v,dict) for v in pending.values()),"mixed pending policy")
+            require(version in (VALUATION_POLICY,PRIOR_POLICY) and all(isinstance(v,dict) and v["policy"]==version for v in pending.values()),"mixed pending policy")
             require(p["fx"] is None,"valuation v2 accepts delayed evaluation only; execution remains KRW")
         out=self._apply(b,slots,command,p,at)
         if p["fx"] is None:
@@ -259,8 +264,8 @@ class CapturedSpot:
                 statuses.append((p["id"],status))
             report,mdd=nav_snapshots(self.window,obs,complete=complete,fills=fills,allow_pending_fx=True)
             samples=[dict(r,id=id,fx_status=status) for r,(id,status) in zip(report,statuses)]
-            versioned=any(r["body"]["payload"].get("inputs",{}).get("valuation_policy")==VALUATION_POLICY for r in rows)
-            details=dict(valuation_policy=VALUATION_POLICY) if versioned else {}
+            versions=[r["body"]["payload"].get("inputs",{}).get("valuation_policy") for r in rows]
+            details=dict(valuation_policy=PRIOR_POLICY) if PRIOR_POLICY in versions else (dict(valuation_policy=VALUATION_POLICY) if VALUATION_POLICY in versions else {})
             return dict(score_eligible=False,rank_mdd_pct=mdd,samples=samples,**details,
                         held_count=sum(s=="pending_hold" for _,s in statuses),
                         pending_count=sum(s=="pending" for _,s in statuses),
