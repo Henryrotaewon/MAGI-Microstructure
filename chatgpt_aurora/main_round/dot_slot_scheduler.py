@@ -20,7 +20,10 @@ from durable_spot import timestamp
 REHEARSAL="SHADOW_CASH_ONLY_NO_HOST_APPROVAL"
 def now():return datetime.now(timezone.utc)
 
-def validate_window(window):
+def validate_window(window,gate=None):
+    if gate is not None:
+        from host_runtime_gate import Gate
+        require(isinstance(gate,Gate),"typed official gate required");gate.validate(window);return
     require(window.approval_ref==REHEARSAL,"only explicit non-scored shadow window")
     require(all(window.ends<=w.starts or window.starts>=w.ends for w in schedule()),"official round windows prohibited")
 
@@ -31,9 +34,9 @@ def sleep_until(at,clock=now,sleep=time.sleep,max_wait=None):
         sleep(min(wait,1.0));wait=(at-clock()).total_seconds()
 
 class Scheduler:
-    def __init__(self,root,window,*,clock=now,sleep=time.sleep,capture=capture_public,allow_one_holding=False):
-        validate_window(window)
-        self.runner=CapturedSpot(root,window)
+    def __init__(self,root,window,*,clock=now,sleep=time.sleep,capture=capture_public,allow_one_holding=False,gate=None):
+        validate_window(window,gate)
+        self.runner=CapturedSpot(root,window,gate=gate)
         self.root=Path(root);self.window=window
         self.clock=clock;self.sleep=sleep;self.capture=capture;self.allow_one_holding=allow_one_holding
 

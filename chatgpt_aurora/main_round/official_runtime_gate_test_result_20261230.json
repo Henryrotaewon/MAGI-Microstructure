@@ -1,0 +1,12 @@
+{
+  "asof_kst": "2026-12-30T20:51:00+09:00",
+  "new_gate_tests": 4,
+  "passed": 4,
+  "full_total": 307,
+  "full_passed": 307,
+  "skipped": 0,
+  "official_v4_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "activation_manifest_present": false,
+  "score_eligible": false,
+  "non_scored_rehearsal_run": 52743376250
+}

@@ -25,9 +25,13 @@ SCORE_ELIGIBLE = False
 MIN_ORDER_KRW = D("5000")
 
 class CapturedSpot:
-    def __init__(self, directory, window):
+    def __init__(self, directory, window, *, gate=None):
         root=Path(directory)
-        require(root.name==f"aurora-shadow-r{window.number}", "shadow-only path required")
+        if gate is not None:
+            from host_runtime_gate import Gate
+            require(isinstance(gate,Gate),"typed official gate required");gate.validate(window)
+        require(root.name==(f"aurora-paper-r{window.number}" if gate else f"aurora-shadow-r{window.number}"), "shadow-only path required or gated PAPER round")
+        self.gate=gate
         root.mkdir(parents=True,exist_ok=True)
         self.archive=Archive(root/"raw")
         self.journal=CandidateJournal(root/f"aurora-candidate-r{window.number}.jsonl",window)
@@ -90,7 +94,11 @@ class CapturedSpot:
         if command=="snapshot":
             slot=timestamp(p["slot"]); key=(p["kind"],slot)
             require(key in self.due(at) and key not in slots,"invalid/duplicate slot")
-            require(timedelta(0)<=at-slot<=OBSERVATION_LAG,"snapshot was not observed on time")
+            late_open=p.get("late_open_cash",False)
+            if late_open:
+                require(self.gate is not None and key[0]=="start" and at>slot+OBSERVATION_LAG and not quotes and
+                    b.balance("upbit","KRW")==SEED_KRW and not b.rows,"invalid late opening cash evidence")
+            else:require(timedelta(0)<=at-slot<=OBSERVATION_LAG,"snapshot was not observed on time")
             # All book captures must be after the scheduled slot, not cached.
             require(all(aware(self.archive.read(ref).requested)>=slot for ref in p["books"]),
                     "scheduled snapshot used pre-slot request")
@@ -98,7 +106,9 @@ class CapturedSpot:
             marked=self._mark(b,quotes,p["fx"],at)
             if key[0]=="start":require(dec(marked["nav_krw"])==SEED_KRW,"incorrect opening equity")
             slots.add(key)
-            return dict(marked,kind=key[0],slot=slot.isoformat(),observed=at.isoformat(),score_eligible=False)
+            result=dict(marked,kind=key[0],slot=slot.isoformat(),observed=at.isoformat(),score_eligible=False)
+            if late_open:result["late_open_cash"]=True
+            return result
         require(command=="fill" and at<w.ends,"trade at/after end or unknown command")
         risk=p.get("risk_reduction",False)
         require(type(risk) is bool,"invalid risk flag")
@@ -229,8 +239,9 @@ class CapturedSpot:
                             dict(id=id,command=command,inputs=inputs,output=output))
             return output,head
 
-    def snapshot(self,id,kind,slot,observed,*,signal,books,fx,valuation_policy=None,expected_head=None):
+    def snapshot(self,id,kind,slot,observed,*,signal,books,fx,valuation_policy=None,expected_head=None,late_open_cash=False):
         p=dict(kind=kind,slot=slot,signal=signal,books=books,fx=fx)
+        if late_open_cash:p["late_open_cash"]=True
         if valuation_policy is not None:p["valuation_policy"]=valuation_policy
         return self._submit(id,"snapshot",p,observed,expected_head=expected_head)
 

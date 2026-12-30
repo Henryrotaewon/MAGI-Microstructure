@@ -85,7 +85,7 @@ class Publisher:
         self.local=githead(self.co)
         return dict(commit=self.publish_pending(),journal_head=manifest["journal_head"],changed=True)
 
-def restore(checkout,branch,destination):
+def restore(checkout,branch,destination,gate=None):
     """Read-back verified remote Git, file hashes, and independent economic replay."""
     checkout=Path(checkout);dest=Path(destination)
     require(branch.startswith(BRANCH_PREFIX) and run(checkout,"branch","--show-current").stdout.strip()==branch,"wrong checkpoint branch")
@@ -97,5 +97,5 @@ def restore(checkout,branch,destination):
     require(actual==m["files"],"checkpoint file mismatch")
     shutil.copytree(src,dest)
     w=read(dest/"window.json");window=RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"])
-    r=CapturedSpot(dest/f"aurora-shadow-r{window.number}",window);r.replay(m["journal_head"])
+    r=CapturedSpot(dest/(f"aurora-paper-r{window.number}" if gate else f"aurora-shadow-r{window.number}"),window,gate=gate);r.replay(m["journal_head"])
     return m

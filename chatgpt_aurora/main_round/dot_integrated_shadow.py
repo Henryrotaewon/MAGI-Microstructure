@@ -52,6 +52,10 @@ class GapAwareScheduler(PriorValuationShadowScheduler):
             if at<slot:return dict(next_slot=slot,head=head,score_eligible=False)
             id="slot:"+kind+":"+slot.isoformat()
             refs=[]
+            if kind=="start" and at>slot+OBSERVATION_LAG and self.runner.gate:
+                mark,h=self.runner.snapshot(id,kind,slot,at,signal=slot-timedelta(microseconds=1),
+                    books=[],fx=None,valuation_policy=POLICY,expected_head=head,late_open_cash=True)
+                return dict(mark=mark,head=h,score_eligible=False)
             try:
                 require(at<=slot+OBSERVATION_LAG,"missed book acquisition deadline")
                 for market in markets:
@@ -249,14 +253,12 @@ class Strategy:
         return self.hourly(inv,cutoff)
 
 class Controller:
-    def __init__(self,root,window,anchor,*,clock=now,capture=capture_public,checkout=None,branch=None):
-        validate_window(window);self.root=Path(root);self.clock=clock
-        self.scheduler=GapAwareScheduler(root,window,clock=clock,capture=capture,allow_one_holding=True)
+    def __init__(self,root,window,anchor,*,clock=now,capture=capture_public,checkout=None,branch=None,gate=None):
+        validate_window(window,gate);self.root=Path(root);self.clock=clock
+        self.scheduler=GapAwareScheduler(root,window,clock=clock,capture=capture,allow_one_holding=True,gate=gate)
         self.publisher=None;self.remote_safe=threading.Event();self.remote_result=None
-        if checkout is not None:
-            from dot_remote_checkpoint import Publisher
-            self.publisher=Publisher(checkout,branch,self.root.parent,self.scheduler.runner)
-        else:self.remote_safe.set()
+        self.checkout=checkout;self.branch=branch
+        if checkout is None:self.remote_safe.set()
         self.strategy=Strategy(self.scheduler.runner,clock=clock,capture=capture,allow_entry=self.remote_safe.is_set)
         self.anchor=anchor;self.stop=threading.Event();self.lock=threading.Lock();self.failures=[];self.next_slot=None
     def log(self,kind,**info):
@@ -279,8 +281,11 @@ class Controller:
                 self.failures.append(name+":"+type(e).__name__+":"+str(e));self.log(name+"_error",reason=self.failures[-1])
             self.stop.wait(interval)
     def checkpoint(self):
-        if not self.publisher:return None
+        if self.checkout is None:return None
         self.remote_safe.clear()
+        if self.publisher is None:
+            from dot_remote_checkpoint import Publisher
+            self.publisher=Publisher(self.checkout,self.branch,self.root.parent,self.scheduler.runner)
         out=self.publisher.checkpoint();self.remote_result=out;self.remote_safe.set()
         return out
     def run(self,seconds):
@@ -290,8 +295,7 @@ class Controller:
             self.scheduler.runner.replay(self.anchor)
             self.log("start",anchor=self.anchor)
             tasks=[("slot",self.scheduler.run_next,.15),("fx",self.scheduler.poll_once,2),("strategy",self.strategy.tick,1)]
-            if self.publisher:
-                self.checkpoint()
+            if self.checkout is not None:
                 tasks.append(("checkpoint",self.checkpoint,15))
             workers=[threading.Thread(target=self.task,args=a,daemon=True) for a in tasks]
             for th in workers:th.start()
@@ -299,7 +303,7 @@ class Controller:
             for th in workers:th.join(80)
             require(not any(th.is_alive() for th in workers),"worker incomplete; no checkpoint")
             state,h=self.scheduler.runner.replay()
-            if self.publisher:
+            if self.checkout is not None:
                 final=self.checkpoint()
                 require(final["journal_head"]==h,"checkpoint handoff anchor mismatch")
             verification=self.strategy.verify_intents(h)
