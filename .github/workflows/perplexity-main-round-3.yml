@@ -1,0 +1,83 @@
+name: Perplexity Main Round 3
+
+# Auto-starts strictly at 2027-01-19 09:00 KST (2027-01-19T00:00:00Z).
+# Active trading ends at 2027-01-26 09:00 KST (2027-01-26T00:00:00Z), and the
+# settlement grace window stays open until 2027-01-26 12:00 KST (03:00 UTC).
+# Uses an independent 5,000,000 KRW ledger (round3_ledger.json) on branch
+# main-round-3-state-perplexity. Rounds 1-2 and preliminary state are NEVER touched.
+on:
+  schedule:
+    - cron: "0,30 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "window_check"
+        required: false
+        default: "window_check"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: perplexity-main-round-3
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check Round 3 runner window (2027-01-19 09:00 ~ 2027-01-26 12:00 KST)
+        id: window
+        run: |
+          NOW=$(date -u +%s)
+          START=$(date -u -d '2027-01-19T00:00:00Z' +%s)
+          END=$(date -u -d '2027-01-26T03:00:00Z' +%s)
+          if [ "$NOW" -ge "$START" ] && [ "$NOW" -lt "$END" ]; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          ref: main
+          path: code
+
+      - uses: actions/setup-python@v5
+        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          python-version: "3.11"
+
+      - name: Check Round 3 window status (manual dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: python3 -m main_round.main_round_runner --workdir "$PWD/state" --round 3 --check-only
+
+      - name: Prepare main-round-3-state-perplexity branch (only inside Round 3 window)
+        if: steps.window.outputs.active == 'true'
+        working-directory: code
+        run: |
+          if git ls-remote --exit-code --heads origin main-round-3-state-perplexity >/dev/null 2>&1; then
+            git worktree add ../state main-round-3-state-perplexity || git fetch origin main-round-3-state-perplexity && git worktree add -B main-round-3-state-perplexity ../state FETCH_HEAD
+          else
+            git worktree add --orphan -b main-round-3-state-perplexity ../state
+          fi
+
+      - name: Run Main Round 3 tick and commit append-only ledger
+        if: steps.window.outputs.active == 'true'
+        env:
+          PYTHONPATH: ${{ github.workspace }}/code/agents/perplexity-magi
+        run: |
+          python3 -m main_round.main_round_runner --workdir "$PWD/state" --round 3
+          cd state
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "perplexity-magi-bot"
+            git config user.email "noreply@perplexity.ai"
+            git add round3_ledger.json
+            git commit -m "main-round-3: ledger snapshot $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push origin main-round-3-state-perplexity
+          fi

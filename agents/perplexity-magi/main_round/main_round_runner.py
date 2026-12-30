@@ -24,7 +24,7 @@ from typing import Any, Callable
 
 import strategy as magi_strategy
 
-from .ledger import AppendOnlyLedger, QuoteRecord, compute_ranking_mdd
+from .ledger import AppendOnlyLedger, QuoteRecord, compute_ranking_mdd, validate_quote
 from .live_feed import (
     fetch_fx_candidates_with_failover,
     fetch_upbit_hourly_candles,
@@ -47,7 +47,19 @@ ACTIVE_ROUND = ROUNDS[0]  # Main Round 1: 2027-01-03 09:00 ~ 2027-01-10 09:00 KS
 SETTLEMENT_GRACE_HOURS = 3  # Keep runner open until 12:00 KST on end day for ROUND_END_0900 & FX settlement
 ROUND_END_FLATTEN_MINUTES = 35  # Flatten open spot positions from 08:25/08:30 KST cron slot; no new entries
 LATE_CAPTURE_THRESHOLD_SECONDS = 300  # >5m after scheduled boundary marks late_capture=True
+MAX_CLOCK_SKEW_RETRIES = 2  # Re-fetch quote if exchange_ts > decision_ts (total attempts = 3)
 QTY_STEP = Decimal("0.00000001")
+
+
+def get_round_spec(round_number: int):
+    for r in ROUNDS:
+        if r.round_number == round_number:
+            return r
+    raise ValueError(f"unknown round number: {round_number} (expected 1, 2, or 3)")
+
+
+def _state_filename_for_round(round_number: int) -> str:
+    return f"round{round_number}_ledger.json"
 
 ENABLED_SPOT_SYMBOLS: tuple[str, ...] = ("KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-XRP")
 EXCLUDED_SCOPE: tuple[str, ...] = (
@@ -146,12 +158,12 @@ def classify_snapshot_kind(now_kst: datetime, already_slots: set[str]) -> tuple[
     return None, None
 
 
-def _load_state(path: Path) -> tuple[AppendOnlyLedger, dict[str, Any]]:
+def _load_state(path: Path, round_spec=ACTIVE_ROUND) -> tuple[AppendOnlyLedger, dict[str, Any]]:
     if not path.exists():
         ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
         ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
         meta: dict[str, Any] = {
-            "round": ACTIVE_ROUND.round_number,
+            "round": round_spec.round_number,
             "rule_version": RULE_VERSION,
             "enabled_symbols": list(ENABLED_SPOT_SYMBOLS),
             "excluded_scope": list(EXCLUDED_SCOPE),
@@ -159,6 +171,7 @@ def _load_state(path: Path) -> tuple[AppendOnlyLedger, dict[str, Any]]:
             "pending_fx_slots": [],
             "positions": {},  # symbol -> {entry_price, peak_price, opened_ts, qty}
             "post_fill_seq": 0,
+            "fx_errors": [],
         }
         return ledger, meta
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -176,6 +189,7 @@ def _load_state(path: Path) -> tuple[AppendOnlyLedger, dict[str, Any]]:
     meta.setdefault("pending_fx_slots", [])
     meta.setdefault("positions", {})
     meta.setdefault("post_fill_seq", 0)
+    meta.setdefault("fx_errors", [])
     return ledger, meta
 
 
@@ -232,9 +246,25 @@ def _record_valuation_slot(
     delay_seconds: int = 0,
     scheduled_kst: str | None = None,
 ) -> dict[str, Any]:
-    """Record a valuation slot; if PROVISIONAL, store in pending_fx_slots for retry."""
-    fx_candles, outage = fx_fetcher(ref_ts)
-    now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
+    """Record a valuation slot; if FX fetch fails or is pending, record PROVISIONAL for retry."""
+    fx_error: str | None = None
+    try:
+        fx_candles, outage = fx_fetcher(ref_ts)
+    except Exception as exc:
+        fx_candles = []
+        fx_error = f"{type(exc).__name__}:{str(exc)[:180]}"
+        outage = f"fx_fetch_error:{fx_error}"
+        meta.setdefault("fx_errors", []).append({
+            "slot_key": slot_key,
+            "kind": kind,
+            "ref_ts": str(ref_ts),
+            "at_ts": str(now_ts),
+            "error": fx_error,
+        })
+
+    if fx_candles:
+        now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
+
     ev = ledger.record_valuation_fx_event(
         kind=kind,
         ref_ts=ref_ts,
@@ -285,6 +315,7 @@ def _record_valuation_slot(
         "late_capture": late_capture,
         "delay_seconds": delay_seconds,
         "outage_failover_used": bool(outage),
+        "fx_error": fx_error,
         "seq": ev.get("seq"),
     }
 
@@ -305,8 +336,32 @@ def _settle_pending_fx_slots(
     for slot in pending_before:
         ref_ts = Decimal(slot["ref_ts"])
         nav_krw = Decimal(slot["nav_krw"])
-        fx_candles, outage = fx_fetcher(ref_ts)
-        now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
+        try:
+            fx_candles, outage = fx_fetcher(ref_ts)
+        except Exception as exc:
+            err = f"{type(exc).__name__}:{str(exc)[:180]}"
+            meta.setdefault("fx_errors", []).append({
+                "slot_key": slot["slot_key"],
+                "kind": slot["kind"],
+                "ref_ts": str(ref_ts),
+                "at_ts": str(now_ts),
+                "error": err,
+                "phase": "retry_settle",
+            })
+            still_pending.append(slot)
+            results.append({
+                "slot_key": slot["slot_key"],
+                "kind": slot["kind"],
+                "fx_status": "PROVISIONAL",
+                "fx_candle_role": "none",
+                "outage_failover_used": False,
+                "fx_error": err,
+                "seq": None,
+            })
+            continue
+
+        if fx_candles:
+            now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
         ev = ledger.record_valuation_fx_event(
             kind=slot["kind"],
             ref_ts=ref_ts,
@@ -334,6 +389,44 @@ def _settle_pending_fx_slots(
     return results
 
 
+def _fetch_and_validate_quote_with_skew_retry(
+    symbol: str,
+    side: str,
+    *,
+    signal_ts: Decimal,
+    now_ts: Decimal,
+    orderbook_fetcher: OrderbookFetcher,
+    is_exit: bool,
+    max_retries: int = MAX_CLOCK_SKEW_RETRIES,
+) -> tuple[QuoteRecord | None, Decimal, dict[str, Any] | None, int]:
+    """Fetch a fresh quote and retry if exchange_ts leads runner clock (quote_exchange_ts_in_future)."""
+    last_quote: QuoteRecord | None = None
+    last_dec_ts = now_ts
+    last_check: dict[str, Any] | None = None
+    attempts = 0
+    for attempt in range(max_retries + 1):
+        attempts = attempt + 1
+        quotes = orderbook_fetcher([symbol], side)
+        if not quotes:
+            return None, last_dec_ts, None, attempts
+        q = quotes[0]
+        dec_ts = max(q.received_ts + Decimal("0.001"), now_ts)
+        check = validate_quote(
+            q,
+            signal_ts=signal_ts,
+            decision_ts=dec_ts,
+            enforce_max_age=not is_exit,
+        )
+        last_quote = q
+        last_dec_ts = dec_ts
+        last_check = check
+        if check["ok"]:
+            return q, dec_ts, check, attempts
+        if "quote_exchange_ts_in_future" not in check["reasons"]:
+            return q, dec_ts, check, attempts
+    return last_quote, last_dec_ts, last_check, attempts
+
+
 def _execute_strategy_cycle(
     ledger: AppendOnlyLedger,
     meta: dict[str, Any],
@@ -344,12 +437,17 @@ def _execute_strategy_cycle(
     hourly_fetcher: HourlyFetcher,
     fx_fetcher: FxFetcher,
     round_spec=ACTIVE_ROUND,
+    state_path: Path | None = None,
 ) -> list[dict[str, Any]]:
-    """Evaluate `strategy.py` momentum signals and execute spot fills with POST_FILL snapshots."""
+    """Evaluate `strategy.py` momentum signals and execute spot fills with immediate persistence."""
     actions: list[dict[str, Any]] = []
     positions: dict[str, dict[str, str]] = meta.setdefault("positions", {})
     flatten_cutoff = round_spec.end_kst - timedelta(minutes=ROUND_END_FLATTEN_MINUTES)
     force_flatten = now_utc >= flatten_cutoff
+
+    def _persist() -> None:
+        if state_path is not None:
+            _save_state(state_path, ledger, meta)
 
     # Refresh current bid quotes for valuation & exit decisions
     bid_list = orderbook_fetcher(list(ENABLED_SPOT_SYMBOLS), "sell")
@@ -357,6 +455,8 @@ def _execute_strategy_cycle(
     bid_prices = {sym: q.price for sym, q in bid_map.items()}
 
     # 1. Exits (hard stop, trailing stop, max hold, or round-end flatten)
+    # Rule 2-5: the 5-second age cap applies to NEW ENTRIES only; exits are executed
+    # with a fresh quote and their quote_age_s is recorded on the ledger.
     for sym in list(positions.keys()):
         base = sym.split("-", 1)[1]
         held_qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
@@ -385,28 +485,105 @@ def _execute_strategy_cycle(
 
         if reason is not None:
             sig_ts = now_ts
-            fresh_bids = orderbook_fetcher([sym], "sell")
-            if not fresh_bids:
+            sell_q, dec_ts, q_check, attempts = _fetch_and_validate_quote_with_skew_retry(
+                sym,
+                "sell",
+                signal_ts=sig_ts,
+                now_ts=now_ts,
+                orderbook_fetcher=orderbook_fetcher,
+                is_exit=True,
+            )
+            if sell_q is None:
+                ledger.record_trade_rejection(
+                    symbol=sym,
+                    side="sell",
+                    is_exit=True,
+                    reasons=["no_exit_quote_returned"],
+                    signal_ts=sig_ts,
+                    decision_ts=dec_ts,
+                    note=f"exit reason={reason}; attempts={attempts}",
+                )
+                _persist()
+                actions.append({
+                    "action": "SKIPPED",
+                    "symbol": sym,
+                    "side": "sell",
+                    "reason": reason,
+                    "skip_reasons": ["no_exit_quote_returned"],
+                    "attempts": attempts,
+                })
                 continue
-            sell_q = fresh_bids[0]
+
+            if q_check is not None and not q_check["ok"]:
+                ledger.record_trade_rejection(
+                    symbol=sym,
+                    side="sell",
+                    is_exit=True,
+                    reasons=q_check["reasons"],
+                    signal_ts=sig_ts,
+                    decision_ts=dec_ts,
+                    quote=sell_q,
+                    quote_age_s=q_check["quote_age_s"],
+                    note=f"exit reason={reason}; attempts={attempts}",
+                )
+                _persist()
+                actions.append({
+                    "action": "SKIPPED",
+                    "symbol": sym,
+                    "side": "sell",
+                    "reason": reason,
+                    "skip_reasons": list(q_check["reasons"]),
+                    "quote_age_s": str(q_check["quote_age_s"]),
+                    "attempts": attempts,
+                })
+                continue
+
             # Respect 10% cap per orderbook level
             max_cap_qty = floor_to_step(sell_q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
             qty = min(held_qty, max_cap_qty)
             if qty <= Decimal("0"):
                 continue
-            dec_ts = max(sell_q.received_ts + Decimal("0.001"), now_ts)
-            fill = ledger.execute_spot_trade(
-                quote=sell_q,
-                qty=qty,
-                signal_ts=sig_ts,
-                decision_ts=dec_ts,
-                base_asset=base,
-            )
+
+            try:
+                fill = ledger.execute_spot_trade(
+                    quote=sell_q,
+                    qty=qty,
+                    signal_ts=sig_ts,
+                    decision_ts=dec_ts,
+                    base_asset=base,
+                    is_exit=True,
+                )
+            except ValueError as exc:
+                ledger.record_trade_rejection(
+                    symbol=sym,
+                    side="sell",
+                    is_exit=True,
+                    reasons=[str(exc)],
+                    signal_ts=sig_ts,
+                    decision_ts=dec_ts,
+                    quote=sell_q,
+                    quote_age_s=q_check["quote_age_s"] if q_check else None,
+                    note=f"exit reason={reason}; attempts={attempts}",
+                )
+                _persist()
+                actions.append({
+                    "action": "SKIPPED",
+                    "symbol": sym,
+                    "side": "sell",
+                    "reason": reason,
+                    "skip_reasons": [str(exc)],
+                    "attempts": attempts,
+                })
+                continue
+
             remaining = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
             if remaining <= Decimal("0"):
                 positions.pop(sym, None)
             else:
                 pos["qty"] = str(remaining)
+
+            # Save immediately after each fill before valuation/FX can fail
+            _persist()
 
             bid_prices[sym] = sell_q.price
             nav_after = _compute_spot_nav_krw(ledger, bid_prices)
@@ -421,12 +598,14 @@ def _execute_strategy_cycle(
                 nav_krw=nav_after,
                 fx_fetcher=fx_fetcher,
             )
+            _persist()
             actions.append({
                 "action": "SELL",
                 "symbol": sym,
                 "reason": reason,
                 "qty": fill["qty"],
                 "price": fill["price"],
+                "quote_age_s": fill["quote_age_s"],
                 "post_fill_snapshot": snap_res,
             })
 
@@ -470,31 +649,107 @@ def _execute_strategy_cycle(
             continue
 
         sig_ts = now_ts
-        fresh_asks = orderbook_fetcher([sym], "buy")
-        if not fresh_asks:
+        buy_q, dec_ts, q_check, attempts = _fetch_and_validate_quote_with_skew_retry(
+            sym,
+            "buy",
+            signal_ts=sig_ts,
+            now_ts=now_ts,
+            orderbook_fetcher=orderbook_fetcher,
+            is_exit=False,
+        )
+        if buy_q is None:
+            ledger.record_trade_rejection(
+                symbol=sym,
+                side="buy",
+                is_exit=False,
+                reasons=["no_entry_quote_returned"],
+                signal_ts=sig_ts,
+                decision_ts=dec_ts,
+                note=f"momentum_entry; attempts={attempts}",
+            )
+            _persist()
+            actions.append({
+                "action": "SKIPPED",
+                "symbol": sym,
+                "side": "buy",
+                "reason": "momentum_entry",
+                "skip_reasons": ["no_entry_quote_returned"],
+                "attempts": attempts,
+            })
             continue
-        buy_q = fresh_asks[0]
+
+        if q_check is not None and not q_check["ok"]:
+            ledger.record_trade_rejection(
+                symbol=sym,
+                side="buy",
+                is_exit=False,
+                reasons=q_check["reasons"],
+                signal_ts=sig_ts,
+                decision_ts=dec_ts,
+                quote=buy_q,
+                quote_age_s=q_check["quote_age_s"],
+                note=f"momentum_entry; attempts={attempts}",
+            )
+            _persist()
+            actions.append({
+                "action": "SKIPPED",
+                "symbol": sym,
+                "side": "buy",
+                "reason": "momentum_entry",
+                "skip_reasons": list(q_check["reasons"]),
+                "quote_age_s": str(q_check["quote_age_s"]),
+                "attempts": attempts,
+            })
+            continue
+
         raw_qty = floor_to_step(budget_krw / buy_q.price, QTY_STEP)
         max_cap_qty = floor_to_step(buy_q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
         qty = min(raw_qty, max_cap_qty)
         if qty <= Decimal("0") or (qty * buy_q.price) < Decimal(str(magi_strategy.MIN_ORDER_KRW)):
             continue
 
-        dec_ts = max(buy_q.received_ts + Decimal("0.001"), now_ts)
         base = sym.split("-", 1)[1]
-        fill = ledger.execute_spot_trade(
-            quote=buy_q,
-            qty=qty,
-            signal_ts=sig_ts,
-            decision_ts=dec_ts,
-            base_asset=base,
-        )
+        try:
+            fill = ledger.execute_spot_trade(
+                quote=buy_q,
+                qty=qty,
+                signal_ts=sig_ts,
+                decision_ts=dec_ts,
+                base_asset=base,
+                is_exit=False,
+            )
+        except ValueError as exc:
+            ledger.record_trade_rejection(
+                symbol=sym,
+                side="buy",
+                is_exit=False,
+                reasons=[str(exc)],
+                signal_ts=sig_ts,
+                decision_ts=dec_ts,
+                quote=buy_q,
+                quote_age_s=q_check["quote_age_s"] if q_check else None,
+                note=f"momentum_entry; attempts={attempts}",
+            )
+            _persist()
+            actions.append({
+                "action": "SKIPPED",
+                "symbol": sym,
+                "side": "buy",
+                "reason": "momentum_entry",
+                "skip_reasons": [str(exc)],
+                "attempts": attempts,
+            })
+            continue
+
         positions[sym] = {
             "entry_price": str(buy_q.price),
             "peak_price": str(buy_q.price),
             "opened_ts": str(dec_ts),
             "qty": str(qty),
         }
+        # Save immediately after each fill before valuation/FX can fail
+        _persist()
+
         bid_ref = bid_prices.get(sym, buy_q.price)
         nav_after = _compute_spot_nav_krw(ledger, {**bid_prices, sym: bid_ref})
         meta["post_fill_seq"] = int(meta.get("post_fill_seq", 0)) + 1
@@ -508,12 +763,14 @@ def _execute_strategy_cycle(
             nav_krw=nav_after,
             fx_fetcher=fx_fetcher,
         )
+        _persist()
         actions.append({
             "action": "BUY",
             "symbol": sym,
             "reason": "momentum_entry",
             "qty": fill["qty"],
             "price": fill["price"],
+            "quote_age_s": fill["quote_age_s"],
             "post_fill_snapshot": snap_res,
         })
 
@@ -553,8 +810,8 @@ def run_once(
     )
     _h_fetch: HourlyFetcher = hourly_fetcher or (lambda sym: fetch_upbit_hourly_candles(sym))
 
-    state_path = workdir / "round1_ledger.json"
-    ledger, meta = _load_state(state_path)
+    state_path = workdir / _state_filename_for_round(round_spec.round_number)
+    ledger, meta = _load_state(state_path, round_spec=round_spec)
 
     # Step 1: Settle any previously PROVISIONAL FX evaluations first
     settled_pending = _settle_pending_fx_slots(ledger, meta, now_ts=now_ts, fx_fetcher=_fx_fetch)
@@ -579,6 +836,7 @@ def run_once(
                 delay_seconds=delay_s,
                 scheduled_kst=scheduled_kst.isoformat(),
             )
+            _save_state(state_path, ledger, meta)
 
     # Step 2: Execute strategy trades ONLY inside active trading window
     trade_actions: list[dict[str, Any]] = []
@@ -592,6 +850,7 @@ def run_once(
             hourly_fetcher=_h_fetch,
             fx_fetcher=_fx_fetch,
             round_spec=round_spec,
+            state_path=state_path,
         )
 
     # Step 3: Capture ALL missing due mandatory slots (including late/backfilled slots & ROUND_END_0900)
@@ -644,31 +903,35 @@ def run_once(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Perplexity MAGI Main Round 1 scheduled runner.")
+    ap = argparse.ArgumentParser(description="Perplexity MAGI Main Round scheduled runner.")
     ap.add_argument("--workdir", required=True)
+    ap.add_argument("--round", type=int, choices=[1, 2, 3], default=1, help="Main round number (1, 2, or 3).")
     ap.add_argument("--check-only", action="store_true", help="Only print window status and exit.")
     args = ap.parse_args()
+
+    round_spec = get_round_spec(args.round)
 
     if args.check_only:
         now_utc = datetime.now(timezone.utc)
         now_kst = now_utc.astimezone(KST)
         print(json.dumps({
-            "round": ACTIVE_ROUND.round_number,
+            "round": round_spec.round_number,
+            "ledger_file": _state_filename_for_round(round_spec.round_number),
             "rule_version": RULE_VERSION,
             "now_kst": now_kst.isoformat(),
-            "start_kst": ACTIVE_ROUND.start_kst.isoformat(),
-            "end_kst": ACTIVE_ROUND.end_kst.isoformat(),
+            "start_kst": round_spec.start_kst.isoformat(),
+            "end_kst": round_spec.end_kst.isoformat(),
             "settlement_grace_end_kst": (
-                ACTIVE_ROUND.end_kst + timedelta(hours=SETTLEMENT_GRACE_HOURS)
+                round_spec.end_kst + timedelta(hours=SETTLEMENT_GRACE_HOURS)
             ).isoformat(),
-            "in_trading_window": is_in_trading_window(now_utc),
-            "in_runner_window": is_in_runner_window(now_utc),
+            "in_trading_window": is_in_trading_window(now_utc, round_spec=round_spec),
+            "in_runner_window": is_in_runner_window(now_utc, round_spec=round_spec),
             "enabled_symbols": list(ENABLED_SPOT_SYMBOLS),
             "excluded_scope": list(EXCLUDED_SCOPE),
         }, indent=2, ensure_ascii=False))
         return
 
-    res = run_once(Path(args.workdir))
+    res = run_once(Path(args.workdir), round_spec=round_spec)
     print(json.dumps(res, indent=2, ensure_ascii=False))
 
 

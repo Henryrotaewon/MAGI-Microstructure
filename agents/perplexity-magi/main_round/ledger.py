@@ -98,8 +98,9 @@ def validate_quote(
     *,
     signal_ts: Decimal | int | float | str,
     decision_ts: Decimal | int | float | str,
+    enforce_max_age: bool = True,
 ) -> dict[str, Any]:
-    """Validate single quote causality and age (<= 5s inclusive)."""
+    """Validate single quote causality and optional age (<= 5s inclusive for entries)."""
     sig = _d(signal_ts)
     dec = _d(decision_ts)
     age = dec - quote.exchange_ts
@@ -111,13 +112,14 @@ def validate_quote(
         reasons.append("quote_received_after_decision")
     if age < Decimal("0"):
         reasons.append("quote_exchange_ts_in_future")
-    if age > MAX_QUOTE_AGE_SECONDS:
+    if enforce_max_age and age > MAX_QUOTE_AGE_SECONDS:
         reasons.append("quote_age_exceeds_5s")
 
     return {
         "ok": len(reasons) == 0,
         "reasons": reasons,
         "quote_age_s": age,
+        "enforce_max_age": enforce_max_age,
         "quote": quote.to_audit_dict(),
     }
 
@@ -299,6 +301,8 @@ def resolve_trade_fx(
             continue
         if offset == 0:
             if c.received_ts < ref:
+                continue
+            if (c.received_ts - ref) > FX_GRACE_SECONDS:
                 continue
             if primary is None or c.received_ts < primary.received_ts:
                 primary = c
@@ -691,9 +695,20 @@ class AppendOnlyLedger:
         decision_ts: Decimal | int | float | str,
         base_asset: str,
         quote_asset: str = "KRW",
+        is_exit: bool = False,
     ) -> dict[str, Any]:
-        """Execute a spot fill enforcing quote age, 10% depth cap, fees, and >=0 balance."""
-        q_check = validate_quote(quote, signal_ts=signal_ts, decision_ts=decision_ts)
+        """Execute a spot fill enforcing causality, 10% depth cap, fees, and >=0 balance.
+
+        Rule 2-5: the 5-second quote age limit applies to NEW ENTRIES only.
+        For exits/liquidations (`is_exit=True`), stale quotes are allowed so
+        risk exits are not blocked; `quote_age_s` is always logged on the event.
+        """
+        q_check = validate_quote(
+            quote,
+            signal_ts=signal_ts,
+            decision_ts=decision_ts,
+            enforce_max_age=not is_exit,
+        )
         if not q_check["ok"]:
             raise ValueError(f"invalid quote: {q_check['reasons']}")
 
@@ -747,8 +762,36 @@ class AppendOnlyLedger:
             "extra_cost": str(extra_cost),
             "signal_ts": str(_d(signal_ts)),
             "decision_ts": str(_d(decision_ts)),
+            "quote_age_s": str(q_check["quote_age_s"]),
+            "is_exit": is_exit,
             "quote": quote.to_audit_dict(),
             "balances_after": self._snapshot_balances(),
+        })
+
+    def record_trade_rejection(
+        self,
+        *,
+        symbol: str,
+        side: str,
+        reasons: list[str],
+        signal_ts: Decimal | int | float | str,
+        decision_ts: Decimal | int | float | str,
+        quote: QuoteRecord | None = None,
+        quote_age_s: Decimal | int | float | str | None = None,
+        is_exit: bool = False,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Append an audit event when an entry or exit attempt is skipped/rejected."""
+        return self._append("TRADE_SKIPPED", {
+            "symbol": symbol,
+            "side": side,
+            "is_exit": is_exit,
+            "reasons": list(reasons),
+            "signal_ts": str(_d(signal_ts)),
+            "decision_ts": str(_d(decision_ts)),
+            "quote_age_s": str(_d(quote_age_s)) if quote_age_s is not None else None,
+            "quote": quote.to_audit_dict() if quote is not None else None,
+            "note": note,
         })
 
     def start_transfer(
@@ -843,14 +886,44 @@ class AppendOnlyLedger:
     ) -> dict[str, Any]:
         if kind not in MANDATORY_MDD_SNAPSHOT_KINDS:
             raise ValueError(f"unknown snapshot kind: {kind}")
-        nav_rounded = str(round_krw(_d(nav_krw))) if nav_krw is not None else None
+
+        # Rule 5-2: record cumulative peak and current drawdown (%) on every valuation row.
+        prior_peak = Decimal("0")
+        for ev in self.events:
+            if (
+                ev.get("type") == "SNAPSHOT"
+                and ev.get("kind") in MANDATORY_MDD_SNAPSHOT_KINDS
+                and ev.get("fx_status", "SETTLED") in MDD_ELIGIBLE_FX_STATUSES
+                and ev.get("nav_krw") is not None
+            ):
+                ev_nav = _d(ev["nav_krw"])
+                if ev_nav > prior_peak:
+                    prior_peak = ev_nav
+
+        nav_d = _d(nav_krw) if nav_krw is not None else None
+        nav_rounded = str(round_krw(nav_d)) if nav_d is not None else None
+        if nav_d is not None:
+            peak_krw = max(prior_peak, nav_d)
+            drawdown_pct = (
+                (peak_krw - nav_d) / peak_krw * Decimal("100")
+                if peak_krw > Decimal("0")
+                else Decimal("0")
+            )
+            peak_str: str | None = str(peak_krw)
+            dd_str: str | None = str(drawdown_pct)
+        else:
+            peak_str = str(prior_peak) if prior_peak > Decimal("0") else None
+            dd_str = None
+
         payload: dict[str, Any] = {
             "kind": kind,
             "ref_ts": str(_d(ref_ts)),
             "fx_status": fx_status,
             "fx_candle": fx_candle.to_audit_dict() if fx_candle else None,
-            "nav_krw": str(_d(nav_krw)) if nav_krw is not None else None,
+            "nav_krw": str(nav_d) if nav_d is not None else None,
             "nav_krw_rounded": nav_rounded,
+            "peak_krw": peak_str,
+            "drawdown_pct": dd_str,
             "note": note,
         }
         if extra:
