@@ -10,6 +10,7 @@ from main_round.live_feed import (
     fetch_fx_candidates_with_failover,
     fetch_upbit_fx_candles,
     parse_bithumb_fx_candles,
+    parse_digitalx_orderbook,
     parse_upbit_orderbook,
     verify_ledger_hash_chain,
 )
@@ -112,6 +113,82 @@ class TestLiveFeedAndScheduler(unittest.TestCase):
         # 09:02 KST round end day
         kind_e, _ = classify_snapshot_kind(datetime(2027, 1, 10, 9, 2, tzinfo=KST), set())
         self.assertEqual(kind_e, "ROUND_END_0900")
+
+    def test_parse_digitalx_orderbook_buy_and_sell(self) -> None:
+        sample = {
+            "success": True,
+            "data": {
+                "timestamp": 1798613653606,
+                "bids": [{"price": "65442000", "qty": "0.02388419"}],
+                "asks": [{"price": "65459000", "qty": "0.05000000"}],
+            },
+        }
+        recv = Decimal("1798613654.000000")
+        buy_q = parse_digitalx_orderbook(sample, symbol="BTC_KRW", side="buy", received_ts=recv)
+        sell_q = parse_digitalx_orderbook(sample, symbol="btc_krw", side="sell", received_ts=recv)
+        self.assertEqual(buy_q.exchange, "digitalx_krw")
+        self.assertEqual(buy_q.symbol, "btc_krw")
+        self.assertEqual(buy_q.price, Decimal("65459000"))
+        self.assertEqual(buy_q.available_qty, Decimal("0.05000000"))
+        self.assertEqual(sell_q.price, Decimal("65442000"))
+        self.assertEqual(sell_q.available_qty, Decimal("0.02388419"))
+        self.assertEqual(buy_q.exchange_ts, Decimal("1798613653.606"))
+        with self.assertRaises(ValueError):
+            parse_digitalx_orderbook({"success": False, "data": {}}, symbol="btc_krw", side="buy", received_ts=recv)
+
+    def test_digitalx_spot_execution_zero_fee_extra_cost_and_depth_cap(self) -> None:
+        ledger = AppendOnlyLedger()
+        ledger.init_cash("digitalx_krw")
+        signal_ts = Decimal("1798613653.5")
+        decision_ts = Decimal("1798613654.2")
+        buy_q = parse_digitalx_orderbook(
+            {
+                "success": True,
+                "data": {
+                    "timestamp": 1798613653606,
+                    "bids": [{"price": "65442000", "qty": "0.05"}],
+                    "asks": [{"price": "65459000", "qty": "0.05"}],
+                },
+            },
+            symbol="btc_krw",
+            side="buy",
+            received_ts=Decimal("1798613654.0"),
+        )
+        # 10% depth cap: 0.05 * 10% = 0.005 max fillable
+        with self.assertRaises(ValueError):
+            ledger.execute_spot_trade(
+                quote=buy_q,
+                qty=Decimal("0.006"),
+                signal_ts=signal_ts,
+                decision_ts=decision_ts,
+                base_asset="BTC",
+                quote_asset="KRW",
+            )
+        fill = ledger.execute_spot_trade(
+            quote=buy_q,
+            qty=Decimal("0.005"),
+            signal_ts=signal_ts,
+            decision_ts=decision_ts,
+            base_asset="BTC",
+            quote_asset="KRW",
+        )
+        # 0% trading fee + 0.05% extra cost only
+        self.assertEqual(Decimal(fill["fee_rate"]), Decimal("0"))
+        self.assertEqual(Decimal(fill["fee"]), Decimal("0"))
+        notional = Decimal("65459000") * Decimal("0.005")
+        expected_extra = notional * Decimal("0.0005")
+        self.assertEqual(Decimal(fill["extra_cost"]), expected_extra)
+        self.assertEqual(ledger.balances["digitalx_krw"]["BTC"], Decimal("0.005"))
+        # Book version reuse must be rejected
+        with self.assertRaises(ValueError):
+            ledger.execute_spot_trade(
+                quote=buy_q,
+                qty=Decimal("0.001"),
+                signal_ts=signal_ts,
+                decision_ts=decision_ts,
+                base_asset="BTC",
+                quote_asset="KRW",
+            )
 
 
 if __name__ == "__main__":

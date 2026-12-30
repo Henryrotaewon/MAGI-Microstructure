@@ -22,6 +22,7 @@ from .ledger import FxCandleRecord, QuoteRecord
 from .rules import FX_FAILOVER_SOURCE, FX_PRIMARY_SOURCE, floor_minute_ts
 
 UPBIT_ORDERBOOK_URL = "https://api.upbit.com/v1/orderbook"
+DIGITALX_ORDERBOOK_URL = "https://api.korbit.co.kr/v2/orderbook"
 UPBIT_CANDLES_1M_URL = "https://api.upbit.com/v1/candles/minutes/1"
 BITHUMB_CANDLES_1M_URL = "https://api.bithumb.com/public/candlestick/USDT_KRW/1m"
 DEFAULT_TIMEOUT_SECONDS = 5.0
@@ -117,6 +118,62 @@ def fetch_upbit_orderbook(
     if not isinstance(payload, list):
         raise ValueError(f"unexpected Upbit orderbook payload type: {type(payload).__name__}")
     return parse_upbit_orderbook(payload, side=side, received_ts=received_ts)
+
+
+def parse_digitalx_orderbook(
+    payload: dict[str, Any],
+    *,
+    symbol: str,
+    side: str,
+    received_ts: Decimal,
+) -> QuoteRecord:
+    """Parse DigitalX (formerly Korbit) v2 orderbook response into a top-of-book QuoteRecord."""
+    if side not in ("buy", "sell"):
+        raise ValueError(f"invalid side: {side}")
+    if not payload.get("success"):
+        raise ValueError(f"DigitalX orderbook response unsuccessful: {payload!r}")
+    data = payload.get("data") or {}
+    levels = data.get("asks" if side == "buy" else "bids") or []
+    if not levels:
+        raise ValueError(f"DigitalX orderbook has no {side} levels for {symbol}")
+    top = levels[0]
+    raw_ts = data["timestamp"]
+    ex_ts = Decimal(str(raw_ts)) / Decimal("1000")
+    price = Decimal(str(top["price"]))
+    qty = Decimal(str(top["qty"]))
+    ver_digest = _sha256_prefix({
+        "symbol": symbol,
+        "timestamp": raw_ts,
+        "asks_0": (data.get("asks") or [None])[0],
+        "bids_0": (data.get("bids") or [None])[0],
+    }, length=12)
+    return QuoteRecord(
+        exchange="digitalx_krw",
+        symbol=symbol.lower(),
+        book_version=f"{raw_ts}-{ver_digest}",
+        side=side,
+        price=price,
+        available_qty=qty,
+        exchange_ts=ex_ts,
+        received_ts=received_ts,
+    )
+
+
+def fetch_digitalx_orderbook(
+    symbol: str = "btc_krw",
+    *,
+    side: str,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    http_get: HttpGetJson = default_http_get_json,
+) -> QuoteRecord:
+    """Fetch live DigitalX (formerly Korbit) KRW spot orderbook snapshot."""
+    qs = urllib.parse.urlencode({"symbol": symbol.lower()})
+    url = f"{DIGITALX_ORDERBOOK_URL}?{qs}"
+    payload = http_get(url, timeout)
+    received_ts = _now_decimal()
+    if not isinstance(payload, dict):
+        raise ValueError(f"unexpected DigitalX orderbook payload type: {type(payload).__name__}")
+    return parse_digitalx_orderbook(payload, symbol=symbol, side=side, received_ts=received_ts)
 
 
 def parse_upbit_fx_candles(

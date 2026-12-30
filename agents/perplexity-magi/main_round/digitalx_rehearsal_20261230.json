@@ -1,0 +1,31 @@
+{
+  "rehearsal_type": "DIGITALX_LIVE_NON_SCORING_ROUND_TRIP",
+  "executed_at_utc": "2026-12-30T07:05:35.820653+00:00",
+  "rule_version": "HOST-DOMESTIC-FEES-20261230-1548",
+  "exchange": "digitalx_krw",
+  "symbol": "btc_krw",
+  "taker_fee_rate": "0.0000",
+  "extra_one_way_cost_rate": "0.0005",
+  "initial_cash_krw": "5000000",
+  "qty_btc": "0.00030000",
+  "buy": {
+    "price": "65423000",
+    "available_qty": "0.00508552",
+    "fee": "0E-12",
+    "extra_cost": "9.813450000000",
+    "book_version": "1798614335341-95e851ca062a"
+  },
+  "sell": {
+    "price": "65404000",
+    "available_qty": "0.0188673",
+    "fee": "0E-12",
+    "extra_cost": "9.810600000000",
+    "book_version": "1798614335579-64e342fec390"
+  },
+  "final_cash_krw": "4999974.675950000000",
+  "final_btc": "0E-8",
+  "pnl_krw": "-25.324050000000",
+  "event_count": 3,
+  "hash_chain_ok": true,
+  "head_hash": "ce9acb287e384c8ad56a99e438a936514f570c87d86d707fbf3ea73b2eee442e"
+}
