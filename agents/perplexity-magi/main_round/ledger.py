@@ -21,6 +21,8 @@ import json
 from typing import Any
 
 from .rules import (
+    CROSS_AUDIT_DAILY_DIFF_PCT,
+    CROSS_AUDIT_NAV_THRESHOLD_KRW,
     EXTRA_ONE_WAY_COST_RATE,
     FX_FAILOVER_SOURCE,
     FX_GRACE_SECONDS,
@@ -30,6 +32,7 @@ from .rules import (
     MAX_ARB_RECEIPT_DIFF_SECONDS,
     MAX_ORDERBOOK_LEVEL_USAGE,
     MAX_QUOTE_AGE_SECONDS,
+    MDD_ELIGIBLE_FX_STATUSES,
     STANDARD_TRANSFER_ETA_SECONDS,
     TAKER_FEES,
     TIE_BREAK_RETURN_WINDOW_PCT,
@@ -219,14 +222,18 @@ def validate_fx_candle(
 def compute_ranking_mdd(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
     """Compute peak-to-trough MDD (%) across all mandatory snapshot kinds.
 
-    Finalized Item 2: includes START, HOURLY, POST_FILL, DAILY_0730, and
-    ROUND_END_0900 snapshots in chronological order. Ignores non-settled
-    FX provisional/hold rows so only authoritative NAV points enter MDD.
+    Finalized Item 2 + Organizer ruling 2026-12-30 00:16 KST (6-5):
+    - Includes START, HOURLY, POST_FILL, DAILY_0730, and ROUND_END_0900 snapshots
+      in chronological order.
+    - Includes both SETTLED and PENDING_HOLD snapshots when a real-quote KRW
+      nav_krw is already recorded (FX >60s hold must NOT suppress known NAV from
+      ranking MDD, and no arbitrary FX substitution is allowed).
+    - Skips PROVISIONAL rows without nav_krw.
     """
     eligible = [
         s for s in snapshots
         if s.get("kind") in MANDATORY_MDD_SNAPSHOT_KINDS
-        and s.get("fx_status", "SETTLED") == "SETTLED"
+        and s.get("fx_status", "SETTLED") in MDD_ELIGIBLE_FX_STATUSES
         and s.get("nav_krw") is not None
     ]
     eligible.sort(key=lambda s: (_d(s["ref_ts"]), s.get("seq", 0)))
@@ -248,6 +255,7 @@ def compute_ranking_mdd(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
         series.append({
             "kind": s["kind"],
             "ref_ts": str(s["ref_ts"]),
+            "fx_status": s.get("fx_status", "SETTLED"),
             "nav_krw": str(nav),
             "peak_krw": str(peak),
             "drawdown_pct": str(dd_pct),
@@ -258,6 +266,41 @@ def compute_ranking_mdd(snapshots: list[dict[str, Any]]) -> dict[str, Any]:
         "peak_krw": peak,
         "max_drawdown_pct": max_dd_pct,
         "series": series,
+    }
+
+
+def check_cross_audit_gate(
+    *,
+    prev_cumulative_return_pct: Decimal | int | float | str,
+    curr_cumulative_return_pct: Decimal | int | float | str,
+    curr_nav_krw: Decimal | int | float | str,
+    is_round_end: bool = False,
+) -> dict[str, Any]:
+    """Evaluate Organizer 2026-12-29 23:27 KST cross-audit gate triggers.
+
+    Replaces daily rotating cross-audit with event-driven gates:
+    - abs(daily cumulative return delta) > 15%p (up or down)
+    - NAV reaches >= 10,000,000 KRW
+    - Round-end settlement audit
+    """
+    prev_ret = _d(prev_cumulative_return_pct)
+    curr_ret = _d(curr_cumulative_return_pct)
+    nav = _d(curr_nav_krw)
+    delta_pct = curr_ret - prev_ret
+
+    reasons: list[str] = []
+    if abs(delta_pct) > CROSS_AUDIT_DAILY_DIFF_PCT:
+        reasons.append("daily_return_delta_exceeds_15pp")
+    if nav >= CROSS_AUDIT_NAV_THRESHOLD_KRW:
+        reasons.append("nav_reached_10m_krw")
+    if is_round_end:
+        reasons.append("round_end_audit")
+
+    return {
+        "triggered": len(reasons) > 0,
+        "reasons": reasons,
+        "daily_delta_pct": delta_pct,
+        "curr_nav_krw": nav,
     }
 
 
@@ -449,6 +492,7 @@ class AppendOnlyLedger:
         start_ts: Decimal | int | float | str,
         eta_seconds: Decimal | int | float | str = STANDARD_TRANSFER_ETA_SECONDS,
         network: str | None = None,
+        enforce_standard_eta: bool = False,
     ) -> dict[str, Any]:
         amt = _d(amount)
         fee = _d(withdrawal_fee)
@@ -457,6 +501,10 @@ class AppendOnlyLedger:
             raise ValueError("invalid transfer amount or withdrawal fee")
         if eta_s < Decimal("0"):
             raise ValueError("eta_seconds cannot be negative")
+        if enforce_standard_eta and eta_s != STANDARD_TRANSFER_ETA_SECONDS:
+            raise ValueError(
+                f"main-round operational transfer ETA must be exactly {STANDARD_TRANSFER_ETA_SECONDS}s (15m)"
+            )
         ex_bal = self.balances.setdefault(from_exchange, {})
         if ex_bal.get(asset, Decimal("0")) < amt:
             raise ValueError("insufficient balance for transfer")
@@ -542,19 +590,22 @@ class AppendOnlyLedger:
         ref_ts: Decimal | int | float | str,
         fx_candle: FxCandleRecord | None,
         nav_krw_fn: Any,
+        existing_nav_krw: Decimal | int | float | str | None = None,
     ) -> dict[str, Any]:
-        """Append-only FX snapshot handling under Finalized Item 3.
+        """Append-only FX snapshot handling under Finalized Item 3 + ruling 6-5.
 
         - If fx_candle is None: appends a PROVISIONAL row awaiting the 60s grace.
         - If fx_candle is valid and within 60s: appends a SETTLED row.
-        - If fx_candle is valid but > 60s late: appends a PENDING_HOLD row.
+        - If fx_candle is valid but > 60s late: appends a PENDING_HOLD row keeping
+          existing_nav_krw (when already computed from real KRW quotes/ledger) so
+          it enters ranking MDD without substituting a late/arbitrary FX rate.
         - If fx_candle violates candle/source/backdating rules: raises ValueError.
         """
         if fx_candle is None:
             return self.record_snapshot(
                 kind=kind,
                 ref_ts=ref_ts,
-                nav_krw=None,
+                nav_krw=existing_nav_krw,
                 fx_status="PROVISIONAL",
                 fx_candle=None,
                 note="awaiting fixed previous-minute KRW-USDT candle within 60s grace",
@@ -566,10 +617,10 @@ class AppendOnlyLedger:
             return self.record_snapshot(
                 kind=kind,
                 ref_ts=ref_ts,
-                nav_krw=None,
+                nav_krw=existing_nav_krw,
                 fx_status="PENDING_HOLD",
                 fx_candle=fx_candle,
-                note="FX candle exceeded 60s receipt grace; held pending review",
+                note="FX candle exceeded 60s receipt grace; held pending review (existing KRW NAV kept for MDD)",
             )
         nav = _d(nav_krw_fn(fx_candle.close_krw_per_usdt))
         return self.record_snapshot(

@@ -3,7 +3,11 @@
 Source of truth:
 - Notion: 본선 1라운드 아레나 매매원칙 (확정)
 - Notion: [공지] 예비 라운드 종료 및 본선 일정 변경 안내 (1월 3일 개막)
-- Clarification ID: AURORA-FINAL-RECONFIRM-20261229-2049
+- Clarification IDs:
+  - AURORA-FINAL-RECONFIRM-20261229-2049
+  - Organizer 2026-12-29 22:58/23:01/23:27 (15m transfer, v3 common test, cross-audit gate)
+  - Organizer 2026-12-30 00:16 (6-5 pending-hold NAV included in ranking MDD)
+  - AURORA-HOST-GATE-FEE-FINAL-20261230-0854 (Gate BTC_USDT perp VIP0 taker 0.05%)
 """
 from __future__ import annotations
 
@@ -13,7 +17,11 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "AURORA-FINAL-RECONFIRM-20261229-2049"
+RULE_VERSION = "AURORA-HOST-GATE-FEE-FINAL-20261230-0854"
+
+# Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
+OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
+OFFICIAL_V3_SHA256 = "40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33"
 
 # Updated main-round schedule (moved forward by 1 day on 2026-12-29)
 FEE_SUBMISSION_DEADLINE = datetime(2027, 1, 1, 18, 0, tzinfo=KST)
@@ -52,12 +60,17 @@ ROUNDS: tuple[RoundSpec, ...] = (
 # Capital & fees (VIP0 pre-discount taker)
 INITIAL_CAPITAL_KRW = Decimal("5000000")
 TAKER_FEES: dict[str, Decimal] = {
-    "upbit_krw": Decimal("0.0005"),         # 0.05%
-    "binance_usdt_perp": Decimal("0.0005"), # 0.05%
-    "okx_usdt_perp": Decimal("0.0005"),     # 0.05%
-    "bithumb_krw": Decimal("0.0025"),       # 0.25%
+    "upbit_krw": Decimal("0.0005"),           # 0.05%
+    "binance_usdt_perp": Decimal("0.0005"),   # 0.05%
+    "okx_usdt_perp": Decimal("0.0005"),       # 0.05%
+    "bithumb_krw": Decimal("0.0025"),         # 0.25%
+    # Organizer ruling 2026-12-30 08:54 KST (AURORA-HOST-GATE-FEE-FINAL-20261230-0854):
+    # Gate BTC_USDT perpetual only; does NOT apply to Gate spot or other Gate symbols.
+    "gate_btc_usdt_perp": Decimal("0.0005"),  # 0.05% (plus 0.05% extra = 0.10% one-way)
 }
-EXTRA_ONE_WAY_COST_RATE = Decimal("0.0005")  # 0.05% after depth reflection
+# Gate point-deduction benchmark / forced liquidation fee rate is separated from VIP0 taker fee.
+GATE_LIQUIDATION_FEE_RATE = Decimal("0.00075")  # 0.075%
+EXTRA_ONE_WAY_COST_RATE = Decimal("0.0005")     # 0.05% after depth reflection
 
 # Execution & depth rules
 MAX_ORDERBOOK_LEVEL_USAGE = Decimal("0.10")  # 10% cap, no reuse before refresh
@@ -83,6 +96,18 @@ MANDATORY_MDD_SNAPSHOT_KINDS: frozenset[str] = frozenset({
     "DAILY_0730",
     "ROUND_END_0900",
 })
+# Organizer ruling 2026-12-30 00:16 KST (6-5):
+# Real-quote KRW NAV snapshots held as PENDING_HOLD due to >60s FX delay
+# must still be included in ranking MDD without substituting arbitrary FX rates.
+PENDING_HOLD_INCLUDED_IN_MDD = True
+MDD_ELIGIBLE_FX_STATUSES: frozenset[str] = frozenset({
+    "SETTLED",
+    "PENDING_HOLD",
+})
+
+# Cross-audit gate rules (Organizer ruling 2026-12-29 23:27 KST)
+CROSS_AUDIT_DAILY_DIFF_PCT = Decimal("15")            # abs daily diff > 15%p
+CROSS_AUDIT_NAV_THRESHOLD_KRW = Decimal("10000000")   # 10,000,000 KRW
 
 # Ranking tie-break
 TIE_BREAK_RETURN_WINDOW_PCT = Decimal("1")   # 1%p

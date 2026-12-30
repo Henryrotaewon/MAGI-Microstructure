@@ -12,6 +12,7 @@ from main_round.ledger import (
     FxCandleRecord,
     ParticipantResult,
     QuoteRecord,
+    check_cross_audit_gate,
     compute_ranking_mdd,
     rank_participants,
     validate_arbitrage_quotes,
@@ -19,7 +20,9 @@ from main_round.ledger import (
 )
 from main_round.rules import (
     COMMON_TEST_DEADLINE,
+    EXTRA_ONE_WAY_COST_RATE,
     FEE_SUBMISSION_DEADLINE,
+    GATE_LIQUIDATION_FEE_RATE,
     INITIAL_CAPITAL_KRW,
     ROUNDS,
     STANDARD_TRANSFER_ETA_SECONDS,
@@ -46,6 +49,13 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
         self.assertEqual(TAKER_FEES["binance_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(TAKER_FEES["okx_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(TAKER_FEES["bithumb_krw"], Decimal("0.0025"))
+        self.assertEqual(TAKER_FEES["gate_btc_usdt_perp"], Decimal("0.0005"))
+        self.assertEqual(
+            TAKER_FEES["gate_btc_usdt_perp"] + EXTRA_ONE_WAY_COST_RATE,
+            Decimal("0.0010"),
+        )
+        self.assertEqual(GATE_LIQUIDATION_FEE_RATE, Decimal("0.00075"))
+        self.assertNotIn("gate_spot", TAKER_FEES)
         self.assertEqual(floor_to_step(Decimal("1.999"), Decimal("0.1")), Decimal("1.9"))
         self.assertEqual(round_krw(Decimal("5000000.5")), Decimal("5000001"))
 
@@ -216,6 +226,124 @@ class TestLedgerControlsAndRanking(unittest.TestCase):
         ])
         self.assertEqual([r["name"] for r in ranked[:4]], ["P3", "P2", "P1", "P4"])
         self.assertEqual(ranked[4]["status"], "NO_LEDGER")
+
+
+class TestOrganizerConfirmations20261230(unittest.TestCase):
+    def test_pending_hold_nav_included_in_ranking_mdd_examples(self) -> None:
+        # Example 1: start 5,000,000 -> pending hold 4,900,000 -> end 5,040,000 => 2% MDD
+        snaps_1 = [
+            {"kind": "START", "ref_ts": 0, "nav_krw": "5000000", "fx_status": "SETTLED"},
+            {"kind": "HOURLY", "ref_ts": 3600, "nav_krw": "4900000", "fx_status": "PENDING_HOLD"},
+            {"kind": "ROUND_END_0900", "ref_ts": 7200, "nav_krw": "5040000", "fx_status": "SETTLED"},
+        ]
+        self.assertEqual(compute_ranking_mdd(snaps_1)["max_drawdown_pct"], Decimal("2"))
+
+        # Example 2: start 5,000,000 -> pending hold peak 6,000,000 -> end 5,400,000 => 10% MDD
+        snaps_2 = [
+            {"kind": "START", "ref_ts": 0, "nav_krw": "5000000", "fx_status": "SETTLED"},
+            {"kind": "DAILY_0730", "ref_ts": 3600, "nav_krw": "6000000", "fx_status": "PENDING_HOLD"},
+            {"kind": "ROUND_END_0900", "ref_ts": 7200, "nav_krw": "5400000", "fx_status": "SETTLED"},
+        ]
+        self.assertEqual(compute_ranking_mdd(snaps_2)["max_drawdown_pct"], Decimal("10"))
+
+    def test_ledger_pending_hold_preserves_existing_nav_for_mdd(self) -> None:
+        ledger = AppendOnlyLedger()
+        ledger.record_snapshot(kind="START", ref_ts=0, nav_krw="5000000", fx_status="SETTLED")
+        late_candle = FxCandleRecord("upbit_krw_usdt_1m", Decimal("3540"), Decimal("3600"), Decimal("1450"), Decimal("3661"), "raw#late")
+        ev = ledger.record_fx_snapshot_event(
+            kind="HOURLY",
+            ref_ts=3600,
+            fx_candle=late_candle,
+            nav_krw_fn=lambda fx: Decimal("9999999"),
+            existing_nav_krw="4900000",
+        )
+        self.assertEqual(ev["fx_status"], "PENDING_HOLD")
+        self.assertEqual(ev["nav_krw"], "4900000")
+        ledger.record_snapshot(kind="ROUND_END_0900", ref_ts=7200, nav_krw="5040000", fx_status="SETTLED")
+        mdd = ledger.ranking_mdd()
+        self.assertEqual(mdd["count"], 3)
+        self.assertEqual(mdd["max_drawdown_pct"], Decimal("2"))
+
+    def test_enforce_standard_15m_transfer_eta(self) -> None:
+        ledger = AppendOnlyLedger()
+        ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+        with self.assertRaises(ValueError):
+            ledger.start_transfer(
+                transfer_id="tx_600",
+                from_exchange="upbit_krw",
+                to_exchange="binance_usdt_perp",
+                asset="KRW",
+                amount="100000",
+                withdrawal_fee="0",
+                start_ts=100,
+                eta_seconds=600,
+                enforce_standard_eta=True,
+            )
+        with self.assertRaises(ValueError):
+            ledger.start_transfer(
+                transfer_id="tx_1800",
+                from_exchange="upbit_krw",
+                to_exchange="binance_usdt_perp",
+                asset="KRW",
+                amount="100000",
+                withdrawal_fee="0",
+                start_ts=100,
+                eta_seconds=1800,
+                enforce_standard_eta=True,
+            )
+        ev = ledger.start_transfer(
+            transfer_id="tx_900",
+            from_exchange="upbit_krw",
+            to_exchange="binance_usdt_perp",
+            asset="KRW",
+            amount="100000",
+            withdrawal_fee="0",
+            start_ts=100,
+            eta_seconds=900,
+            enforce_standard_eta=True,
+        )
+        self.assertEqual(ev["eta_seconds"], "900")
+
+    def test_cross_audit_gate_triggers(self) -> None:
+        self.assertFalse(
+            check_cross_audit_gate(
+                prev_cumulative_return_pct="0",
+                curr_cumulative_return_pct="15",
+                curr_nav_krw="5750000",
+            )["triggered"]
+        )
+        up = check_cross_audit_gate(
+            prev_cumulative_return_pct="0",
+            curr_cumulative_return_pct="15.01",
+            curr_nav_krw="5750500",
+        )
+        self.assertTrue(up["triggered"])
+        self.assertIn("daily_return_delta_exceeds_15pp", up["reasons"])
+
+        down = check_cross_audit_gate(
+            prev_cumulative_return_pct="10",
+            curr_cumulative_return_pct="-6",
+            curr_nav_krw="4700000",
+        )
+        self.assertTrue(down["triggered"])
+        self.assertIn("daily_return_delta_exceeds_15pp", down["reasons"])
+
+        nav10m = check_cross_audit_gate(
+            prev_cumulative_return_pct="95",
+            curr_cumulative_return_pct="100",
+            curr_nav_krw="10000000",
+        )
+        self.assertTrue(nav10m["triggered"])
+        self.assertIn("nav_reached_10m_krw", nav10m["reasons"])
+
+        end_gate = check_cross_audit_gate(
+            prev_cumulative_return_pct="1",
+            curr_cumulative_return_pct="2",
+            curr_nav_krw="5100000",
+            is_round_end=True,
+        )
+        self.assertTrue(end_gate["triggered"])
+        self.assertIn("round_end_audit", end_gate["reasons"])
 
 
 if __name__ == "__main__":
