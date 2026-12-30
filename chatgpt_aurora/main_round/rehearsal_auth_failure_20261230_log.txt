@@ -1,0 +1,27 @@
+2026-12-30T11:46:54.3635042Z Ran 303 tests in 5.826s
+2026-12-30T11:46:54.3953065Z [36;1mecho "Non-scored rehearsal scheduled for $start_iso; no official activation."[0m
+2026-12-30T11:46:54.3984289Z   GH_TOKEN: ***
+2026-12-30T11:46:54.7254699Z Non-scored rehearsal scheduled for 2026-12-30T12:00:00Z; no official activation.
+2026-12-30T11:58:31.0532575Z Traceback (most recent call last):
+2026-12-30T11:58:31.0538875Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_integrated_shadow.py", line 322, in <module>
+2026-12-30T11:58:31.0541842Z     if __name__=="__main__":main()
+2026-12-30T11:58:31.0542690Z                             ~~~~^^
+2026-12-30T11:58:31.0545030Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_integrated_shadow.py", line 320, in main
+2026-12-30T11:58:31.0547978Z     out=Controller(a.root,w,a.expected_head,checkout=a.state_checkout,branch=a.state_branch).run(a.seconds)
+2026-12-30T11:58:31.0550985Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_integrated_shadow.py", line 294, in run
+2026-12-30T11:58:31.0553241Z     self.checkpoint()
+2026-12-30T11:58:31.0553972Z     ~~~~~~~~~~~~~~~^^
+2026-12-30T11:58:31.0556212Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_integrated_shadow.py", line 284, in checkpoint
+2026-12-30T11:58:31.0558877Z     out=self.publisher.checkpoint();self.remote_result=out;self.remote_safe.set()
+2026-12-30T11:58:31.0562006Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_remote_checkpoint.py", line 86, in checkpoint
+2026-12-30T11:58:31.0565354Z     return dict(commit=self.publish_pending(),journal_head=manifest["journal_head"],changed=True)
+2026-12-30T11:58:31.0567127Z                        ~~~~~~~~~~~~~~~~~~~~^^
+2026-12-30T11:58:31.0568265Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_remote_checkpoint.py", line 54, in publish_pending
+2026-12-30T11:58:31.0569602Z     run(self.co,"push","origin","HEAD:refs/heads/"+self.branch,timeout=40)
+2026-12-30T11:58:31.0570363Z     ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T11:58:31.0571496Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/dot_remote_checkpoint.py", line 24, in run
+2026-12-30T11:58:31.0573011Z     if check:require(c.returncode==0,"git "+args[0]+" failed: "+c.stderr.strip()[-250:])
+2026-12-30T11:58:31.0573927Z              ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-30T11:58:31.0575238Z   File "/home/runner/work/MAGI-Microstructure/MAGI-Microstructure/chatgpt_aurora/main_round/preflight.py", line 30, in require
+2026-12-30T11:58:31.0576239Z     raise Blocked(msg)
+2026-12-30T11:58:31.0577243Z preflight.Blocked: git push failed: fatal: could not read Username for 'https://github.com': No such device or address

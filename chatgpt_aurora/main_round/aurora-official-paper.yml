@@ -16,7 +16,7 @@ on:
         required: false
         default: ''
   schedule:
-    - cron: '53 11 30 12 *'            # scheduled readiness proof only, Dec 30 20:53 KST
+    - cron: '53 11-13 30 12 *'         # readiness proofs Dec 30 20:53/21:53/22:53 KST, no activation
     - cron: '17 8 2 1 *'              # Jan 2 17:17 KST, pre-18:00 gate check
     - cron: '53 23 2,10,18 1 *'       # Jan 3/11/19 08:53 KST, warm runner before 09:00
     - cron: '17,47 * 3-26 1 *'        # fallback; failed prior run cannot auto-restart
@@ -97,9 +97,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ROUND: ${{ steps.config.outputs.round }}
           APPROVED_COMMIT: ${{ steps.config.outputs.commit }}
+          GIT_TERMINAL_PROMPT: '0'
         working-directory: aurora-code/chatgpt_aurora/main_round
         run: |
           set -euo pipefail
+          test -n "$GH_TOKEN"
           gh auth setup-git
           branch="aurora-paper-runtime-state-round$ROUND"
           co="$RUNNER_TEMP/aurora-official-checkout"

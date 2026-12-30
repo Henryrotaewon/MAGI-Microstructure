@@ -1,0 +1,33 @@
+{
+  "asof_kst": "2026-12-30T21:20:00+09:00",
+  "failed_run": 52743376250,
+  "failed_commit": "0bb471054ff5a2d4b2afb456a4023ebc8cc720b5",
+  "failed_at": "2026-12-30T20:58:31+09:00",
+  "error": "git push failed: fatal: could not read Username for 'https://github.com': No such device or address",
+  "cause": "GH_TOKEN was scoped to setup step, not observation/checkpoint step; credential helper lacked token in the later process",
+  "tests_passed": 303,
+  "opening_observed": false,
+  "corrected_workflow_commit": "b70ae2b4b4e8c64860d6dd9c69a26d8d72beaf94",
+  "retry_run": 52748388327,
+  "retry_pre_open_write_readback_fresh_restore": "success",
+  "retry_state_branch": "aurora-paper-runtime-state-rehearsal-52748388327",
+  "retry_state_commit": "14db8b2031887a37b40c1d3e925f0de292cf28ce",
+  "retry_state_manifest": {
+    "files": {
+      "aurora-shadow-r1/aurora-candidate-r1.jsonl": "9f91a6011bb6fbb3f0e4bda0ee5fb1739e82c9a17c54d7f933fc5a2da2b7cd6b",
+      "window.json": "772561f2ddb1670a7f23f866bfba9e80c6700c26e9c3ff939f85787677e270da"
+    },
+    "journal_head": "f11a8a65adb2b1fc45bef489da942f0b05877fc6549f2050297d74bfed4f452b",
+    "paper_only": true,
+    "schema": 1,
+    "score_eligible": false
+  },
+  "retry_opening_pending": true,
+  "official_code_commit": "3b7c44477ea4bdb3d422e92a59ac7370e6b00468",
+  "official_workflow_commit": "20ef461f3d9768af6974a5659286751934531158",
+  "official_exact_runtime_token_scope": true,
+  "official_activation_present": false,
+  "official_score_enabled": false,
+  "readiness_run_52744046019": "success_no_activation",
+  "note": "21:53/22:53 staged schedule checks added; full 22:00 rehearsal and relay remain pending."
+}
