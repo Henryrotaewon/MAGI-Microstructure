@@ -1,0 +1,308 @@
+{
+  "agent": "Perplexity MAGI",
+  "verifier_rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
+  "fixture_version": "AURORA-COMMON-20261230-v4-lean",
+  "fixture_commit": "6134ca1a09cdd4ad012cd43dadd35d7d4efb3b63",
+  "fixture_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "scope": "delta_only_5_bundles",
+  "v3_preserved_commit": "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8",
+  "v3_preserved_sha256": "40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33",
+  "v3_preserved_result_path": "agents/perplexity-magi/main_round/common_test/v3_lean_result.json",
+  "summary": {
+    "passed": 5,
+    "total": 5,
+    "all_passed": true
+  },
+  "delta_results": [
+    {
+      "id": "v4-fee-final-table",
+      "pass": true,
+      "rows": [
+        {
+          "venue": "upbit",
+          "kind": "spot",
+          "quote": "KRW",
+          "rule_key": "upbit_krw",
+          "rule_base_rate": "0.0005",
+          "official_rate": "0.0005",
+          "applied_rate": "0.0005",
+          "standard_fee": "50",
+          "extra_fee": "50",
+          "total_fee": "100",
+          "expected_standard": "50",
+          "expected_total": "100",
+          "pass": true
+        },
+        {
+          "venue": "bithumb",
+          "kind": "spot",
+          "quote": "KRW",
+          "rule_key": "bithumb_krw",
+          "rule_base_rate": "0.0004",
+          "official_rate": "0.0004",
+          "applied_rate": "0.0004",
+          "standard_fee": "40",
+          "extra_fee": "50",
+          "total_fee": "90",
+          "expected_standard": "40",
+          "expected_total": "90",
+          "pass": true
+        },
+        {
+          "venue": "coinone",
+          "kind": "spot",
+          "quote": "KRW",
+          "rule_key": "coinone_krw",
+          "rule_base_rate": "0",
+          "official_rate": "0",
+          "applied_rate": "0",
+          "standard_fee": "0",
+          "extra_fee": "50",
+          "total_fee": "50",
+          "expected_standard": "0",
+          "expected_total": "50",
+          "pass": true
+        },
+        {
+          "venue": "digitalx",
+          "kind": "spot",
+          "quote": "KRW",
+          "rule_key": "digitalx_krw",
+          "rule_base_rate": "0",
+          "official_rate": "0",
+          "applied_rate": "0",
+          "standard_fee": "0",
+          "extra_fee": "50",
+          "total_fee": "50",
+          "expected_standard": "0",
+          "expected_total": "50",
+          "pass": true
+        },
+        {
+          "venue": "binance",
+          "kind": "spot",
+          "quote": "USDT",
+          "rule_key": "binance_spot",
+          "rule_base_rate": "0.001",
+          "official_rate": "0.001",
+          "applied_rate": "0.001",
+          "standard_fee": "100",
+          "extra_fee": "50",
+          "total_fee": "150",
+          "expected_standard": "100",
+          "expected_total": "150",
+          "pass": true
+        },
+        {
+          "venue": "okx",
+          "kind": "linear_perpetual",
+          "quote": "USDT",
+          "rule_key": "okx_usdt_perp",
+          "rule_base_rate": "0.0005",
+          "official_rate": "0.0005",
+          "applied_rate": "0.0005",
+          "standard_fee": "50",
+          "extra_fee": "50",
+          "total_fee": "100",
+          "expected_standard": "50",
+          "expected_total": "100",
+          "pass": true
+        },
+        {
+          "venue": "gate",
+          "kind": "linear_perpetual",
+          "quote": "USDT",
+          "rule_key": "gate_usdt_perp",
+          "rule_base_rate": "0.0005",
+          "official_rate": "0.0008",
+          "applied_rate": "0.0008",
+          "standard_fee": "80",
+          "extra_fee": "50",
+          "total_fee": "130",
+          "expected_standard": "80",
+          "expected_total": "130",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "id": "v4-transfer-15m-fee",
+      "pass": true,
+      "computed": {
+        "fee_asset": "0.01",
+        "locked": "1.99",
+        "source_cash": "4799800",
+        "sell_gross": "218900",
+        "sell_cost": "197.01",
+        "destination_cash": "218702.99",
+        "final_cash_krw": "5018502.99",
+        "pnl_krw": "18502.99",
+        "net_if_official_zero": "2",
+        "fallback_note": "공식 수치 확인 불가·공통값 적용"
+      },
+      "checks": {
+        "fee_asset": true,
+        "locked": true,
+        "source_cash": true,
+        "sell_gross": true,
+        "sell_cost": true,
+        "destination_cash": true,
+        "final_cash_krw": true,
+        "pnl_krw": true,
+        "net_if_official_zero": true,
+        "fallback_tag_present": true,
+        "early_still_locked": true
+      }
+    },
+    {
+      "id": "v4-mmr-official-vs-2-5",
+      "pass": true,
+      "computed": {
+        "notional": "970",
+        "fallback_maintenance": "24.25",
+        "official_maintenance": "3.88",
+        "reserve": "0.485",
+        "equity": "20",
+        "fallback_trigger": true,
+        "official_trigger": false,
+        "rate_before": "0.025",
+        "rate_after": "0.004"
+      },
+      "checks": {
+        "notional": true,
+        "fallback_maintenance": true,
+        "official_maintenance": true,
+        "reserve": true,
+        "equity": true,
+        "fallback_trigger": true,
+        "official_trigger": true,
+        "rate_before": true,
+        "rate_after": true,
+        "effective_boundary_exact": true
+      }
+    },
+    {
+      "id": "v4-fx-final-selection",
+      "pass": true,
+      "scenarios": [
+        {
+          "name": "execution-no-lookahead-prior-gap",
+          "mode": "execution",
+          "pass": true,
+          "steps": [
+            {
+              "kind": "fx",
+              "receive_s": 61,
+              "selected": null,
+              "offset": null,
+              "rate": null,
+              "krw": null,
+              "pass": true
+            },
+            {
+              "kind": "prior",
+              "receive_s": 62,
+              "selected": "prior_upbit",
+              "offset": -2,
+              "rate": "1390",
+              "krw": "139000",
+              "pass": true
+            }
+          ]
+        },
+        {
+          "name": "valuation-earliest-successor",
+          "mode": "valuation",
+          "pass": true,
+          "steps": [
+            {
+              "kind": "fx_eval",
+              "receive_s": 121,
+              "selected": "successor",
+              "offset": 1,
+              "rate": "1500",
+              "krw": "150000",
+              "pass": true
+            }
+          ]
+        },
+        {
+          "name": "valuation-original-first",
+          "mode": "valuation",
+          "pass": true,
+          "steps": [
+            {
+              "kind": "fx_eval",
+              "receive_s": 121,
+              "selected": "original",
+              "offset": 0,
+              "rate": "1400",
+              "krw": "140000",
+              "pass": true
+            }
+          ]
+        },
+        {
+          "name": "valuation-all-five-missing-prior",
+          "mode": "valuation",
+          "pass": true,
+          "steps": [
+            {
+              "kind": "fx_eval",
+              "receive_s": 360,
+              "selected": null,
+              "offset": null,
+              "rate": null,
+              "krw": null,
+              "pass": true
+            },
+            {
+              "kind": "prior",
+              "receive_s": 361,
+              "selected": "prior_upbit",
+              "offset": -3,
+              "rate": "1385",
+              "krw": "138500",
+              "pass": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v4-mdd-pending-included",
+      "pass": true,
+      "rank_case": {
+        "competitors": [
+          {
+            "name": "A",
+            "return_pct": "0.8",
+            "mdd_pct": "2",
+            "pass": true
+          },
+          {
+            "name": "B",
+            "return_pct": "0",
+            "mdd_pct": "1",
+            "pass": true
+          }
+        ],
+        "order": [
+          "B",
+          "A"
+        ],
+        "expected_order": [
+          "B",
+          "A"
+        ],
+        "pass": true
+      },
+      "pending_case": {
+        "mdd_pct": "2",
+        "expected_mdd_pct": "2",
+        "pending_included": true,
+        "pass": true
+      }
+    }
+  ]
+}
