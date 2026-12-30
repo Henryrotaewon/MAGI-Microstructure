@@ -1,0 +1,53 @@
+{
+  "initial_capital_krw": "5000000",
+  "balances": {
+    "upbit_krw": {
+      "KRW": "5000000"
+    }
+  },
+  "meta": {
+    "round": 1,
+    "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
+    "enabled_symbols": [
+      "KRW-BTC",
+      "KRW-ETH",
+      "KRW-SOL",
+      "KRW-XRP"
+    ],
+    "excluded_scope": [
+      "binance_usdt_perp",
+      "okx_usdt_perp",
+      "gate_btc_usdt_perp",
+      "bithumb_krw_spot",
+      "cross_exchange_transfers"
+    ],
+    "recorded_slots": [],
+    "pending_fx_slots": [],
+    "positions": {},
+    "post_fill_seq": 0,
+    "fx_errors": [],
+    "last_run_kst": "2026-12-30T18:44:52.009468+09:00"
+  },
+  "mdd_pct": "0",
+  "mdd_snapshot_count": 0,
+  "hash_chain_check": {
+    "ok": true,
+    "count": 1,
+    "head_hash": "3a7361ad3282c742fd85d6b126841d494c08d97475118938327ef2b502e40a7f"
+  },
+  "events": [
+    {
+      "seq": 1,
+      "prev_hash": "GENESIS",
+      "type": "INIT_CASH",
+      "exchange": "upbit_krw",
+      "amount_krw": "5000000",
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "5000000"
+        }
+      },
+      "hash": "3a7361ad3282c742fd85d6b126841d494c08d97475118938327ef2b502e40a7f"
+    }
+  ]
+}
