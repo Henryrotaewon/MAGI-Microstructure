@@ -129,15 +129,6 @@ def sync_state_branch(workdir: Path, branch: str) -> dict[str, Any]:
         }
 
     local_head = _local_head(workdir)
-    if local_head is not None and local_head == remote_head:
-        return {
-            "ok": True,
-            "remote_exists": True,
-            "remote_head": remote_head,
-            "local_head": local_head,
-            "reason": None,
-        }
-
     status = sh(["git", "status", "--porcelain"], workdir)
     if status.returncode != 0:
         reason = f"status_failed:{status.stderr.strip()[:200]}"
@@ -157,6 +148,15 @@ def sync_state_branch(workdir: Path, branch: str) -> dict[str, Any]:
             "remote_head": remote_head,
             "local_head": local_head,
             "reason": "local_dirty_worktree_before_sync",
+        }
+
+    if local_head is not None and local_head == remote_head:
+        return {
+            "ok": True,
+            "remote_exists": True,
+            "remote_head": remote_head,
+            "local_head": local_head,
+            "reason": None,
         }
 
     pull = sh(["git", "pull", "--rebase", "origin", branch], workdir)

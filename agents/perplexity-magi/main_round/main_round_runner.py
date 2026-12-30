@@ -47,7 +47,8 @@ from .rules import (
 ACTIVE_ROUND = ROUNDS[0]  # Main Round 1: 2027-01-03 09:00 ~ 2027-01-10 09:00 KST
 SETTLEMENT_GRACE_HOURS = 3  # Keep runner open until 12:00 KST on end day for ROUND_END_0900 & FX settlement
 ROUND_END_FLATTEN_MINUTES = 35  # Flatten open spot positions from 08:25/08:30 KST cron slot; no new entries
-LATE_CAPTURE_THRESHOLD_SECONDS = 300  # >5m after scheduled boundary marks late_capture=True
+LATE_CAPTURE_THRESHOLD_SECONDS = 300  # Legacy reference constant
+ONTIME_EVAL_GRACE_SECONDS = 30  # Real-time HTTP fetch tolerance for +5s slot boundary; >30s records MISSED_SNAPSHOT
 MAX_CLOCK_SKEW_RETRIES = 2  # Re-fetch quote if exchange_ts > decision_ts (total attempts = 3)
 MAX_QUOTE_FETCH_RETRIES = 2  # Re-fetch quote on timeout/network errors (total attempts = 3)
 QTY_STEP = Decimal("0.00000001")
@@ -173,6 +174,7 @@ def _load_state(path: Path, round_spec=ACTIVE_ROUND) -> tuple[AppendOnlyLedger, 
             "missed_slots": [],
             "pending_fx_slots": [],
             "pending_post_fills": [],
+            "unresolved_post_fills": [],
             "positions": {},  # symbol -> {entry_price, peak_price, opened_ts, qty}
             "post_fill_seq": 0,
             "fx_errors": [],
@@ -207,6 +209,7 @@ def _load_state(path: Path, round_spec=ACTIVE_ROUND) -> tuple[AppendOnlyLedger, 
     meta.setdefault("missed_slots", [])
     meta.setdefault("pending_fx_slots", [])
     meta.setdefault("pending_post_fills", [])
+    meta.setdefault("unresolved_post_fills", [])
     meta.setdefault("positions", {})
     meta.setdefault("post_fill_seq", 0)
     meta.setdefault("fx_errors", [])
@@ -237,6 +240,36 @@ def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> N
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp_path, path)
+
+
+def _try_compute_spot_nav_from_quotes(
+    ledger: AppendOnlyLedger,
+    bid_map: dict[str, QuoteRecord],
+) -> tuple[Decimal | None, list[str], list[str]]:
+    """Compute liquidation NAV only when every held asset has a bid quote AND sufficient 10% depth.
+
+    Returns (nav_krw_or_none, missing_symbols, insufficient_depth_symbols).
+    """
+    upbit_bal = ledger.balances.get("upbit_krw", {})
+    nav = upbit_bal.get("KRW", Decimal("0"))
+    missing: list[str] = []
+    insufficient_depth: list[str] = []
+    for asset, qty in sorted(upbit_bal.items()):
+        if asset == "KRW" or qty <= Decimal("0"):
+            continue
+        sym = f"KRW-{asset}"
+        q = bid_map.get(sym)
+        if q is None:
+            missing.append(sym)
+            continue
+        max_liq_qty = q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE
+        if qty > max_liq_qty:
+            insufficient_depth.append(sym)
+            continue
+        nav += qty * q.price * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
+    if missing or insufficient_depth:
+        return None, missing, insufficient_depth
+    return nav, [], []
 
 
 def _try_compute_spot_nav_krw(
@@ -705,15 +738,37 @@ def _execute_strategy_cycle(
                         "side": "sell",
                     })
             else:
+                reason_str = f"missing_bid_quotes_for_held_assets:{missing_held}"
                 ledger.record_quote_error(
                     phase="post_fill_partial_held",
                     symbols=missing_held,
                     side="sell",
-                    error=f"missing_bid_quotes_for_held_assets:{missing_held}",
+                    error=reason_str,
                     at_ts=dec_ts,
                     attempts=1,
                     deferred_slots=[slot_key],
                 )
+                ledger.record_missed_snapshot(
+                    kind="POST_FILL",
+                    slot_key=slot_key,
+                    scheduled_kst=now_utc.astimezone(KST).isoformat(),
+                    ref_ts=dec_ts,
+                    detected_at_ts=dec_ts,
+                    delay_seconds=0,
+                    reason=reason_str,
+                )
+                unresolved_pf: list[dict[str, Any]] = meta.setdefault("unresolved_post_fills", [])
+                if not any(u.get("slot_key") == slot_key for u in unresolved_pf):
+                    unresolved_pf.append({
+                        "fill_seq": fill_seq,
+                        "slot_key": slot_key,
+                        "ref_ts": str(dec_ts),
+                        "symbol": sym,
+                        "side": "sell",
+                        "missing_symbols": missing_held,
+                        "reason": reason_str,
+                        "status": "UNRESOLVED_MISSING_QUOTE",
+                    })
             _persist()
 
             snap_res: dict[str, Any] | None = None
@@ -911,15 +966,37 @@ def _execute_strategy_cycle(
                     "side": "buy",
                 })
         else:
+            reason_str = f"missing_bid_quotes_for_held_assets:{missing_held}"
             ledger.record_quote_error(
                 phase="post_fill_partial_held",
                 symbols=missing_held,
                 side="sell",
-                error=f"missing_bid_quotes_for_held_assets:{missing_held}",
+                error=reason_str,
                 at_ts=dec_ts,
                 attempts=1,
                 deferred_slots=[slot_key],
             )
+            ledger.record_missed_snapshot(
+                kind="POST_FILL",
+                slot_key=slot_key,
+                scheduled_kst=now_utc.astimezone(KST).isoformat(),
+                ref_ts=dec_ts,
+                detected_at_ts=dec_ts,
+                delay_seconds=0,
+                reason=reason_str,
+            )
+            unresolved_pf: list[dict[str, Any]] = meta.setdefault("unresolved_post_fills", [])
+            if not any(u.get("slot_key") == slot_key for u in unresolved_pf):
+                unresolved_pf.append({
+                    "fill_seq": fill_seq,
+                    "slot_key": slot_key,
+                    "ref_ts": str(dec_ts),
+                    "symbol": sym,
+                    "side": "buy",
+                    "missing_symbols": missing_held,
+                    "reason": reason_str,
+                    "status": "UNRESOLVED_MISSING_QUOTE",
+                })
         _persist()
 
         snap_res: dict[str, Any] | None = None
@@ -1079,9 +1156,10 @@ def run_once(
         )
 
     # Step 3: Capture due mandatory slots.
-    # Rule: Never substitute current quotes/positions into a missed past slot.
-    # Slots overdue beyond LATE_CAPTURE_THRESHOLD_SECONDS (other than START with fixed
-    # 5,000,000 KRW) are recorded as immutable MISSED_SNAPSHOT evidence instead.
+    # Rule: Never substitute current quotes/positions into a missed past slot (even within 5m).
+    # Only slots within ONTIME_EVAL_GRACE_SECONDS (30s for +5s boundary & HTTP fetch) are
+    # recorded as live SNAPSHOT rows; anything older (other than START with fixed
+    # 5,000,000 KRW) is recorded as immutable MISSED_SNAPSHOT evidence instead.
     recorded_slots = set(meta.get("recorded_slots", []))
     missed_slots = set(meta.get("missed_slots", []))
     pending_keys = {p["slot_key"] for p in meta.get("pending_fx_slots", [])}
@@ -1096,7 +1174,7 @@ def run_once(
     ontime_slots: list[tuple[str, str, datetime, int]] = []
     for kind, slot_key, scheduled_kst in unresolved_slots:
         delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
-        if kind != "START" and delay_s > LATE_CAPTURE_THRESHOLD_SECONDS:
+        if kind != "START" and delay_s > ONTIME_EVAL_GRACE_SECONDS:
             ev_miss = ledger.record_missed_snapshot(
                 kind=kind,
                 slot_key=slot_key,
@@ -1122,6 +1200,7 @@ def run_once(
     nav_krw: Decimal | None = None
     valuation_quote_error: str | None = None
     missing_held_assets: list[str] = []
+    insufficient_depth_assets: list[str] = []
     bid_list_val, val_attempts, val_err = _fetch_batch_quotes_with_retry(
         list(ENABLED_SPOT_SYMBOLS),
         "sell",
@@ -1149,14 +1228,23 @@ def run_once(
             "at_ts": str(now_ts),
         })
     else:
-        bid_quotes = {q.symbol: q.price for q in bid_list_val}
-        nav_krw, missing_held_assets = _try_compute_spot_nav_krw(ledger, bid_quotes)
+        bid_map_val = {q.symbol: q for q in bid_list_val}
+        nav_krw, missing_held_assets, insufficient_depth_assets = _try_compute_spot_nav_from_quotes(
+            ledger, bid_map_val
+        )
         if nav_krw is None:
-            valuation_quote_error = f"missing_bid_quotes_for_held_assets:{missing_held_assets}"
+            if missing_held_assets:
+                phase_name = "valuation_partial_held"
+                bad_syms = missing_held_assets
+                valuation_quote_error = f"missing_bid_quotes_for_held_assets:{missing_held_assets}"
+            else:
+                phase_name = "valuation_insufficient_depth"
+                bad_syms = insufficient_depth_assets
+                valuation_quote_error = f"insufficient_orderbook_depth_10pct_for_held_assets:{insufficient_depth_assets}"
             deferred = [s[1] for s in ontime_slots]
             ledger.record_quote_error(
-                phase="valuation_partial_held",
-                symbols=missing_held_assets,
+                phase=phase_name,
+                symbols=bad_syms,
                 side="sell",
                 error=valuation_quote_error,
                 at_ts=now_ts,
@@ -1164,8 +1252,8 @@ def run_once(
                 deferred_slots=deferred,
             )
             meta.setdefault("quote_errors", []).append({
-                "phase": "valuation_partial_held",
-                "symbols": missing_held_assets,
+                "phase": phase_name,
+                "symbols": bad_syms,
                 "side": "sell",
                 "error": valuation_quote_error,
                 "attempts": val_attempts,
@@ -1174,7 +1262,7 @@ def run_once(
             })
         elif ontime_slots:
             for kind, slot_key, scheduled_kst, delay_s in ontime_slots:
-                is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
+                is_late = delay_s > ONTIME_EVAL_GRACE_SECONDS
                 ref_ts = Decimal(f"{scheduled_kst.timestamp():.6f}")
                 res = _record_valuation_slot(
                     ledger,

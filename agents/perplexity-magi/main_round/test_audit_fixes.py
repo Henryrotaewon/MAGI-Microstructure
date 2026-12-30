@@ -370,6 +370,276 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertEqual(len(pf_snaps), 1)
             self.assertEqual(saved["meta"]["pending_post_fills"], [])
 
+    def test_7_sync_blocks_dirty_worktree_even_when_head_matches_remote(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            remote = root / "remote.git"
+            work = root / "work"
+            subprocess.run(["git", "init", "--bare", str(remote)], check=True, capture_output=True)
+            subprocess.run(["git", "clone", str(remote), str(work)], check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=work, check=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=work, check=True)
+            subprocess.run(["git", "checkout", "-b", "state"], cwd=work, check=True)
+            (work / "round1_ledger.json").write_text('{"seq":1}\n', encoding="utf-8")
+            subprocess.run(["git", "add", "round1_ledger.json"], cwd=work, check=True)
+            subprocess.run(["git", "commit", "-m", "initial"], cwd=work, check=True)
+            subprocess.run(["git", "push", "-u", "origin", "state"], cwd=work, check=True)
+
+            # Mutate local ledger WITHOUT committing; local HEAD still equals remote HEAD.
+            (work / "round1_ledger.json").write_text('{"seq":2}\n', encoding="utf-8")
+            res = sync_state_branch(work, "state")
+            self.assertFalse(res["ok"])
+            self.assertEqual(res["reason"], "local_dirty_worktree_before_sync")
+
+    def test_8_workflows_gate_after_failure_and_upload_unpushed_artifact(self) -> None:
+        wf_dir = Path(__file__).resolve().parents[3] / ".github" / "workflows"
+        for num, fname in [
+            (1, "perplexity-main-round.yml"),
+            (2, "perplexity-main-round-2.yml"),
+            (3, "perplexity-main-round-3.yml"),
+        ]:
+            text = (wf_dir / fname).read_text(encoding="utf-8")
+            self.assertIn("Gate against stale state after prior failure", text, fname)
+            self.assertIn("allow_after_failure", text, fname)
+            self.assertIn("actions/upload-artifact@v4", text, fname)
+            self.assertIn(f"round{num}-unpushed-ledger-", text, fname)
+            self.assertIn("steps.gate.outcome == 'success'", text, fname)
+
+    def test_9_overdue_two_minutes_records_missed_snapshot_not_current_quote(self) -> None:
+        t_1002 = datetime(2027, 1, 3, 10, 2, 0, tzinfo=KST).astimezone(timezone.utc)
+        t_ts = Decimal(f"{t_1002.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            meta = {
+                "round": 1,
+                "recorded_slots": [f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START"],
+                "missed_slots": [],
+                "pending_fx_slots": [],
+                "pending_post_fills": [],
+                "unresolved_post_fills": [],
+                "positions": {},
+                "post_fill_seq": 0,
+                "fx_errors": [],
+            }
+            state_path = wd / "round1_ledger.json"
+            _save_state(state_path, ledger, meta)
+
+            def ob(syms: list[str], side: str):
+                return [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        book_version="late-2m",
+                        side=side,
+                        price=Decimal("100000000"),
+                        available_qty=Decimal("10"),
+                        exchange_ts=t_ts - Decimal("0.2"),
+                        received_ts=t_ts - Decimal("0.1"),
+                    )
+                    for s in syms
+                ]
+
+            res = run_once(
+                wd,
+                now_utc=t_1002,
+                fx_fetcher=lambda r: (_fx_for(r), None),
+                orderbook_fetcher=ob,
+                hourly_fetcher=lambda _s: [],
+            )
+            self.assertEqual(len(res["missed_slots"]), 1)
+            self.assertEqual(res["missed_slots"][0]["slot_key"], "2027-01-03T10:00::HOURLY")
+            saved = json.loads(state_path.read_text(encoding="utf-8"))
+            hourly_snaps = [
+                e for e in saved["events"]
+                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+            ]
+            self.assertEqual(hourly_snaps, [])
+            missed_ev = [
+                e for e in saved["events"]
+                if e["type"] == "MISSED_SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+            ]
+            self.assertEqual(len(missed_ev), 1)
+            self.assertEqual(missed_ev[0]["delay_seconds"], 120)
+
+    def test_10_insufficient_10pct_depth_refuses_bogus_full_liquidation_nav(self) -> None:
+        t0 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            ledger.execute_spot_trade(
+                quote=QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol="KRW-BTC",
+                    book_version="seed-btc-depth",
+                    side="buy",
+                    price=Decimal("4000000"),
+                    available_qty=Decimal("20"),
+                    exchange_ts=t0_ts - Decimal("3600.2"),
+                    received_ts=t0_ts - Decimal("3600.1"),
+                ),
+                qty=Decimal("1.0"),
+                signal_ts=t0_ts - Decimal("3600.5"),
+                decision_ts=t0_ts - Decimal("3600"),
+                base_asset="BTC",
+                is_exit=False,
+            )
+            meta = {
+                "round": 1,
+                "recorded_slots": [f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START"],
+                "missed_slots": [],
+                "pending_fx_slots": [],
+                "pending_post_fills": [],
+                "unresolved_post_fills": [],
+                "positions": {},
+                "post_fill_seq": 0,
+                "fx_errors": [],
+            }
+            state_path = wd / "round1_ledger.json"
+            _save_state(state_path, ledger, meta)
+
+            def thin_ob(syms: list[str], side: str):
+                # Only 0.01 BTC displayed -> 10% usable = 0.001 BTC << 1.0 BTC held
+                return [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        book_version="thin-bid",
+                        side=side,
+                        price=Decimal("5000000"),
+                        available_qty=Decimal("0.01"),
+                        exchange_ts=t0_ts - Decimal("0.2"),
+                        received_ts=t0_ts - Decimal("0.1"),
+                    )
+                    for s in syms
+                ]
+
+            res = run_once(
+                wd,
+                now_utc=t0,
+                fx_fetcher=lambda r: (_fx_for(r), None),
+                orderbook_fetcher=thin_ob,
+                hourly_fetcher=lambda _s: [],
+            )
+            self.assertIsNone(res["nav_krw_rounded"])
+            saved = json.loads(state_path.read_text(encoding="utf-8"))
+            depth_errs = [
+                e for e in saved["events"]
+                if e["type"] == "QUOTE_FETCH_ERROR" and e.get("phase") == "valuation_insufficient_depth"
+            ]
+            self.assertEqual(len(depth_errs), 1)
+            self.assertIn("KRW-BTC", depth_errs[0]["symbols"])
+            hourly_snaps = [
+                e for e in saved["events"]
+                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+            ]
+            self.assertEqual(hourly_snaps, [])
+
+    def test_11_partial_held_post_fill_records_missed_snapshot_and_unresolved_entry(self) -> None:
+        t0 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+        with tempfile.TemporaryDirectory() as td:
+            wd = Path(td)
+            ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
+            ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
+            ledger.execute_spot_trade(
+                quote=QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol="KRW-BTC",
+                    book_version="seed-btc-pf",
+                    side="buy",
+                    price=Decimal("100000000"),
+                    available_qty=Decimal("10"),
+                    exchange_ts=t0_ts - Decimal("3600.2"),
+                    received_ts=t0_ts - Decimal("3600.1"),
+                ),
+                qty=Decimal("0.01"),
+                signal_ts=t0_ts - Decimal("3600.5"),
+                decision_ts=t0_ts - Decimal("3600"),
+                base_asset="BTC",
+                is_exit=False,
+            )
+            ledger.execute_spot_trade(
+                quote=QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol="KRW-ETH",
+                    book_version="seed-eth-pf",
+                    side="buy",
+                    price=Decimal("2000000"),
+                    available_qty=Decimal("20"),
+                    exchange_ts=t0_ts - Decimal("3600.2"),
+                    received_ts=t0_ts - Decimal("3600.1"),
+                ),
+                qty=Decimal("1.0"),
+                signal_ts=t0_ts - Decimal("3600.5"),
+                decision_ts=t0_ts - Decimal("3600"),
+                base_asset="ETH",
+                is_exit=False,
+            )
+            meta = {
+                "round": 1,
+                "recorded_slots": [
+                    f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START",
+                    "2027-01-03T10:00::HOURLY",
+                ],
+                "missed_slots": [],
+                "pending_fx_slots": [],
+                "pending_post_fills": [],
+                "unresolved_post_fills": [],
+                "positions": {
+                    "KRW-BTC": {
+                        "entry_price": "100000000",
+                        "peak_price": "100000000",
+                        "opened_ts": str(t0_ts - Decimal("3600")),
+                        "qty": "0.01",
+                    }
+                },
+                "post_fill_seq": 0,
+                "fx_errors": [],
+            }
+            state_path = wd / "round1_ledger.json"
+            _save_state(state_path, ledger, meta)
+
+            def ob_missing_eth(syms: list[str], side: str):
+                out = []
+                for s in syms:
+                    if s == "KRW-ETH":
+                        continue
+                    out.append(QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        book_version="partial-pf",
+                        side=side,
+                        price=Decimal("90000000"),  # triggers stop-loss exit on BTC
+                        available_qty=Decimal("10"),
+                        exchange_ts=t0_ts + Decimal("0.1"),
+                        received_ts=t0_ts + Decimal("0.2"),
+                    ))
+                return out
+
+            run_once(
+                wd,
+                now_utc=t0,
+                fx_fetcher=lambda r: (_fx_for(r), None),
+                orderbook_fetcher=ob_missing_eth,
+                hourly_fetcher=lambda _s: [],
+            )
+            saved = json.loads(state_path.read_text(encoding="utf-8"))
+            pf_missed = [
+                e for e in saved["events"]
+                if e["type"] == "MISSED_SNAPSHOT" and e.get("kind") == "POST_FILL"
+            ]
+            self.assertEqual(len(pf_missed), 1)
+            self.assertIn("KRW-ETH", pf_missed[0]["reason"])
+            unresolved = saved["meta"]["unresolved_post_fills"]
+            self.assertEqual(len(unresolved), 1)
+            self.assertEqual(unresolved[0]["status"], "UNRESOLVED_MISSING_QUOTE")
+            self.assertIn("KRW-ETH", unresolved[0]["missing_symbols"])
+            self.assertEqual(saved["meta"]["pending_post_fills"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

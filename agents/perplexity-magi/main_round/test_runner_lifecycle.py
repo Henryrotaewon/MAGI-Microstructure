@@ -182,8 +182,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 for a in r4["trade_actions"]
             ))
 
-            # Step 5: 2027-01-10 09:01 KST (within threshold after 09:00!) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
-            t5 = datetime(2027, 1, 10, 9, 1, tzinfo=KST).astimezone(timezone.utc)
+            # Step 5: 2027-01-10 09:00:05 KST (relay +5s boundary) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
+            t5 = datetime(2027, 1, 10, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t5
             self.assertFalse(is_in_trading_window(t5, round_spec=ACTIVE_ROUND))
             self.assertTrue(is_in_runner_window(t5, round_spec=ACTIVE_ROUND))
