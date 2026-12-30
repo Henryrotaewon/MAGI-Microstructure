@@ -92,10 +92,11 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
         self.assertEqual(explicit["fee_usdt"], Decimal("5.5"))
         self.assertEqual(explicit["source_kind"], "official")
 
-        # Unknown MMR uses 0.30% with zero deduction and mandatory ledger tag
+        # Unknown MMR uses 2.5% with zero deduction and mandatory ledger tag (2026-12-30 16:26 ruling)
         fb_mm = compute_maintenance_margin_usdt(Decimal("10000"))
         self.assertEqual(fb_mm["mmr"], DEFAULT_MAINTENANCE_MARGIN_RATE)
-        self.assertEqual(fb_mm["maintenance_margin_usdt"], Decimal("30.000"))
+        self.assertEqual(fb_mm["mmr"], Decimal("0.025"))
+        self.assertEqual(fb_mm["maintenance_margin_usdt"], Decimal("250.000"))
         self.assertEqual(fb_mm["deduction_usdt"], Decimal("0"))
         self.assertEqual(fb_mm["note"], FALLBACK_NOTE)
 

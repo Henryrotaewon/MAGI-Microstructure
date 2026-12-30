@@ -12,7 +12,8 @@ Source of truth:
   - Organizer 2026-12-30 12:51 (3-4 no-hold FX rule: prior completed Upbit 1m candle for trade >60s and valuation after 5 follow-up candles)
   - Organizer 2026-12-30 15:39 (1-5, 3-1, 4-3 unrestricted product scope: Binance/OKX/Gate spot 0.10%, all USDT perps 0.05%, Jan 1 deadline removed, mid-round product activation next 09:00 KST)
   - Organizer 2026-12-30 15:48 (3-1 domestic KRW freely-claimable discounted fees: Upbit 0.05%, Bithumb 0.04%, Coinone 0%, DigitalX/Korbit 0%; extra 0.05% unchanged; overseas unchanged)
-  - Organizer 2026-12-30 16:21 (AURORA-TRANSFER-MMR-20261230-1621: fallback 2 USDT withdrawal fee & 0.30% maintenance margin rate when official values unavailable)
+  - Organizer 2026-12-30 16:21 (AURORA-TRANSFER-MMR-20261230-1621: fallback 2 USDT withdrawal fee)
+  - Organizer 2026-12-30 16:26 (futures maintenance margin rate fallback raised 0.30% -> 2.5% [0.025])
 """
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "HOST-TRANSFER-MMR-FALLBACK-20261230-1621"
+RULE_VERSION = "HOST-TRANSFER-MMR-250BPS-20261230-1626"
 
 # Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
 OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
@@ -119,7 +120,7 @@ KNOWN_USDT_TRC20_WITHDRAWAL_FEES: dict[str, Decimal] = {
     "binance": Decimal("2"),
     "okx": Decimal("2"),
 }
-DEFAULT_MAINTENANCE_MARGIN_RATE = Decimal("0.003")  # 0.30% of mark-price notional, no deduction
+DEFAULT_MAINTENANCE_MARGIN_RATE = Decimal("0.025")  # 2.5% of mark-price notional, no deduction (2026-12-30 16:26 ruling)
 
 
 def resolve_withdrawal_fee_usdt(
@@ -165,7 +166,7 @@ def compute_maintenance_margin_usdt(
     official_mmr: Decimal | int | str | float | None = None,
     official_deduction_usdt: Decimal | int | str | float = Decimal("0"),
 ) -> dict[str, object]:
-    """Compute maintenance margin preferring official rate/formula, else 0.30% with zero deduction."""
+    """Compute maintenance margin preferring official rate/formula, else 2.5% with zero deduction."""
     notional = Decimal(str(mark_notional_usdt))
     if notional < Decimal("0"):
         raise ValueError("mark_notional_usdt cannot be negative")
