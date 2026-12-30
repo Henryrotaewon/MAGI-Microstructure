@@ -551,7 +551,7 @@ def main() -> int:
         },
         "disclosed_gaps": [
             "Derivative funding (long/short) and forced-liquidation settlement used standalone Decimal formulas inside run_v3_common_test.py; live exchange derivatives settlement module in ledger.py is not yet integrated.",
-            "ledger.py compute_ranking_mdd() still filters fx_status == 'SETTLED' (predates the 2026-12-30 00:16 KST organizer ruling to include already-computed pending/hold KRW valuations in ranking MDD).",
+            "Resolved in commit 0d1c25f: ledger.py compute_ranking_mdd() now includes both SETTLED and PENDING_HOLD real-quote KRW valuations per the 2026-12-30 00:16 KST organizer 6-5 ruling (PROVISIONAL rows without nav_krw remain skipped).",
             "Real-time FX/orderbook adapters, exchange-specific funding/liquidation/MMR tables, and actual coin withdrawal fee tables remain unverified; unverified products/routes are excluded from Round 1.",
         ],
         "cases": results,
