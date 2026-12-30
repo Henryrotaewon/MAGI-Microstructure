@@ -121,11 +121,13 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 orderbook_fetcher=ob_fetch,
                 hourly_fetcher=lambda _sym: _flat_hourly_candles(),
             )
-            self.assertEqual(r1["recorded_slots"][0]["kind"], "START")
-            self.assertTrue(r1["recorded_slots"][0]["late_capture"])
-            self.assertEqual(r1["recorded_slots"][0]["delay_seconds"], 27 * 60)
-            self.assertEqual(r1["recorded_slots"][0]["fx_status"], "PROVISIONAL")
             self.assertEqual(r1["pending_fx_slots_count"], 1)
+            d1 = json.loads(state_path.read_text(encoding="utf-8"))
+            start_snaps = [e for e in d1["events"] if e["type"] == "SNAPSHOT" and e["kind"] == "START"]
+            self.assertEqual(len(start_snaps), 1)
+            self.assertEqual(start_snaps[0]["fx_status"], "PROVISIONAL")
+            self.assertEqual(start_snaps[0]["nav_krw"], "5000000")
+            self.assertEqual(d1["meta"]["late_captures"][0]["delay_seconds"], 27 * 60)
 
             # Step 2: 2027-01-03 09:30 KST -> primary FX arrives, pending START settles FIRST
             t2 = datetime(2027, 1, 3, 9, 30, tzinfo=KST).astimezone(timezone.utc)
@@ -165,8 +167,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 for s in r3["recorded_slots"]
             ))
 
-            # Step 4: 2027-01-10 08:56 KST (T-4m before end) -> flattens BTC position cleanly + POST_FILL
-            t4 = datetime(2027, 1, 10, 8, 56, tzinfo=KST).astimezone(timezone.utc)
+            # Step 4: 2027-01-10 08:30 KST (cron slot inside T-35m flatten window) -> flattens BTC cleanly + POST_FILL
+            t4 = datetime(2027, 1, 10, 8, 30, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t4
             r4 = run_once(
                 workdir,

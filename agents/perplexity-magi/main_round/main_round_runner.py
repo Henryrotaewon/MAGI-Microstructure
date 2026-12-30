@@ -45,7 +45,7 @@ from .rules import (
 
 ACTIVE_ROUND = ROUNDS[0]  # Main Round 1: 2027-01-03 09:00 ~ 2027-01-10 09:00 KST
 SETTLEMENT_GRACE_HOURS = 3  # Keep runner open until 12:00 KST on end day for ROUND_END_0900 & FX settlement
-ROUND_END_FLATTEN_MINUTES = 5  # Close open spot positions starting 08:55 KST; no new entries
+ROUND_END_FLATTEN_MINUTES = 35  # Flatten open spot positions from 08:25/08:30 KST cron slot; no new entries
 LATE_CAPTURE_THRESHOLD_SECONDS = 300  # >5m after scheduled boundary marks late_capture=True
 QTY_STEP = Decimal("0.00000001")
 
@@ -202,7 +202,7 @@ def _compute_spot_nav_krw(ledger: AppendOnlyLedger, bid_prices: dict[str, Decima
         base = sym.split("-", 1)[1]
         qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
         if qty > 0 and sym in bid_prices:
-            nav += qty * bid_prices[sym]
+            nav += qty * bid_prices[sym] * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
     return nav
 
 
@@ -234,6 +234,7 @@ def _record_valuation_slot(
 ) -> dict[str, Any]:
     """Record a valuation slot; if PROVISIONAL, store in pending_fx_slots for retry."""
     fx_candles, outage = fx_fetcher(ref_ts)
+    now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
     ev = ledger.record_valuation_fx_event(
         kind=kind,
         ref_ts=ref_ts,
@@ -305,6 +306,7 @@ def _settle_pending_fx_slots(
         ref_ts = Decimal(slot["ref_ts"])
         nav_krw = Decimal(slot["nav_krw"])
         fx_candles, outage = fx_fetcher(ref_ts)
+        now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
         ev = ledger.record_valuation_fx_event(
             kind=slot["kind"],
             ref_ts=ref_ts,
@@ -556,6 +558,27 @@ def run_once(
 
     # Step 1: Settle any previously PROVISIONAL FX evaluations first
     settled_pending = _settle_pending_fx_slots(ledger, meta, now_ts=now_ts, fx_fetcher=_fx_fetch)
+
+    # Step 1.5: Record START (5,000,000 KRW) BEFORE any trade executes
+    start_slots = [x for x in list_due_mandatory_slots(now_kst, round_spec=round_spec) if x[0] == "START"]
+    known = set(meta.get("recorded_slots", [])) | {p["slot_key"] for p in meta.get("pending_fx_slots", [])}
+    for kind, slot_key, scheduled_kst in start_slots:
+        if slot_key not in known:
+            delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
+            is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
+            _record_valuation_slot(
+                ledger,
+                meta,
+                kind=kind,
+                slot_key=slot_key,
+                ref_ts=Decimal(f"{scheduled_kst.timestamp():.6f}"),
+                now_ts=now_ts,
+                nav_krw=INITIAL_CAPITAL_KRW,
+                fx_fetcher=_fx_fetch,
+                late_capture=is_late,
+                delay_seconds=delay_s,
+                scheduled_kst=scheduled_kst.isoformat(),
+            )
 
     # Step 2: Execute strategy trades ONLY inside active trading window
     trade_actions: list[dict[str, Any]] = []

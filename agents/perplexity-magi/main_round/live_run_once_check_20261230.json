@@ -1,0 +1,35 @@
+{
+  "mode": "LIVE_UPBIT_RUN_ONCE_SETTLED_CHECK",
+  "scoring": false,
+  "real_orders": false,
+  "window_start_kst": "2026-12-30T15:19:00+09:00",
+  "run_at_kst": "2026-12-30T15:20:31.038088+09:00",
+  "result": {
+    "status": "NO_SNAPSHOT_DUE",
+    "now_kst": "2026-12-30T15:20:31.038573+09:00",
+    "in_trading_window": true,
+    "settled_pending": [],
+    "trade_actions": [],
+    "recorded_slots": [],
+    "pending_fx_slots_count": 0,
+    "nav_krw_rounded": "5000000",
+    "events_count": 2
+  },
+  "snapshots": [
+    {
+      "kind": "START",
+      "fx_status": "SETTLED",
+      "fx_candle_role": "primary",
+      "fx_close": "1345.0",
+      "fx_received_ts": "1798611631.250703",
+      "fx_raw_ref": "upbit:KRW-USDT:1m:1798611480:sha256:b64d2e795129",
+      "nav_krw": "5000000"
+    }
+  ],
+  "pending_fx_slots_count": 0,
+  "hash_chain_check": {
+    "ok": true,
+    "count": 2,
+    "head_hash": "2d716d74dbb92e116dcfe439e774dcd4bd89124bc45f2ad3e4e82c2026bbe211"
+  }
+}
