@@ -1,0 +1,17 @@
+{
+  "asof_kst": "2026-12-30T20:45:20+09:00",
+  "new_integrated_tests": 6,
+  "new_git_tests": 4,
+  "new_pass": 10,
+  "full_total": 303,
+  "full_pass": 303,
+  "skipped": 0,
+  "common_fixture_v4_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "score_eligible": false,
+  "scope": "upbit_krw_spot PAPER; synthetic public input, actual disposable git",
+  "blocked": [
+    "official start authorization",
+    "actual external relay",
+    "continuous operational rehearsal"
+  ]
+}

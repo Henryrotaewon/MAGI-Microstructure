@@ -131,6 +131,17 @@ class CapturedSpot:
 
     def _process(self,b,slots,pending,id,command,p,at):
         """Pending FX is a mark, not new price discovery or a ledger rewrite."""
+        if command=="missed_slot":
+            slot=timestamp(p["slot"]);key=(p["kind"],slot)
+            require(key in self.due(at) and key not in slots,"invalid/duplicate missed slot")
+            require(at>slot+OBSERVATION_LAG,"slot acquisition window still open")
+            require(isinstance(p["reason"],str) and bool(p["reason"].strip()),"missed slot reason required")
+            # Opening cash equity cannot be replaced by an arbitrary mark.
+            require(p["kind"]!="start","opening slot requires separate saved cash genesis")
+            require(all(s in slots for s in self.due(slot) if s!=key),"preceding snapshot missing")
+            slots.add(key)
+            return normalize(dict(kind=p["kind"],slot=slot,observed=at,nav_krw=None,
+                fx_krw_usdt=None,nav_status="missed",nav_reason=p["reason"],score_eligible=False))
         if command in ("valuation_fx_poll","valuation_fx_hold"):
             target=p["target"]
             require(target in pending and isinstance(pending[target],dict),"unknown or resolved valuation FX target")
@@ -203,7 +214,7 @@ class CapturedSpot:
             item=row["body"];p=item["payload"]; at=timestamp(item["at"])
             require(p["id"] not in ids and isinstance(p["id"],str) and bool(p["id"]),"duplicate ID")
             ids.add(p["id"])
-            require({"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}.get(p["command"])==item["kind"],"command mismatch")
+            require({"fill":"trade","snapshot":"snapshot","missed_slot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}.get(p["command"])==item["kind"],"command mismatch")
             output=self._process(b,slots,pending,p["id"],p["command"],p["inputs"],at)
             require(output==p["output"],"raw evidence/accounting replay discrepancy")
         return b,ids,slots,pending,rows
@@ -214,7 +225,7 @@ class CapturedSpot:
             b,ids,slots,pending,_=self._rebuild(expected_head=expected_head)
             require(isinstance(id,str) and bool(id) and id not in ids,"duplicate ID")
             output=self._process(b,slots,pending,id,command,inputs,observed)
-            head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}[command],
+            head=self.journal.append(observed,{"fill":"trade","snapshot":"snapshot","missed_slot":"snapshot","fx_settle":"correction","fx_hold":"correction","valuation_fx_poll":"correction","valuation_fx_hold":"correction"}[command],
                             dict(id=id,command=command,inputs=inputs,output=output))
             return output,head
 
@@ -253,6 +264,11 @@ class CapturedSpot:
         return self.fill(id,execution=execution,books=[execution],fx=None,quantity=amount,side="sell",
                          signal=signal,observed=observed,reason=reason,expected_head=anchor,
                          valuation_policy=PRIOR_POLICY,risk_reduction=True)
+
+    def missed_slot(self,id,kind,slot,observed,reason,*,expected_head=None):
+        """Record the gap at real observation time; never attach a later price."""
+        return self._submit(id,"missed_slot",dict(kind=kind,slot=slot,reason=reason),
+                            observed,expected_head=expected_head)
 
     def poll_valuation_fx(self,id,target,primary,observed,*,fallback=None):
         return self._submit(id,"valuation_fx_poll",dict(target=target,primary=primary,fallback=fallback),observed)
@@ -294,6 +310,10 @@ class CapturedSpot:
             for row in rows[1:]:
                 p=row["body"]["payload"];o=p["output"]
                 if p["command"] in ("fx_settle","fx_hold","valuation_fx_poll","valuation_fx_hold"):continue
+                if p["command"]=="missed_slot":
+                    missing.append(dict(id=p["id"],observed=timestamp(o["observed"]),
+                        slot=timestamp(o["slot"]),kind=o["kind"],reason=o["nav_reason"],fx_status="not_applicable"))
+                    continue
                 if p["command"]=="fill":
                     x=o["post_fill"];t=timestamp(x["observed"]);kind="post_fill"
                 else:
