@@ -1,0 +1,1916 @@
+{
+  "mode": "SIMULATED_TIMELINE_LIFECYCLE_REHEARSAL",
+  "scoring": false,
+  "real_orders": false,
+  "final_cash_krw": "4996875.62500000",
+  "final_btc_qty": "0.0000",
+  "trade_count": 2,
+  "mdd_pct": "0.062487500",
+  "mdd_snapshot_count": 178,
+  "pending_fx_slots_remaining": 0,
+  "late_captures_count": 175,
+  "hash_chain_check": {
+    "ok": true,
+    "count": 184,
+    "head_hash": "078cf039b4f28f21055de0f42510ce43394b85b2a4af9850ffaa2ea2cd9bf5f1"
+  },
+  "steps": [
+    {
+      "step": "1_late_start_provisional",
+      "result": {
+        "status": "RECORDED",
+        "now_kst": "2027-01-03T09:27:00+09:00",
+        "in_trading_window": true,
+        "settled_pending": [],
+        "trade_actions": [],
+        "recorded_slots": [
+          {
+            "slot_key": "2027-01-03T09:00::START",
+            "kind": "START",
+            "fx_status": "PROVISIONAL",
+            "fx_candle_role": "none",
+            "late_capture": true,
+            "delay_seconds": 1620,
+            "outage_failover_used": false,
+            "seq": 2
+          }
+        ],
+        "pending_fx_slots_count": 1,
+        "nav_krw_rounded": "5000000",
+        "events_count": 2
+      }
+    },
+    {
+      "step": "2_settle_pending_start",
+      "result": {
+        "status": "RECORDED",
+        "now_kst": "2027-01-03T09:30:00+09:00",
+        "in_trading_window": true,
+        "settled_pending": [
+          {
+            "slot_key": "2027-01-03T09:00::START",
+            "kind": "START",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "outage_failover_used": false,
+            "seq": 3
+          }
+        ],
+        "trade_actions": [],
+        "recorded_slots": [],
+        "pending_fx_slots_count": 0,
+        "nav_krw_rounded": "5000000",
+        "events_count": 3
+      }
+    },
+    {
+      "step": "3_late_hourly_and_buy",
+      "result": {
+        "status": "RECORDED",
+        "now_kst": "2027-01-03T10:26:00+09:00",
+        "in_trading_window": true,
+        "settled_pending": [],
+        "trade_actions": [
+          {
+            "action": "BUY",
+            "symbol": "KRW-BTC",
+            "reason": "momentum_entry",
+            "qty": "0.0125",
+            "price": "100000000",
+            "post_fill_snapshot": {
+              "slot_key": "POST_FILL::1",
+              "kind": "POST_FILL",
+              "fx_status": "PROVISIONAL",
+              "fx_candle_role": "none",
+              "late_capture": false,
+              "delay_seconds": 0,
+              "outage_failover_used": false,
+              "seq": 5
+            }
+          }
+        ],
+        "recorded_slots": [
+          {
+            "slot_key": "2027-01-03T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 1560,
+            "outage_failover_used": false,
+            "seq": 6
+          }
+        ],
+        "pending_fx_slots_count": 1,
+        "nav_krw_rounded": "4998125",
+        "events_count": 6
+      }
+    },
+    {
+      "step": "4_round_end_flatten_sell",
+      "result": {
+        "status": "RECORDED",
+        "now_kst": "2027-01-10T08:56:00+09:00",
+        "in_trading_window": true,
+        "settled_pending": [
+          {
+            "slot_key": "POST_FILL::1",
+            "kind": "POST_FILL",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "outage_failover_used": false,
+            "seq": 7
+          }
+        ],
+        "trade_actions": [
+          {
+            "action": "SELL",
+            "symbol": "KRW-BTC",
+            "reason": "round_end_flatten",
+            "qty": "0.0125",
+            "price": "99950000",
+            "post_fill_snapshot": {
+              "slot_key": "POST_FILL::2",
+              "kind": "POST_FILL",
+              "fx_status": "PROVISIONAL",
+              "fx_candle_role": "none",
+              "late_capture": false,
+              "delay_seconds": 0,
+              "outage_failover_used": false,
+              "seq": 9
+            }
+          }
+        ],
+        "recorded_slots": [
+          {
+            "slot_key": "2027-01-03T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 597360,
+            "outage_failover_used": false,
+            "seq": 10
+          },
+          {
+            "slot_key": "2027-01-03T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 593760,
+            "outage_failover_used": false,
+            "seq": 11
+          },
+          {
+            "slot_key": "2027-01-03T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 590160,
+            "outage_failover_used": false,
+            "seq": 12
+          },
+          {
+            "slot_key": "2027-01-03T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 586560,
+            "outage_failover_used": false,
+            "seq": 13
+          },
+          {
+            "slot_key": "2027-01-03T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 582960,
+            "outage_failover_used": false,
+            "seq": 14
+          },
+          {
+            "slot_key": "2027-01-03T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 579360,
+            "outage_failover_used": false,
+            "seq": 15
+          },
+          {
+            "slot_key": "2027-01-03T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 575760,
+            "outage_failover_used": false,
+            "seq": 16
+          },
+          {
+            "slot_key": "2027-01-03T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 572160,
+            "outage_failover_used": false,
+            "seq": 17
+          },
+          {
+            "slot_key": "2027-01-03T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 568560,
+            "outage_failover_used": false,
+            "seq": 18
+          },
+          {
+            "slot_key": "2027-01-03T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 564960,
+            "outage_failover_used": false,
+            "seq": 19
+          },
+          {
+            "slot_key": "2027-01-03T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 561360,
+            "outage_failover_used": false,
+            "seq": 20
+          },
+          {
+            "slot_key": "2027-01-03T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 557760,
+            "outage_failover_used": false,
+            "seq": 21
+          },
+          {
+            "slot_key": "2027-01-03T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 554160,
+            "outage_failover_used": false,
+            "seq": 22
+          },
+          {
+            "slot_key": "2027-01-04T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 550560,
+            "outage_failover_used": false,
+            "seq": 23
+          },
+          {
+            "slot_key": "2027-01-04T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 546960,
+            "outage_failover_used": false,
+            "seq": 24
+          },
+          {
+            "slot_key": "2027-01-04T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 543360,
+            "outage_failover_used": false,
+            "seq": 25
+          },
+          {
+            "slot_key": "2027-01-04T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 539760,
+            "outage_failover_used": false,
+            "seq": 26
+          },
+          {
+            "slot_key": "2027-01-04T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 536160,
+            "outage_failover_used": false,
+            "seq": 27
+          },
+          {
+            "slot_key": "2027-01-04T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 532560,
+            "outage_failover_used": false,
+            "seq": 28
+          },
+          {
+            "slot_key": "2027-01-04T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 528960,
+            "outage_failover_used": false,
+            "seq": 29
+          },
+          {
+            "slot_key": "2027-01-04T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 525360,
+            "outage_failover_used": false,
+            "seq": 30
+          },
+          {
+            "slot_key": "2027-01-04T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 523560,
+            "outage_failover_used": false,
+            "seq": 31
+          },
+          {
+            "slot_key": "2027-01-04T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 521760,
+            "outage_failover_used": false,
+            "seq": 32
+          },
+          {
+            "slot_key": "2027-01-04T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 518160,
+            "outage_failover_used": false,
+            "seq": 33
+          },
+          {
+            "slot_key": "2027-01-04T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 514560,
+            "outage_failover_used": false,
+            "seq": 34
+          },
+          {
+            "slot_key": "2027-01-04T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 510960,
+            "outage_failover_used": false,
+            "seq": 35
+          },
+          {
+            "slot_key": "2027-01-04T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 507360,
+            "outage_failover_used": false,
+            "seq": 36
+          },
+          {
+            "slot_key": "2027-01-04T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 503760,
+            "outage_failover_used": false,
+            "seq": 37
+          },
+          {
+            "slot_key": "2027-01-04T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 500160,
+            "outage_failover_used": false,
+            "seq": 38
+          },
+          {
+            "slot_key": "2027-01-04T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 496560,
+            "outage_failover_used": false,
+            "seq": 39
+          },
+          {
+            "slot_key": "2027-01-04T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 492960,
+            "outage_failover_used": false,
+            "seq": 40
+          },
+          {
+            "slot_key": "2027-01-04T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 489360,
+            "outage_failover_used": false,
+            "seq": 41
+          },
+          {
+            "slot_key": "2027-01-04T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 485760,
+            "outage_failover_used": false,
+            "seq": 42
+          },
+          {
+            "slot_key": "2027-01-04T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 482160,
+            "outage_failover_used": false,
+            "seq": 43
+          },
+          {
+            "slot_key": "2027-01-04T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 478560,
+            "outage_failover_used": false,
+            "seq": 44
+          },
+          {
+            "slot_key": "2027-01-04T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 474960,
+            "outage_failover_used": false,
+            "seq": 45
+          },
+          {
+            "slot_key": "2027-01-04T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 471360,
+            "outage_failover_used": false,
+            "seq": 46
+          },
+          {
+            "slot_key": "2027-01-04T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 467760,
+            "outage_failover_used": false,
+            "seq": 47
+          },
+          {
+            "slot_key": "2027-01-05T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 464160,
+            "outage_failover_used": false,
+            "seq": 48
+          },
+          {
+            "slot_key": "2027-01-05T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 460560,
+            "outage_failover_used": false,
+            "seq": 49
+          },
+          {
+            "slot_key": "2027-01-05T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 456960,
+            "outage_failover_used": false,
+            "seq": 50
+          },
+          {
+            "slot_key": "2027-01-05T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 453360,
+            "outage_failover_used": false,
+            "seq": 51
+          },
+          {
+            "slot_key": "2027-01-05T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 449760,
+            "outage_failover_used": false,
+            "seq": 52
+          },
+          {
+            "slot_key": "2027-01-05T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 446160,
+            "outage_failover_used": false,
+            "seq": 53
+          },
+          {
+            "slot_key": "2027-01-05T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 442560,
+            "outage_failover_used": false,
+            "seq": 54
+          },
+          {
+            "slot_key": "2027-01-05T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 438960,
+            "outage_failover_used": false,
+            "seq": 55
+          },
+          {
+            "slot_key": "2027-01-05T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 437160,
+            "outage_failover_used": false,
+            "seq": 56
+          },
+          {
+            "slot_key": "2027-01-05T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 435360,
+            "outage_failover_used": false,
+            "seq": 57
+          },
+          {
+            "slot_key": "2027-01-05T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 431760,
+            "outage_failover_used": false,
+            "seq": 58
+          },
+          {
+            "slot_key": "2027-01-05T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 428160,
+            "outage_failover_used": false,
+            "seq": 59
+          },
+          {
+            "slot_key": "2027-01-05T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 424560,
+            "outage_failover_used": false,
+            "seq": 60
+          },
+          {
+            "slot_key": "2027-01-05T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 420960,
+            "outage_failover_used": false,
+            "seq": 61
+          },
+          {
+            "slot_key": "2027-01-05T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 417360,
+            "outage_failover_used": false,
+            "seq": 62
+          },
+          {
+            "slot_key": "2027-01-05T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 413760,
+            "outage_failover_used": false,
+            "seq": 63
+          },
+          {
+            "slot_key": "2027-01-05T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 410160,
+            "outage_failover_used": false,
+            "seq": 64
+          },
+          {
+            "slot_key": "2027-01-05T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 406560,
+            "outage_failover_used": false,
+            "seq": 65
+          },
+          {
+            "slot_key": "2027-01-05T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 402960,
+            "outage_failover_used": false,
+            "seq": 66
+          },
+          {
+            "slot_key": "2027-01-05T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 399360,
+            "outage_failover_used": false,
+            "seq": 67
+          },
+          {
+            "slot_key": "2027-01-05T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 395760,
+            "outage_failover_used": false,
+            "seq": 68
+          },
+          {
+            "slot_key": "2027-01-05T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 392160,
+            "outage_failover_used": false,
+            "seq": 69
+          },
+          {
+            "slot_key": "2027-01-05T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 388560,
+            "outage_failover_used": false,
+            "seq": 70
+          },
+          {
+            "slot_key": "2027-01-05T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 384960,
+            "outage_failover_used": false,
+            "seq": 71
+          },
+          {
+            "slot_key": "2027-01-05T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 381360,
+            "outage_failover_used": false,
+            "seq": 72
+          },
+          {
+            "slot_key": "2027-01-06T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 377760,
+            "outage_failover_used": false,
+            "seq": 73
+          },
+          {
+            "slot_key": "2027-01-06T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 374160,
+            "outage_failover_used": false,
+            "seq": 74
+          },
+          {
+            "slot_key": "2027-01-06T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 370560,
+            "outage_failover_used": false,
+            "seq": 75
+          },
+          {
+            "slot_key": "2027-01-06T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 366960,
+            "outage_failover_used": false,
+            "seq": 76
+          },
+          {
+            "slot_key": "2027-01-06T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 363360,
+            "outage_failover_used": false,
+            "seq": 77
+          },
+          {
+            "slot_key": "2027-01-06T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 359760,
+            "outage_failover_used": false,
+            "seq": 78
+          },
+          {
+            "slot_key": "2027-01-06T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 356160,
+            "outage_failover_used": false,
+            "seq": 79
+          },
+          {
+            "slot_key": "2027-01-06T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 352560,
+            "outage_failover_used": false,
+            "seq": 80
+          },
+          {
+            "slot_key": "2027-01-06T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 350760,
+            "outage_failover_used": false,
+            "seq": 81
+          },
+          {
+            "slot_key": "2027-01-06T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 348960,
+            "outage_failover_used": false,
+            "seq": 82
+          },
+          {
+            "slot_key": "2027-01-06T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 345360,
+            "outage_failover_used": false,
+            "seq": 83
+          },
+          {
+            "slot_key": "2027-01-06T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 341760,
+            "outage_failover_used": false,
+            "seq": 84
+          },
+          {
+            "slot_key": "2027-01-06T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 338160,
+            "outage_failover_used": false,
+            "seq": 85
+          },
+          {
+            "slot_key": "2027-01-06T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 334560,
+            "outage_failover_used": false,
+            "seq": 86
+          },
+          {
+            "slot_key": "2027-01-06T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 330960,
+            "outage_failover_used": false,
+            "seq": 87
+          },
+          {
+            "slot_key": "2027-01-06T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 327360,
+            "outage_failover_used": false,
+            "seq": 88
+          },
+          {
+            "slot_key": "2027-01-06T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 323760,
+            "outage_failover_used": false,
+            "seq": 89
+          },
+          {
+            "slot_key": "2027-01-06T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 320160,
+            "outage_failover_used": false,
+            "seq": 90
+          },
+          {
+            "slot_key": "2027-01-06T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 316560,
+            "outage_failover_used": false,
+            "seq": 91
+          },
+          {
+            "slot_key": "2027-01-06T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 312960,
+            "outage_failover_used": false,
+            "seq": 92
+          },
+          {
+            "slot_key": "2027-01-06T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 309360,
+            "outage_failover_used": false,
+            "seq": 93
+          },
+          {
+            "slot_key": "2027-01-06T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 305760,
+            "outage_failover_used": false,
+            "seq": 94
+          },
+          {
+            "slot_key": "2027-01-06T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 302160,
+            "outage_failover_used": false,
+            "seq": 95
+          },
+          {
+            "slot_key": "2027-01-06T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 298560,
+            "outage_failover_used": false,
+            "seq": 96
+          },
+          {
+            "slot_key": "2027-01-06T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 294960,
+            "outage_failover_used": false,
+            "seq": 97
+          },
+          {
+            "slot_key": "2027-01-07T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 291360,
+            "outage_failover_used": false,
+            "seq": 98
+          },
+          {
+            "slot_key": "2027-01-07T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 287760,
+            "outage_failover_used": false,
+            "seq": 99
+          },
+          {
+            "slot_key": "2027-01-07T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 284160,
+            "outage_failover_used": false,
+            "seq": 100
+          },
+          {
+            "slot_key": "2027-01-07T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 280560,
+            "outage_failover_used": false,
+            "seq": 101
+          },
+          {
+            "slot_key": "2027-01-07T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 276960,
+            "outage_failover_used": false,
+            "seq": 102
+          },
+          {
+            "slot_key": "2027-01-07T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 273360,
+            "outage_failover_used": false,
+            "seq": 103
+          },
+          {
+            "slot_key": "2027-01-07T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 269760,
+            "outage_failover_used": false,
+            "seq": 104
+          },
+          {
+            "slot_key": "2027-01-07T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 266160,
+            "outage_failover_used": false,
+            "seq": 105
+          },
+          {
+            "slot_key": "2027-01-07T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 264360,
+            "outage_failover_used": false,
+            "seq": 106
+          },
+          {
+            "slot_key": "2027-01-07T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 262560,
+            "outage_failover_used": false,
+            "seq": 107
+          },
+          {
+            "slot_key": "2027-01-07T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 258960,
+            "outage_failover_used": false,
+            "seq": 108
+          },
+          {
+            "slot_key": "2027-01-07T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 255360,
+            "outage_failover_used": false,
+            "seq": 109
+          },
+          {
+            "slot_key": "2027-01-07T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 251760,
+            "outage_failover_used": false,
+            "seq": 110
+          },
+          {
+            "slot_key": "2027-01-07T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 248160,
+            "outage_failover_used": false,
+            "seq": 111
+          },
+          {
+            "slot_key": "2027-01-07T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 244560,
+            "outage_failover_used": false,
+            "seq": 112
+          },
+          {
+            "slot_key": "2027-01-07T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 240960,
+            "outage_failover_used": false,
+            "seq": 113
+          },
+          {
+            "slot_key": "2027-01-07T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 237360,
+            "outage_failover_used": false,
+            "seq": 114
+          },
+          {
+            "slot_key": "2027-01-07T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 233760,
+            "outage_failover_used": false,
+            "seq": 115
+          },
+          {
+            "slot_key": "2027-01-07T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 230160,
+            "outage_failover_used": false,
+            "seq": 116
+          },
+          {
+            "slot_key": "2027-01-07T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 226560,
+            "outage_failover_used": false,
+            "seq": 117
+          },
+          {
+            "slot_key": "2027-01-07T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 222960,
+            "outage_failover_used": false,
+            "seq": 118
+          },
+          {
+            "slot_key": "2027-01-07T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 219360,
+            "outage_failover_used": false,
+            "seq": 119
+          },
+          {
+            "slot_key": "2027-01-07T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 215760,
+            "outage_failover_used": false,
+            "seq": 120
+          },
+          {
+            "slot_key": "2027-01-07T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 212160,
+            "outage_failover_used": false,
+            "seq": 121
+          },
+          {
+            "slot_key": "2027-01-07T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 208560,
+            "outage_failover_used": false,
+            "seq": 122
+          },
+          {
+            "slot_key": "2027-01-08T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 204960,
+            "outage_failover_used": false,
+            "seq": 123
+          },
+          {
+            "slot_key": "2027-01-08T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 201360,
+            "outage_failover_used": false,
+            "seq": 124
+          },
+          {
+            "slot_key": "2027-01-08T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 197760,
+            "outage_failover_used": false,
+            "seq": 125
+          },
+          {
+            "slot_key": "2027-01-08T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 194160,
+            "outage_failover_used": false,
+            "seq": 126
+          },
+          {
+            "slot_key": "2027-01-08T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 190560,
+            "outage_failover_used": false,
+            "seq": 127
+          },
+          {
+            "slot_key": "2027-01-08T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 186960,
+            "outage_failover_used": false,
+            "seq": 128
+          },
+          {
+            "slot_key": "2027-01-08T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 183360,
+            "outage_failover_used": false,
+            "seq": 129
+          },
+          {
+            "slot_key": "2027-01-08T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 179760,
+            "outage_failover_used": false,
+            "seq": 130
+          },
+          {
+            "slot_key": "2027-01-08T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 177960,
+            "outage_failover_used": false,
+            "seq": 131
+          },
+          {
+            "slot_key": "2027-01-08T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 176160,
+            "outage_failover_used": false,
+            "seq": 132
+          },
+          {
+            "slot_key": "2027-01-08T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 172560,
+            "outage_failover_used": false,
+            "seq": 133
+          },
+          {
+            "slot_key": "2027-01-08T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 168960,
+            "outage_failover_used": false,
+            "seq": 134
+          },
+          {
+            "slot_key": "2027-01-08T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 165360,
+            "outage_failover_used": false,
+            "seq": 135
+          },
+          {
+            "slot_key": "2027-01-08T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 161760,
+            "outage_failover_used": false,
+            "seq": 136
+          },
+          {
+            "slot_key": "2027-01-08T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 158160,
+            "outage_failover_used": false,
+            "seq": 137
+          },
+          {
+            "slot_key": "2027-01-08T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 154560,
+            "outage_failover_used": false,
+            "seq": 138
+          },
+          {
+            "slot_key": "2027-01-08T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 150960,
+            "outage_failover_used": false,
+            "seq": 139
+          },
+          {
+            "slot_key": "2027-01-08T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 147360,
+            "outage_failover_used": false,
+            "seq": 140
+          },
+          {
+            "slot_key": "2027-01-08T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 143760,
+            "outage_failover_used": false,
+            "seq": 141
+          },
+          {
+            "slot_key": "2027-01-08T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 140160,
+            "outage_failover_used": false,
+            "seq": 142
+          },
+          {
+            "slot_key": "2027-01-08T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 136560,
+            "outage_failover_used": false,
+            "seq": 143
+          },
+          {
+            "slot_key": "2027-01-08T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 132960,
+            "outage_failover_used": false,
+            "seq": 144
+          },
+          {
+            "slot_key": "2027-01-08T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 129360,
+            "outage_failover_used": false,
+            "seq": 145
+          },
+          {
+            "slot_key": "2027-01-08T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 125760,
+            "outage_failover_used": false,
+            "seq": 146
+          },
+          {
+            "slot_key": "2027-01-08T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 122160,
+            "outage_failover_used": false,
+            "seq": 147
+          },
+          {
+            "slot_key": "2027-01-09T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 118560,
+            "outage_failover_used": false,
+            "seq": 148
+          },
+          {
+            "slot_key": "2027-01-09T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 114960,
+            "outage_failover_used": false,
+            "seq": 149
+          },
+          {
+            "slot_key": "2027-01-09T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 111360,
+            "outage_failover_used": false,
+            "seq": 150
+          },
+          {
+            "slot_key": "2027-01-09T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 107760,
+            "outage_failover_used": false,
+            "seq": 151
+          },
+          {
+            "slot_key": "2027-01-09T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 104160,
+            "outage_failover_used": false,
+            "seq": 152
+          },
+          {
+            "slot_key": "2027-01-09T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 100560,
+            "outage_failover_used": false,
+            "seq": 153
+          },
+          {
+            "slot_key": "2027-01-09T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 96960,
+            "outage_failover_used": false,
+            "seq": 154
+          },
+          {
+            "slot_key": "2027-01-09T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 93360,
+            "outage_failover_used": false,
+            "seq": 155
+          },
+          {
+            "slot_key": "2027-01-09T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 91560,
+            "outage_failover_used": false,
+            "seq": 156
+          },
+          {
+            "slot_key": "2027-01-09T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 89760,
+            "outage_failover_used": false,
+            "seq": 157
+          },
+          {
+            "slot_key": "2027-01-09T09:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 86160,
+            "outage_failover_used": false,
+            "seq": 158
+          },
+          {
+            "slot_key": "2027-01-09T10:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 82560,
+            "outage_failover_used": false,
+            "seq": 159
+          },
+          {
+            "slot_key": "2027-01-09T11:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 78960,
+            "outage_failover_used": false,
+            "seq": 160
+          },
+          {
+            "slot_key": "2027-01-09T12:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 75360,
+            "outage_failover_used": false,
+            "seq": 161
+          },
+          {
+            "slot_key": "2027-01-09T13:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 71760,
+            "outage_failover_used": false,
+            "seq": 162
+          },
+          {
+            "slot_key": "2027-01-09T14:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 68160,
+            "outage_failover_used": false,
+            "seq": 163
+          },
+          {
+            "slot_key": "2027-01-09T15:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 64560,
+            "outage_failover_used": false,
+            "seq": 164
+          },
+          {
+            "slot_key": "2027-01-09T16:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 60960,
+            "outage_failover_used": false,
+            "seq": 165
+          },
+          {
+            "slot_key": "2027-01-09T17:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 57360,
+            "outage_failover_used": false,
+            "seq": 166
+          },
+          {
+            "slot_key": "2027-01-09T18:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 53760,
+            "outage_failover_used": false,
+            "seq": 167
+          },
+          {
+            "slot_key": "2027-01-09T19:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 50160,
+            "outage_failover_used": false,
+            "seq": 168
+          },
+          {
+            "slot_key": "2027-01-09T20:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 46560,
+            "outage_failover_used": false,
+            "seq": 169
+          },
+          {
+            "slot_key": "2027-01-09T21:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 42960,
+            "outage_failover_used": false,
+            "seq": 170
+          },
+          {
+            "slot_key": "2027-01-09T22:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 39360,
+            "outage_failover_used": false,
+            "seq": 171
+          },
+          {
+            "slot_key": "2027-01-09T23:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 35760,
+            "outage_failover_used": false,
+            "seq": 172
+          },
+          {
+            "slot_key": "2027-01-10T00:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 32160,
+            "outage_failover_used": false,
+            "seq": 173
+          },
+          {
+            "slot_key": "2027-01-10T01:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 28560,
+            "outage_failover_used": false,
+            "seq": 174
+          },
+          {
+            "slot_key": "2027-01-10T02:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 24960,
+            "outage_failover_used": false,
+            "seq": 175
+          },
+          {
+            "slot_key": "2027-01-10T03:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 21360,
+            "outage_failover_used": false,
+            "seq": 176
+          },
+          {
+            "slot_key": "2027-01-10T04:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 17760,
+            "outage_failover_used": false,
+            "seq": 177
+          },
+          {
+            "slot_key": "2027-01-10T05:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 14160,
+            "outage_failover_used": false,
+            "seq": 178
+          },
+          {
+            "slot_key": "2027-01-10T06:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 10560,
+            "outage_failover_used": false,
+            "seq": 179
+          },
+          {
+            "slot_key": "2027-01-10T07:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 6960,
+            "outage_failover_used": false,
+            "seq": 180
+          },
+          {
+            "slot_key": "2027-01-10T07:30::DAILY_0730",
+            "kind": "DAILY_0730",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 5160,
+            "outage_failover_used": false,
+            "seq": 181
+          },
+          {
+            "slot_key": "2027-01-10T08:00::HOURLY",
+            "kind": "HOURLY",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": true,
+            "delay_seconds": 3360,
+            "outage_failover_used": false,
+            "seq": 182
+          }
+        ],
+        "pending_fx_slots_count": 1,
+        "nav_krw_rounded": "4996876",
+        "events_count": 182
+      }
+    },
+    {
+      "step": "5_post_0900_round_end",
+      "result": {
+        "status": "RECORDED",
+        "now_kst": "2027-01-10T09:04:00+09:00",
+        "in_trading_window": false,
+        "settled_pending": [
+          {
+            "slot_key": "POST_FILL::2",
+            "kind": "POST_FILL",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "outage_failover_used": false,
+            "seq": 183
+          }
+        ],
+        "trade_actions": [],
+        "recorded_slots": [
+          {
+            "slot_key": "2027-01-10T09:00::ROUND_END_0900",
+            "kind": "ROUND_END_0900",
+            "fx_status": "SETTLED",
+            "fx_candle_role": "primary",
+            "late_capture": false,
+            "delay_seconds": 240,
+            "outage_failover_used": false,
+            "seq": 184
+          }
+        ],
+        "pending_fx_slots_count": 0,
+        "nav_krw_rounded": "4996876",
+        "events_count": 184
+      }
+    }
+  ]
+}

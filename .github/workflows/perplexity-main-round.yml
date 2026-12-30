@@ -1,9 +1,10 @@
 name: Perplexity Main Round 1
 
-# Auto-starts strictly at 2027-01-03 09:00 KST (2027-01-03T00:00:00Z) and stops at
-# 2027-01-10 09:00 KST (2027-01-10T00:00:00Z).
-# Cron fires at :00 and :30 every hour to cover START (09:00 KST), HOURLY,
-# DAILY_0730 (22:30 UTC), and ROUND_END_0900 (2027-01-10 00:00 UTC).
+# Auto-starts strictly at 2027-01-03 09:00 KST (2027-01-03T00:00:00Z).
+# Active trading ends at 2027-01-10 09:00 KST (2027-01-10T00:00:00Z), and the
+# settlement grace window stays open until 2027-01-10 12:00 KST (03:00 UTC) so
+# ROUND_END_0900 and any pending PROVISIONAL FX evaluations are still recorded
+# even when GitHub cron runs late.
 # Preliminary round state (arena-state-perplexity) is NEVER touched.
 on:
   schedule:
@@ -27,12 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check Round 1 window (2027-01-03 09:00 ~ 2027-01-10 09:00 KST)
+      - name: Check Round 1 runner window (2027-01-03 09:00 ~ 2027-01-10 12:00 KST)
         id: window
         run: |
           NOW=$(date -u +%s)
           START=$(date -u -d '2027-01-03T00:00:00Z' +%s)
-          END=$(date -u -d '2027-01-10T00:05:00Z' +%s)
+          END=$(date -u -d '2027-01-10T03:00:00Z' +%s)
           if [ "$NOW" -ge "$START" ] && [ "$NOW" -lt "$END" ]; then
             echo "active=true" >> "$GITHUB_OUTPUT"
           else

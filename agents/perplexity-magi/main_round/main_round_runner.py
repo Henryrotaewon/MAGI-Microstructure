@@ -5,6 +5,9 @@ Scope (explicitly enforced):
 - ENABLED: Upbit KRW spot (KRW-BTC, KRW-ETH, KRW-SOL, KRW-XRP), single 5,000,000 KRW
   append-only ledger, real orderbook quotes (10% cap, <=5s age, no reuse), VIP0 0.05%
   + 0.05% extra one-way cost, and 2026-12-30 12:51 no-hold FX rule.
+- STRATEGY: Reuses convexity-first spot momentum rules from `strategy.py`
+  (60m closed bars, BTC regime filter, max 3 positions, 25% NAV weight cap,
+  hard stop -7%, trailing stop 10%->4%, max hold 36h, round-end flat at T-5m).
 - EXCLUDED (until verified before 2027-01-02 18:00 KST):
   * Futures/perps (Binance, OKX, Gate BTC_USDT) - funding/MM/liquidation settlement pending
   * Cross-exchange transfers - coin-level real withdrawal fee table pending
@@ -13,22 +16,39 @@ Scope (explicitly enforced):
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
 from pathlib import Path
-import time
-from typing import Any
+from typing import Any, Callable
 
-from .ledger import AppendOnlyLedger, compute_ranking_mdd
+import strategy as magi_strategy
+
+from .ledger import AppendOnlyLedger, QuoteRecord, compute_ranking_mdd
 from .live_feed import (
     fetch_fx_candidates_with_failover,
+    fetch_upbit_hourly_candles,
     fetch_upbit_orderbook,
     verify_ledger_hash_chain,
 )
-from .rules import INITIAL_CAPITAL_KRW, KST, ROUNDS, RULE_VERSION, round_krw
+from .rules import (
+    EXTRA_ONE_WAY_COST_RATE,
+    INITIAL_CAPITAL_KRW,
+    KST,
+    MAX_ORDERBOOK_LEVEL_USAGE,
+    ROUNDS,
+    RULE_VERSION,
+    TAKER_FEES,
+    floor_to_step,
+    round_krw,
+)
 
 ACTIVE_ROUND = ROUNDS[0]  # Main Round 1: 2027-01-03 09:00 ~ 2027-01-10 09:00 KST
+SETTLEMENT_GRACE_HOURS = 3  # Keep runner open until 12:00 KST on end day for ROUND_END_0900 & FX settlement
+ROUND_END_FLATTEN_MINUTES = 5  # Close open spot positions starting 08:55 KST; no new entries
+LATE_CAPTURE_THRESHOLD_SECONDS = 300  # >5m after scheduled boundary marks late_capture=True
+QTY_STEP = Decimal("0.00000001")
+
 ENABLED_SPOT_SYMBOLS: tuple[str, ...] = ("KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-XRP")
 EXCLUDED_SCOPE: tuple[str, ...] = (
     "binance_usdt_perp",
@@ -38,8 +58,12 @@ EXCLUDED_SCOPE: tuple[str, ...] = (
     "cross_exchange_transfers",
 )
 
+FxFetcher = Callable[[Decimal], tuple[list[Any], str | None]]
+OrderbookFetcher = Callable[[list[str], str], list[QuoteRecord]]
+HourlyFetcher = Callable[[str], list[dict[str, Any]]]
 
-def is_in_round_window(now_utc: datetime | None = None, round_spec=ACTIVE_ROUND) -> bool:
+
+def is_in_trading_window(now_utc: datetime | None = None, round_spec=ACTIVE_ROUND) -> bool:
     """Return True iff round_spec.start_kst <= now < round_spec.end_kst."""
     now = now_utc or datetime.now(timezone.utc)
     if now.tzinfo is None:
@@ -47,21 +71,78 @@ def is_in_round_window(now_utc: datetime | None = None, round_spec=ACTIVE_ROUND)
     return round_spec.start_kst <= now < round_spec.end_kst
 
 
+def is_in_round_window(now_utc: datetime | None = None, round_spec=ACTIVE_ROUND) -> bool:
+    """Backward-compatible alias for active trading window."""
+    return is_in_trading_window(now_utc, round_spec=round_spec)
+
+
+def is_in_runner_window(now_utc: datetime | None = None, round_spec=ACTIVE_ROUND) -> bool:
+    """Return True during active trading OR the post-end settlement grace window.
+
+    Ensures ROUND_END_0900 and pending PROVISIONAL FX evaluations are still settled
+    if the scheduled job runs after 2027-01-10 09:00 KST (no new trades are placed
+    at/after round_spec.end_kst).
+    """
+    now = now_utc or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    grace_end = round_spec.end_kst + timedelta(hours=SETTLEMENT_GRACE_HOURS)
+    return round_spec.start_kst <= now < grace_end
+
+
+def list_due_mandatory_slots(
+    now_kst: datetime,
+    round_spec=ACTIVE_ROUND,
+) -> list[tuple[str, str, datetime]]:
+    """List every mandatory MDD snapshot slot with scheduled_kst <= now_kst.
+
+    Prevents silently skipping START, HOURLY, DAILY_0730, or ROUND_END_0900 when
+    GitHub Actions cron is delayed or skips a slot.
+    """
+    if now_kst.tzinfo is None:
+        now_kst = now_kst.replace(tzinfo=KST)
+    else:
+        now_kst = now_kst.astimezone(KST)
+
+    if now_kst < round_spec.start_kst:
+        return []
+
+    slots: list[tuple[str, str, datetime]] = []
+
+    # 1. START
+    start_dt = round_spec.start_kst.astimezone(KST)
+    slots.append(("START", f"{start_dt.strftime('%Y-%m-%dT%H:%M')}::START", start_dt))
+
+    # 2. HOURLY strictly between start and end
+    cur = start_dt + timedelta(hours=1)
+    end_dt = round_spec.end_kst.astimezone(KST)
+    cap_dt = min(now_kst, end_dt - timedelta(seconds=1))
+    while cur <= cap_dt:
+        slots.append(("HOURLY", f"{cur.strftime('%Y-%m-%dT%H:%M')}::HOURLY", cur))
+        cur += timedelta(hours=1)
+
+    # 3. DAILY_0730 between start and end
+    d = start_dt.date()
+    while d <= end_dt.date():
+        dt_0730 = datetime(d.year, d.month, d.day, 7, 30, tzinfo=KST)
+        if start_dt < dt_0730 < end_dt and dt_0730 <= now_kst:
+            slots.append(("DAILY_0730", f"{dt_0730.strftime('%Y-%m-%dT%H:%M')}::DAILY_0730", dt_0730))
+        d += timedelta(days=1)
+
+    # 4. ROUND_END_0900 once now_kst >= round_end_kst
+    if now_kst >= end_dt:
+        slots.append(("ROUND_END_0900", f"{end_dt.strftime('%Y-%m-%dT%H:%M')}::ROUND_END_0900", end_dt))
+
+    slots.sort(key=lambda item: (item[2], item[0]))
+    return slots
+
+
 def classify_snapshot_kind(now_kst: datetime, already_slots: set[str]) -> tuple[str | None, str | None]:
-    """Determine mandatory MDD snapshot kind with tolerance for GitHub cron drift."""
-    day = now_kst.strftime("%Y-%m-%d")
-    if now_kst.hour == 9 and now_kst.minute < 25 and now_kst.date() == ACTIVE_ROUND.start_kst.date():
-        key = f"{day}T09:00::START"
-        return (None, None) if key in already_slots else ("START", key)
-    if now_kst.hour == 9 and now_kst.minute < 25 and now_kst.date() == ACTIVE_ROUND.end_kst.date():
-        key = f"{day}T09:00::ROUND_END_0900"
-        return (None, None) if key in already_slots else ("ROUND_END_0900", key)
-    if now_kst.hour == 7 and 30 <= now_kst.minute < 55:
-        key = f"{day}T07:30::DAILY_0730"
-        return (None, None) if key in already_slots else ("DAILY_0730", key)
-    if now_kst.minute < 25:
-        key = f"{day}T{now_kst.hour:02d}:00::HOURLY"
-        return (None, None) if key in already_slots else ("HOURLY", key)
+    """Return the latest missing due mandatory slot (helper kept for compatibility)."""
+    due = list_due_mandatory_slots(now_kst)
+    for kind, key, _dt in reversed(due):
+        if key not in already_slots:
+            return kind, key
     return None, None
 
 
@@ -69,12 +150,15 @@ def _load_state(path: Path) -> tuple[AppendOnlyLedger, dict[str, Any]]:
     if not path.exists():
         ledger = AppendOnlyLedger(initial_capital_krw=INITIAL_CAPITAL_KRW)
         ledger.init_cash("upbit_krw", INITIAL_CAPITAL_KRW)
-        meta = {
+        meta: dict[str, Any] = {
             "round": ACTIVE_ROUND.round_number,
             "rule_version": RULE_VERSION,
             "enabled_symbols": list(ENABLED_SPOT_SYMBOLS),
             "excluded_scope": list(EXCLUDED_SCOPE),
             "recorded_slots": [],
+            "pending_fx_slots": [],
+            "positions": {},  # symbol -> {entry_price, peak_price, opened_ts, qty}
+            "post_fill_seq": 0,
         }
         return ledger, meta
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -87,7 +171,12 @@ def _load_state(path: Path) -> tuple[AppendOnlyLedger, dict[str, Any]]:
         events=data.get("events", []),
         balances=balances,
     )
-    return ledger, data.get("meta", {})
+    meta = data.get("meta", {})
+    meta.setdefault("recorded_slots", [])
+    meta.setdefault("pending_fx_slots", [])
+    meta.setdefault("positions", {})
+    meta.setdefault("post_fill_seq", 0)
+    return ledger, meta
 
 
 def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> None:
@@ -107,64 +196,426 @@ def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> N
     path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def run_once(workdir: Path, *, allow_outside_window: bool = False) -> dict[str, Any]:
-    now_utc = datetime.now(timezone.utc)
-    now_kst = now_utc.astimezone(KST)
-    in_window = is_in_round_window(now_utc)
-    if not in_window and not allow_outside_window:
-        return {
-            "status": "WAITING_FOR_WINDOW",
-            "now_kst": now_kst.isoformat(),
-            "round_start_kst": ACTIVE_ROUND.start_kst.isoformat(),
-            "round_end_kst": ACTIVE_ROUND.end_kst.isoformat(),
-        }
-
-    state_path = workdir / "round1_ledger.json"
-    ledger, meta = _load_state(state_path)
-    recorded_slots = set(meta.get("recorded_slots", []))
-
-    kind, slot_key = classify_snapshot_kind(now_kst, recorded_slots)
-    if allow_outside_window and kind is None:
-        kind = "HOURLY"
-        slot_key = f"{now_kst.strftime('%Y-%m-%dT%H:%M')}::HOURLY"
-
-    ref_ts = Decimal(f"{time.time():.6f}")
-    fx_candles, outage = fetch_fx_candidates_with_failover(ref_ts=ref_ts)
-
-    # Liquidatable spot NAV (bid quotes for any held spot inventory)
-    bid_quotes = {
-        q.symbol: q.price
-        for q in fetch_upbit_orderbook(list(ENABLED_SPOT_SYMBOLS), side="sell")
-    }
-    nav_krw = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+def _compute_spot_nav_krw(ledger: AppendOnlyLedger, bid_prices: dict[str, Decimal]) -> Decimal:
+    nav = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
     for sym in ENABLED_SPOT_SYMBOLS:
         base = sym.split("-", 1)[1]
         qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
-        if qty > 0 and sym in bid_quotes:
-            nav_krw += qty * bid_quotes[sym]
+        if qty > 0 and sym in bid_prices:
+            nav += qty * bid_prices[sym]
+    return nav
 
-    snap_event = None
-    if kind is not None and slot_key is not None:
-        snap_event = ledger.record_valuation_fx_event(
-            kind=kind,
-            ref_ts=ref_ts,
-            now_ts=Decimal(f"{time.time():.6f}"),
-            candidates=fx_candles,
-            nav_krw_fn=lambda _fx: nav_krw,
-        )
+
+def _annotate_late_snapshot(
+    ev: dict[str, Any],
+    *,
+    late_capture: bool,
+    delay_seconds: int,
+    scheduled_kst: str | None = None,
+) -> None:
+    """Attach late-capture metadata to a freshly appended event note before next chain step."""
+    # NOTE: Do NOT mutate hashed ledger events after append; only used for return summary.
+    _ = (ev, late_capture, delay_seconds, scheduled_kst)
+
+
+def _record_valuation_slot(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    kind: str,
+    slot_key: str,
+    ref_ts: Decimal,
+    now_ts: Decimal,
+    nav_krw: Decimal,
+    fx_fetcher: FxFetcher,
+    late_capture: bool = False,
+    delay_seconds: int = 0,
+    scheduled_kst: str | None = None,
+) -> dict[str, Any]:
+    """Record a valuation slot; if PROVISIONAL, store in pending_fx_slots for retry."""
+    fx_candles, outage = fx_fetcher(ref_ts)
+    ev = ledger.record_valuation_fx_event(
+        kind=kind,
+        ref_ts=ref_ts,
+        now_ts=now_ts,
+        candidates=fx_candles,
+        nav_krw_fn=lambda _fx: nav_krw,
+        existing_nav_krw=nav_krw,
+    )
+    recorded_slots = set(meta.get("recorded_slots", []))
+    pending_slots: list[dict[str, Any]] = meta.get("pending_fx_slots", [])
+
+    # Store late-capture audit log in meta (preserves ledger hash chain immutability)
+    if late_capture:
+        late_log = meta.setdefault("late_captures", [])
+        late_log.append({
+            "slot_key": slot_key,
+            "kind": kind,
+            "scheduled_kst": scheduled_kst,
+            "recorded_at_ts": str(now_ts),
+            "delay_seconds": delay_seconds,
+            "fx_status": ev.get("fx_status"),
+            "seq": ev.get("seq"),
+        })
+
+    if ev.get("fx_status") == "SETTLED":
         recorded_slots.add(slot_key)
         meta["recorded_slots"] = sorted(recorded_slots)
+        meta["pending_fx_slots"] = [p for p in pending_slots if p["slot_key"] != slot_key]
+    else:
+        # Keep PROVISIONAL slot pending so the next run retries settlement
+        if not any(p["slot_key"] == slot_key for p in pending_slots):
+            pending_slots.append({
+                "slot_key": slot_key,
+                "kind": kind,
+                "ref_ts": str(ref_ts),
+                "nav_krw": str(nav_krw),
+                "late_capture": late_capture,
+                "delay_seconds": delay_seconds,
+                "scheduled_kst": scheduled_kst,
+            })
+            meta["pending_fx_slots"] = pending_slots
+
+    return {
+        "slot_key": slot_key,
+        "kind": kind,
+        "fx_status": ev.get("fx_status"),
+        "fx_candle_role": ev.get("fx_candle_role"),
+        "late_capture": late_capture,
+        "delay_seconds": delay_seconds,
+        "outage_failover_used": bool(outage),
+        "seq": ev.get("seq"),
+    }
+
+
+def _settle_pending_fx_slots(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    now_ts: Decimal,
+    fx_fetcher: FxFetcher,
+) -> list[dict[str, Any]]:
+    """Retry settlement for every PROVISIONAL valuation slot before handling new slots."""
+    results: list[dict[str, Any]] = []
+    pending_before = list(meta.get("pending_fx_slots", []))
+    still_pending: list[dict[str, Any]] = []
+    recorded_slots = set(meta.get("recorded_slots", []))
+
+    for slot in pending_before:
+        ref_ts = Decimal(slot["ref_ts"])
+        nav_krw = Decimal(slot["nav_krw"])
+        fx_candles, outage = fx_fetcher(ref_ts)
+        ev = ledger.record_valuation_fx_event(
+            kind=slot["kind"],
+            ref_ts=ref_ts,
+            now_ts=now_ts,
+            candidates=fx_candles,
+            nav_krw_fn=lambda _fx: nav_krw,
+            existing_nav_krw=nav_krw,
+        )
+        status = ev.get("fx_status")
+        results.append({
+            "slot_key": slot["slot_key"],
+            "kind": slot["kind"],
+            "fx_status": status,
+            "fx_candle_role": ev.get("fx_candle_role"),
+            "outage_failover_used": bool(outage),
+            "seq": ev.get("seq"),
+        })
+        if status == "SETTLED":
+            recorded_slots.add(slot["slot_key"])
+        else:
+            still_pending.append(slot)
+
+    meta["recorded_slots"] = sorted(recorded_slots)
+    meta["pending_fx_slots"] = still_pending
+    return results
+
+
+def _execute_strategy_cycle(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    now_utc: datetime,
+    now_ts: Decimal,
+    orderbook_fetcher: OrderbookFetcher,
+    hourly_fetcher: HourlyFetcher,
+    fx_fetcher: FxFetcher,
+    round_spec=ACTIVE_ROUND,
+) -> list[dict[str, Any]]:
+    """Evaluate `strategy.py` momentum signals and execute spot fills with POST_FILL snapshots."""
+    actions: list[dict[str, Any]] = []
+    positions: dict[str, dict[str, str]] = meta.setdefault("positions", {})
+    flatten_cutoff = round_spec.end_kst - timedelta(minutes=ROUND_END_FLATTEN_MINUTES)
+    force_flatten = now_utc >= flatten_cutoff
+
+    # Refresh current bid quotes for valuation & exit decisions
+    bid_list = orderbook_fetcher(list(ENABLED_SPOT_SYMBOLS), "sell")
+    bid_map = {q.symbol: q for q in bid_list}
+    bid_prices = {sym: q.price for sym, q in bid_map.items()}
+
+    # 1. Exits (hard stop, trailing stop, max hold, or round-end flatten)
+    for sym in list(positions.keys()):
+        base = sym.split("-", 1)[1]
+        held_qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
+        if held_qty <= Decimal("0"):
+            positions.pop(sym, None)
+            continue
+        if sym not in bid_map:
+            continue
+        pos = positions[sym]
+        entry_p = float(pos["entry_price"])
+        peak_p = max(float(pos["peak_price"]), float(bid_map[sym].price))
+        pos["peak_price"] = str(peak_p)
+        cur_p = float(bid_map[sym].price)
+        hold_hours = (float(now_ts) - float(pos["opened_ts"])) / 3600.0
+
+        tw = magi_strategy.trail_width(entry_p, peak_p)
+        reason: str | None = None
+        if force_flatten:
+            reason = "round_end_flatten"
+        elif cur_p <= entry_p * (1.0 - magi_strategy.HARD_STOP):
+            reason = "hard_stop"
+        elif cur_p <= peak_p * (1.0 - tw):
+            reason = "trailing_stop"
+        elif hold_hours >= magi_strategy.MAX_HOLD_H:
+            reason = "max_hold"
+
+        if reason is not None:
+            sig_ts = now_ts
+            fresh_bids = orderbook_fetcher([sym], "sell")
+            if not fresh_bids:
+                continue
+            sell_q = fresh_bids[0]
+            # Respect 10% cap per orderbook level
+            max_cap_qty = floor_to_step(sell_q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
+            qty = min(held_qty, max_cap_qty)
+            if qty <= Decimal("0"):
+                continue
+            dec_ts = max(sell_q.received_ts + Decimal("0.001"), now_ts)
+            fill = ledger.execute_spot_trade(
+                quote=sell_q,
+                qty=qty,
+                signal_ts=sig_ts,
+                decision_ts=dec_ts,
+                base_asset=base,
+            )
+            remaining = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
+            if remaining <= Decimal("0"):
+                positions.pop(sym, None)
+            else:
+                pos["qty"] = str(remaining)
+
+            bid_prices[sym] = sell_q.price
+            nav_after = _compute_spot_nav_krw(ledger, bid_prices)
+            meta["post_fill_seq"] = int(meta.get("post_fill_seq", 0)) + 1
+            snap_res = _record_valuation_slot(
+                ledger,
+                meta,
+                kind="POST_FILL",
+                slot_key=f"POST_FILL::{meta['post_fill_seq']}",
+                ref_ts=dec_ts,
+                now_ts=dec_ts,
+                nav_krw=nav_after,
+                fx_fetcher=fx_fetcher,
+            )
+            actions.append({
+                "action": "SELL",
+                "symbol": sym,
+                "reason": reason,
+                "qty": fill["qty"],
+                "price": fill["price"],
+                "post_fill_snapshot": snap_res,
+            })
+
+    if force_flatten:
+        return actions
+
+    # 2. Entries (only if slots available and BTC regime filter passes)
+    if len(positions) >= magi_strategy.MAX_POS:
+        return actions
+
+    feats: dict[str, dict[str, Any]] = {}
+    for sym in ENABLED_SPOT_SYMBOLS:
+        try:
+            cs = hourly_fetcher(sym)
+            f = magi_strategy.features(cs, use_closed=True)
+            if f is not None:
+                feats[sym] = f
+        except Exception:
+            continue
+
+    btc_f = feats.get("KRW-BTC")
+    if btc_f is None or btc_f["r6"] < magi_strategy.REGIME_R6:
+        return actions
+
+    candidates = [
+        (magi_strategy.score(f), sym, f)
+        for sym, f in feats.items()
+        if sym not in positions and magi_strategy.momentum(f)
+    ]
+    candidates.sort(reverse=True)
+
+    for _sc, sym, _f in candidates:
+        if len(positions) >= magi_strategy.MAX_POS:
+            break
+        cash = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+        nav_now = _compute_spot_nav_krw(ledger, bid_prices)
+        target_krw = nav_now * Decimal(str(magi_strategy.MAX_WEIGHT))
+        cost_mult = Decimal("1") + TAKER_FEES["upbit_krw"] + EXTRA_ONE_WAY_COST_RATE
+        budget_krw = min(target_krw, cash / cost_mult)
+        if budget_krw < Decimal(str(magi_strategy.MIN_ORDER_KRW)):
+            continue
+
+        sig_ts = now_ts
+        fresh_asks = orderbook_fetcher([sym], "buy")
+        if not fresh_asks:
+            continue
+        buy_q = fresh_asks[0]
+        raw_qty = floor_to_step(budget_krw / buy_q.price, QTY_STEP)
+        max_cap_qty = floor_to_step(buy_q.available_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
+        qty = min(raw_qty, max_cap_qty)
+        if qty <= Decimal("0") or (qty * buy_q.price) < Decimal(str(magi_strategy.MIN_ORDER_KRW)):
+            continue
+
+        dec_ts = max(buy_q.received_ts + Decimal("0.001"), now_ts)
+        base = sym.split("-", 1)[1]
+        fill = ledger.execute_spot_trade(
+            quote=buy_q,
+            qty=qty,
+            signal_ts=sig_ts,
+            decision_ts=dec_ts,
+            base_asset=base,
+        )
+        positions[sym] = {
+            "entry_price": str(buy_q.price),
+            "peak_price": str(buy_q.price),
+            "opened_ts": str(dec_ts),
+            "qty": str(qty),
+        }
+        bid_ref = bid_prices.get(sym, buy_q.price)
+        nav_after = _compute_spot_nav_krw(ledger, {**bid_prices, sym: bid_ref})
+        meta["post_fill_seq"] = int(meta.get("post_fill_seq", 0)) + 1
+        snap_res = _record_valuation_slot(
+            ledger,
+            meta,
+            kind="POST_FILL",
+            slot_key=f"POST_FILL::{meta['post_fill_seq']}",
+            ref_ts=dec_ts,
+            now_ts=dec_ts,
+            nav_krw=nav_after,
+            fx_fetcher=fx_fetcher,
+        )
+        actions.append({
+            "action": "BUY",
+            "symbol": sym,
+            "reason": "momentum_entry",
+            "qty": fill["qty"],
+            "price": fill["price"],
+            "post_fill_snapshot": snap_res,
+        })
+
+    return actions
+
+
+def run_once(
+    workdir: Path,
+    *,
+    allow_outside_window: bool = False,
+    now_utc: datetime | None = None,
+    fx_fetcher: FxFetcher | None = None,
+    orderbook_fetcher: OrderbookFetcher | None = None,
+    hourly_fetcher: HourlyFetcher | None = None,
+    round_spec=ACTIVE_ROUND,
+) -> dict[str, Any]:
+    now_dt = now_utc or datetime.now(timezone.utc)
+    if now_dt.tzinfo is None:
+        now_dt = now_dt.replace(tzinfo=timezone.utc)
+    now_kst = now_dt.astimezone(KST)
+    now_ts = Decimal(f"{now_dt.timestamp():.6f}")
+
+    if not is_in_runner_window(now_dt, round_spec=round_spec) and not allow_outside_window:
+        return {
+            "status": "WAITING_FOR_WINDOW",
+            "now_kst": now_kst.isoformat(),
+            "round_start_kst": round_spec.start_kst.isoformat(),
+            "round_end_kst": round_spec.end_kst.isoformat(),
+            "settlement_grace_end_kst": (
+                round_spec.end_kst + timedelta(hours=SETTLEMENT_GRACE_HOURS)
+            ).isoformat(),
+        }
+
+    _fx_fetch: FxFetcher = fx_fetcher or (lambda rts: fetch_fx_candidates_with_failover(ref_ts=rts))
+    _ob_fetch: OrderbookFetcher = orderbook_fetcher or (
+        lambda syms, side: fetch_upbit_orderbook(syms, side=side)
+    )
+    _h_fetch: HourlyFetcher = hourly_fetcher or (lambda sym: fetch_upbit_hourly_candles(sym))
+
+    state_path = workdir / "round1_ledger.json"
+    ledger, meta = _load_state(state_path)
+
+    # Step 1: Settle any previously PROVISIONAL FX evaluations first
+    settled_pending = _settle_pending_fx_slots(ledger, meta, now_ts=now_ts, fx_fetcher=_fx_fetch)
+
+    # Step 2: Execute strategy trades ONLY inside active trading window
+    trade_actions: list[dict[str, Any]] = []
+    if is_in_trading_window(now_dt, round_spec=round_spec):
+        trade_actions = _execute_strategy_cycle(
+            ledger,
+            meta,
+            now_utc=now_dt,
+            now_ts=now_ts,
+            orderbook_fetcher=_ob_fetch,
+            hourly_fetcher=_h_fetch,
+            fx_fetcher=_fx_fetch,
+            round_spec=round_spec,
+        )
+
+    # Step 3: Capture ALL missing due mandatory slots (including late/backfilled slots & ROUND_END_0900)
+    recorded_slots = set(meta.get("recorded_slots", []))
+    pending_keys = {p["slot_key"] for p in meta.get("pending_fx_slots", [])}
+    due_slots = list_due_mandatory_slots(now_kst, round_spec=round_spec)
+    missing_slots = [s for s in due_slots if s[1] not in recorded_slots and s[1] not in pending_keys]
+
+    recorded_now: list[dict[str, Any]] = []
+    nav_krw = Decimal("0")
+    if missing_slots:
+        bid_quotes = {q.symbol: q.price for q in _ob_fetch(list(ENABLED_SPOT_SYMBOLS), "sell")}
+        nav_krw = _compute_spot_nav_krw(ledger, bid_quotes)
+        for kind, slot_key, scheduled_kst in missing_slots:
+            delay_s = max(0, int((now_kst - scheduled_kst).total_seconds()))
+            is_late = delay_s > LATE_CAPTURE_THRESHOLD_SECONDS
+            ref_ts = Decimal(f"{scheduled_kst.timestamp():.6f}")
+            res = _record_valuation_slot(
+                ledger,
+                meta,
+                kind=kind,
+                slot_key=slot_key,
+                ref_ts=ref_ts,
+                now_ts=now_ts,
+                nav_krw=nav_krw,
+                fx_fetcher=_fx_fetch,
+                late_capture=is_late,
+                delay_seconds=delay_s,
+                scheduled_kst=scheduled_kst.isoformat(),
+            )
+            recorded_now.append(res)
+    else:
+        bid_quotes = {q.symbol: q.price for q in _ob_fetch(list(ENABLED_SPOT_SYMBOLS), "sell")}
+        nav_krw = _compute_spot_nav_krw(ledger, bid_quotes)
 
     meta["last_run_kst"] = now_kst.isoformat()
-    meta["last_outage_evidence"] = outage
     _save_state(state_path, ledger, meta)
 
     return {
-        "status": "RECORDED" if snap_event else "NO_SNAPSHOT_DUE",
+        "status": "RECORDED" if (recorded_now or trade_actions or settled_pending) else "NO_SNAPSHOT_DUE",
         "now_kst": now_kst.isoformat(),
-        "snapshot_kind": kind,
+        "in_trading_window": is_in_trading_window(now_dt, round_spec=round_spec),
+        "settled_pending": settled_pending,
+        "trade_actions": trade_actions,
+        "recorded_slots": recorded_now,
+        "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),
         "nav_krw_rounded": str(round_krw(nav_krw)),
-        "outage_failover_used": bool(outage),
         "events_count": len(ledger.events),
     }
 
@@ -184,7 +635,11 @@ def main() -> None:
             "now_kst": now_kst.isoformat(),
             "start_kst": ACTIVE_ROUND.start_kst.isoformat(),
             "end_kst": ACTIVE_ROUND.end_kst.isoformat(),
-            "in_window": is_in_round_window(now_utc),
+            "settlement_grace_end_kst": (
+                ACTIVE_ROUND.end_kst + timedelta(hours=SETTLEMENT_GRACE_HOURS)
+            ).isoformat(),
+            "in_trading_window": is_in_trading_window(now_utc),
+            "in_runner_window": is_in_runner_window(now_utc),
             "enabled_symbols": list(ENABLED_SPOT_SYMBOLS),
             "excluded_scope": list(EXCLUDED_SCOPE),
         }, indent=2, ensure_ascii=False))

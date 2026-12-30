@@ -171,6 +171,25 @@ def fetch_upbit_fx_candles(
         expected_start = expected_end - Decimal("60")
         has_primary = any(c.candle_end_ts == expected_end for c in candles)
         has_prior = any(c.candle_end_ts <= expected_start for c in candles)
+        seen_starts = {c.candle_start_ts for c in candles}
+
+        # If ref_ts is strictly older than the newest batch window, fetch candles ending up to expected_end
+        if not has_primary and (not candles or min(c.candle_start_ts for c in candles) > expected_end):
+            hist_qs = urllib.parse.urlencode({
+                "market": "KRW-USDT",
+                "count": "10",
+                "to": _format_upbit_to_utc(expected_end),
+            })
+            hist_payload = http_get(f"{UPBIT_CANDLES_1M_URL}?{hist_qs}", timeout)
+            hist_received_ts = _now_decimal()
+            if isinstance(hist_payload, list):
+                for c in parse_upbit_fx_candles(hist_payload, received_ts=hist_received_ts):
+                    if c.candle_start_ts not in seen_starts:
+                        candles.append(c)
+                        seen_starts.add(c.candle_start_ts)
+                has_primary = any(c.candle_end_ts == expected_end for c in candles)
+                has_prior = any(c.candle_end_ts <= expected_start for c in candles)
+
         if not has_primary and not has_prior:
             to_iso = _format_upbit_to_utc(expected_start)
             prior_qs = urllib.parse.urlencode({"market": "KRW-USDT", "count": "1", "to": to_iso})
@@ -178,12 +197,27 @@ def fetch_upbit_fx_candles(
             prior_payload = http_get(prior_url, timeout)
             prior_received_ts = _now_decimal()
             if isinstance(prior_payload, list):
-                seen_starts = {c.candle_start_ts for c in candles}
                 for c in parse_upbit_fx_candles(prior_payload, received_ts=prior_received_ts):
                     if c.candle_start_ts not in seen_starts:
                         candles.append(c)
                         seen_starts.add(c.candle_start_ts)
     return candles
+
+
+def fetch_upbit_hourly_candles(
+    market: str,
+    *,
+    count: int = 36,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    http_get: HttpGetJson = default_http_get_json,
+) -> list[dict[str, Any]]:
+    """Fetch Upbit 60-minute candles (newest-first) for strategy signals."""
+    qs = urllib.parse.urlencode({"market": market, "count": str(count)})
+    url = f"https://api.upbit.com/v1/candles/minutes/60?{qs}"
+    payload = http_get(url, timeout)
+    if not isinstance(payload, list):
+        raise ValueError(f"unexpected Upbit 60m candle payload type: {type(payload).__name__}")
+    return payload
 
 
 def parse_bithumb_fx_candles(
