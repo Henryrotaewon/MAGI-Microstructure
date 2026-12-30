@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"book","raw_b64":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2026-12-30T06:58:40.612981+00:00","requested":"2026-12-30T06:58:36.598514+00:00","status":0,"url":"https://api.coinone.co.kr/public/v2/orderbook/KRW/BTC?size=16","venue":"coinone"}
