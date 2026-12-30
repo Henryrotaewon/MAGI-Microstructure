@@ -1,0 +1,24 @@
+{
+  "score_eligible": false,
+  "venue_admitted": false,
+  "gate_public_chain": {
+    "chain": "TRX",
+    "name_cn": "Tron（TRC20）",
+    "name_en": "Tron(TRC20)",
+    "is_disabled": 0,
+    "is_deposit_disabled": 0,
+    "is_withdraw_disabled": 0,
+    "contract_address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    "decimal": "6",
+    "is_tag": 0,
+    "withdraw_amount_min": "5"
+  },
+  "gate_received": "2026-12-30T01:58:37.533476+00:00",
+  "upbit_public_fee_usdt": "0.0",
+  "upbit_public_status": "both enabled",
+  "upbit_block_height": 89306900,
+  "host_simulation_lock_s": 900,
+  "minimum_gate_deposit": null,
+  "gate_reverse_withdrawal_fee": null,
+  "status": "PARTIAL_PUBLIC_PATH_EVIDENCE"
+}
