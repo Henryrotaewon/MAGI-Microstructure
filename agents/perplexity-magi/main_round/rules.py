@@ -10,6 +10,7 @@ Source of truth:
   - AURORA-HOST-GATE-FEE-FINAL-20261230-0854 (Gate BTC_USDT perp VIP0 taker 0.05%)
   - Organizer 2026-12-30 11:06 (3-4 valuation-only 5-candle FX fallback rule)
   - Organizer 2026-12-30 12:51 (3-4 no-hold FX rule: prior completed Upbit 1m candle for trade >60s and valuation after 5 follow-up candles)
+  - Organizer 2026-12-30 15:39 (1-5, 3-1, 4-3 unrestricted product scope: Binance/OKX/Gate spot 0.10%, all USDT perps 0.05%, Jan 1 deadline removed, mid-round product activation next 09:00 KST)
 """
 from __future__ import annotations
 
@@ -19,14 +20,18 @@ from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
 
 KST = timezone(timedelta(hours=9))
 
-RULE_VERSION = "HOST-FX-PRIOR-CANDLE-NO-HOLD-20261230-1251"
+RULE_VERSION = "HOST-UNRESTRICTED-PRODUCTS-20261230-1539"
 
 # Fixed official v3 common test reference (2026-12-29 23:01 organizer confirmation)
 OFFICIAL_V3_COMMIT = "d4795f72ea5e7c5bc95c3db208cf7b09bfc90aa8"
 OFFICIAL_V3_SHA256 = "40b4bf284f9ccf9c48bac33d5aed4c4ed9c323478c5dfa24d64ca744efd5fc33"
 
 # Updated main-round schedule (moved forward by 1 day on 2026-12-29)
+# Per 2026-12-30 15:39 ruling, the Jan 1 18:00 fee submission deadline was removed;
+# constant is kept for historical reference only.
 FEE_SUBMISSION_DEADLINE = datetime(2027, 1, 1, 18, 0, tzinfo=KST)
+FEE_SUBMISSION_DEADLINE_REMOVED = True
+MID_ROUND_ENTRY_ALLOWED = True  # verified products may activate next day 09:00 KST
 COMMON_TEST_DEADLINE = datetime(2027, 1, 2, 18, 0, tzinfo=KST)
 
 
@@ -63,12 +68,17 @@ ROUNDS: tuple[RoundSpec, ...] = (
 INITIAL_CAPITAL_KRW = Decimal("5000000")
 TAKER_FEES: dict[str, Decimal] = {
     "upbit_krw": Decimal("0.0005"),           # 0.05%
+    "bithumb_krw": Decimal("0.0025"),         # 0.25%
+    # Organizer ruling 2026-12-30 15:39 KST (3-1):
+    # Spot VIP0 taker 0.10% (use official higher rate if a specific symbol exceeds 0.10%).
+    "binance_spot": Decimal("0.0010"),        # 0.10%
+    "okx_spot": Decimal("0.0010"),            # 0.10% (re-check per-symbol official table; some may be 0.15%)
+    "gate_spot": Decimal("0.0010"),           # 0.10%
+    # All USDT perpetual futures VIP0 taker 0.05% (plus 0.05% extra = 0.10% one-way).
     "binance_usdt_perp": Decimal("0.0005"),   # 0.05%
     "okx_usdt_perp": Decimal("0.0005"),       # 0.05%
-    "bithumb_krw": Decimal("0.0025"),         # 0.25%
-    # Organizer ruling 2026-12-30 08:54 KST (AURORA-HOST-GATE-FEE-FINAL-20261230-0854):
-    # Gate BTC_USDT perpetual only; does NOT apply to Gate spot or other Gate symbols.
-    "gate_btc_usdt_perp": Decimal("0.0005"),  # 0.05% (plus 0.05% extra = 0.10% one-way)
+    "gate_usdt_perp": Decimal("0.0005"),      # 0.05%
+    "gate_btc_usdt_perp": Decimal("0.0005"),  # alias preserved for backward compatibility
 }
 # Gate point-deduction benchmark / forced liquidation fee rate is separated from VIP0 taker fee.
 GATE_LIQUIDATION_FEE_RATE = Decimal("0.00075")  # 0.075%

@@ -58,7 +58,11 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
             Decimal("0.0010"),
         )
         self.assertEqual(GATE_LIQUIDATION_FEE_RATE, Decimal("0.00075"))
-        self.assertNotIn("gate_spot", TAKER_FEES)
+        # 2026-12-30 15:39 KST ruling: Binance/OKX/Gate spot 0.10%, all USDT perps 0.05%
+        self.assertEqual(TAKER_FEES["binance_spot"], Decimal("0.0010"))
+        self.assertEqual(TAKER_FEES["okx_spot"], Decimal("0.0010"))
+        self.assertEqual(TAKER_FEES["gate_spot"], Decimal("0.0010"))
+        self.assertEqual(TAKER_FEES["gate_usdt_perp"], Decimal("0.0005"))
         self.assertEqual(floor_to_step(Decimal("1.999"), Decimal("0.1")), Decimal("1.9"))
         self.assertEqual(round_krw(Decimal("5000000.5")), Decimal("5000001"))
 
