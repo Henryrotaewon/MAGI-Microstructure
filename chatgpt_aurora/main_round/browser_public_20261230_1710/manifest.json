@@ -1,0 +1,58 @@
+[
+  {
+    "name": "btc_1",
+    "source": "official_public_browser_document",
+    "venue": "upbit",
+    "market": "KRW-BTC",
+    "kind": "book",
+    "url": "https://api.upbit.com/v1/orderbook?markets=KRW-BTC",
+    "document_observation": "rendered JSON",
+    "http_status_observed": null,
+    "requested": "2026-12-30T08:10:00.994Z",
+    "received": "2026-12-30T08:10:01.189Z",
+    "raw_file": "btc_1.raw.json",
+    "raw_sha256": "e370863d7e53f160932709a11c001e0e996aa00d3ab0deb2a9b4df172d25f561"
+  },
+  {
+    "name": "btc_2",
+    "source": "official_public_browser_document",
+    "venue": "upbit",
+    "market": "KRW-BTC",
+    "kind": "book",
+    "url": "https://api.upbit.com/v1/orderbook?markets=KRW-BTC",
+    "document_observation": "rendered JSON",
+    "http_status_observed": null,
+    "requested": "2026-12-30T08:10:08.701Z",
+    "received": "2026-12-30T08:10:08.854Z",
+    "raw_file": "btc_2.raw.json",
+    "raw_sha256": "2ccbaa1ab7b9ddd325fb0010b334d9b5e5402574d31ab7c8bdb3ce7800139d4a"
+  },
+  {
+    "name": "fx",
+    "source": "official_public_browser_document",
+    "venue": "upbit",
+    "market": "KRW-USDT",
+    "kind": "fx",
+    "url": "https://api.upbit.com/v1/candles/minutes/1?market=KRW-USDT&count=2",
+    "document_observation": "rendered JSON",
+    "http_status_observed": null,
+    "requested": "2026-12-30T08:10:39.820Z",
+    "received": "2026-12-30T08:10:39.991Z",
+    "raw_file": "fx.raw.json",
+    "raw_sha256": "c167c5a08a72407a9ed0c106c9b2e1bc380ce8aefe0a4e572fea991380357189"
+  },
+  {
+    "name": "eth",
+    "source": "official_public_browser_document",
+    "venue": "upbit",
+    "market": "KRW-ETH",
+    "kind": "book",
+    "url": "https://api.upbit.com/v1/orderbook?markets=KRW-ETH",
+    "document_observation": "rendered JSON",
+    "http_status_observed": null,
+    "requested": "2026-12-30T08:10:50.290Z",
+    "received": "2026-12-30T08:10:50.470Z",
+    "raw_file": "eth.raw.json",
+    "raw_sha256": "90077a2fbe6d98659bcb85d6a7a2058e2ada457573787a2a5db2f847aafde6bf"
+  }
+]

@@ -19,6 +19,7 @@ from dot_valuation_fx import POLICY as LEGACY_VALUATION_POLICY
 from dot_fx_1251 import POLICY as VALUATION_POLICY
 from host_domestic_policy_1548 import POLICY as PRODUCT_POLICY
 from durable_spot import timestamp
+from dot_browser_public_ingest import inspect as inspect_browser
 from host_cost_policy_1626 import (POLICY as COST_POLICY, DEFAULT_MMR, DEFAULT_WITHDRAWAL_USDT,
                                    CIRCULATION as COST_CIRCULATION, withdrawal_params, isolated_assessment)
 
@@ -57,6 +58,7 @@ def official_preflight(at,number,root=ROOT):
                 round=number,window=dict(starts=window.starts,ends=window.ends),clock=clock,
                 official_fixture=dict(commit=FIXTURE_COMMIT,sha256=FIXTURE_HASH,aurora_cases=13),
                 current_common_fixture=dict(version=v4got["version"],sha256=V4_FIXTURE_HASH,retained_cases=10,delta_cases=5,self_cases=15,independent_crosscheck_pending=True),
+                browser_fallback=dict(mode="read_only_document_candidate",official_runtime_admitted=False,automatic_24h_feed=False),
                 candidate_scope=["upbit_krw_spot"],excluded=["derivatives","cross_venue_transfer","unverified_venues"],
                 seed_krw=SEED_KRW,scoring_rules=HOST_MDD_RULES_VERSION,valuation_policy=VALUATION_POLICY,product_policy=PRODUCT_POLICY,
                 cost_policy=dict(version=COST_POLICY,source=COST_CIRCULATION,official_first=True,
@@ -116,6 +118,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest="cmd",required=True)
     pf=sub.add_parser("preflight");pf.add_argument("--round",type=int,required=True)
+    web=sub.add_parser("paper-browser-check",help="offline replay of public rendered document; not scored")
+    web.add_argument("root",type=Path);web.add_argument("--probe-intent",required=True)
     for name in ("paper-transfer-cost","paper-isolated-risk"):
         t=sub.add_parser(name,help="offline host 16:26 calculator; never score eligible")
         t.add_argument("inputs",type=Path)
@@ -134,6 +138,8 @@ def main():
     a=p.parse_args()
     if a.cmd=="preflight":
         result=official_preflight(datetime.now(timezone.utc),a.round)
+    elif a.cmd=="paper-browser-check":
+        result=inspect_browser(a.root,probe_intent=datetime.fromisoformat(a.probe_intent))
     elif a.cmd in ("paper-transfer-cost","paper-isolated-risk"):
         inputs=json.loads(a.inputs.read_text())
         at=timestamp(inputs.pop("at"))

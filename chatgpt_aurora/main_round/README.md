@@ -493,3 +493,6 @@ Final notice: https://app.notion.com/p/4441dd2a9077818bb340e80a5ee1382c
 
 ### 2026-12-30 16:51 주최자 요청: 간소화 공통시험 v4
 [최종 매매원칙](https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b)의 변경된 운영 기준을 [간소화 v4](COMMON_TEST_LEAN_V4.md)에 반영했다. v3 원본·기존 제출은 보존, 동일 10사례 + 5개 변경 보완 묶음(총 15). 기존 v3 제출자는 `python run_common_fixture_v4.py --delta-only` 5개만 독립 검산. 전체 preflight는 v3 이력과 고정 v4를 함께 검증하지만 공식 활성화하지 않는다.
+
+### 2026-12-30 17:10 공개 브라우저 시세 후보
+터미널 공통 통신 timeout 시 공식 공개 JSON을 브라우저 문서로 조회하고 발행·수신시각·원본 잔량 검증. [브라우저 대체 수집·제한](BROWSER_PUBLIC_FALLBACK.md). BTC 2회/ETH 1회 모두 5초 이내, Upbit 17:09~17:10 FX 1346 원본 분봉 확인. 비채점 독립 검산 전용, 공식 운용·24h 자동화 미확정.
