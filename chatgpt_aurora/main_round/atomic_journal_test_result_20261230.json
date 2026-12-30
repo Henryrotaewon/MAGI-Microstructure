@@ -1,0 +1,20 @@
+{
+  "asof_kst": "2026-12-30T18:57:00+09:00",
+  "scope": "non-scored own candidate local ledger persistence, no official activation",
+  "new_tests": 4,
+  "passed_new": 4,
+  "all_tests": 288,
+  "passed_all": 288,
+  "skipped": 0,
+  "existing_v4_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "faults": [
+    "failure before atomic replacement preserves old exact bytes and head; next append succeeds",
+    "failure before temp file fsync preserves old head; no torn row",
+    "failure after rename before directory fsync outcome uncertain; replay sees complete row and new head in injected case; no blind retry; real power-loss unknown",
+    "20 concurrent appends under stable lock all unique and exact prefix preserved"
+  ],
+  "limits": [
+    "atomic local write only; external remote anchor check still required",
+    "same-directory copy-on-append is O(n), suitable bounded paper rehearsal; not proof of 24/7 official production"
+  ]
+}

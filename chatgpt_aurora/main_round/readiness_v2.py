@@ -7,6 +7,7 @@ from pathlib import Path
 import fcntl
 import json
 import os
+import tempfile
 from preflight import D, ZERO, EXTRA, KST, SEED_KRW, ROUNDS, Fee, require, dec, encode, round_points
 
 RULES_URL = "https://app.notion.com/p/4441dd2a90778165a3e8ed35bfd69d78"
@@ -206,12 +207,15 @@ def hash_row(body):
 
 
 class CandidateJournal:
-    """Local append-only, single-file hash chain, fsync and exclusive writer lock.
-    Replay validates full chain including last row. External anchor required to
-    detect deliberate tail truncation. Not a production ledger/valuation engine.
+    """Local logical append-only chain with atomic prefix-preserving persistence.
+    Stable lock file, fsynced temporary file + atomic replace ensures a failed
+    write cannot tear an accepted prefix. Replay verifies all rows. External
+    anchor remains required to detect a missing or intentionally truncated tail.
+    Not a production ledger/valuation engine.
     """
     def __init__(self, path, window):
         self.path=Path(path)
+        self.file_lock=self.path.with_name(self.path.name+".write.lock")
         require(self.path.name==f"aurora-candidate-r{window.number}.jsonl", "isolated candidate path required")
         self.identity=canonical(dict(round=window.number,starts=window.starts,ends=window.ends,approval=window.approval_ref,
                                      rules=RULES_VERSION))
@@ -240,20 +244,36 @@ class CandidateJournal:
         at=aware(at)
         require(kind in ("trade","snapshot","correction","strategy_change","transfer","funding","liquidation"), "invalid event kind")
         require(bool(payload), "missing event evidence")
-        with self.path.open("a+",encoding="utf-8") as f:
-            fcntl.flock(f,fcntl.LOCK_EX)
-            rows=self._read(f)
+        with self.file_lock.open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            rows=[];prefix=b""
+            if self.path.exists():
+                with self.path.open("r",encoding="utf-8") as f:rows=self._read(f)
+                prefix=self.path.read_bytes()
             require(not rows or at>=aware(datetime.fromisoformat(rows[-1]["body"]["at"])), "journal time reversed")
             body=dict(seq=len(rows)+1,previous=rows[-1]["hash"] if rows else None,
                       identity=self.identity,at=at.isoformat(),kind=kind,payload=payload)
             row=dict(body=body,hash=hash_row(body))
-            f.seek(0,os.SEEK_END); f.write(canonical(row)+"\n"); f.flush(); os.fsync(f.fileno())
+            # Write byte-identical original prefix + one new row. Only the new
+            # complete file can become visible after atomic replacement.
+            temp=None
+            try:
+                with tempfile.NamedTemporaryFile(dir=self.path.parent,prefix=self.path.name+".",suffix=".pending",delete=False) as f:
+                    temp=f.name; f.write(prefix); f.write((canonical(row)+"\n").encode("utf-8"));f.flush();os.fsync(f.fileno())
+                os.replace(temp,self.path);temp=None
+                fd=os.open(self.path.parent,os.O_RDONLY)
+                try:os.fsync(fd)
+                finally:os.close(fd)
+            finally:
+                if temp is not None:
+                    try:os.unlink(temp)
+                    except FileNotFoundError:pass
             return row["hash"]
 
     def replay(self, *, expected_head=None):
-        with self.path.open("r",encoding="utf-8") as f:
-            fcntl.flock(f,fcntl.LOCK_SH)
-            rows=self._read(f)
+        with self.file_lock.open("a") as lock:
+            fcntl.flock(lock,fcntl.LOCK_SH)
+            with self.path.open("r",encoding="utf-8") as f:rows=self._read(f)
         if expected_head is not None:
             require(bool(rows) and rows[-1]["hash"]==expected_head,"journal anchor mismatch")
         return rows
