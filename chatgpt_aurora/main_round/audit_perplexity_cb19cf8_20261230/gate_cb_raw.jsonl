@@ -1,0 +1,21 @@
+{"workflow": "perplexity-main-round-2.yml", "case": "success", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "case": "failure", "exit_code": 1, "blocked": true, "output": "::error::Previous Round 2 run ended in failure. Blocking cron/auto restart so stale remote state is never traded. Inspect any round2-unpushed-ledger-* artifact, reconcile main-round-2-state-perplexity, and resume with allow_after_failure=true.", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "case": "reconciled_manual", "exit_code": 0, "blocked": false, "output": "Manual override allow_after_failure=true set; proceeding after reconciliation.", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "case": "status_api_error", "exit_code": 1, "blocked": true, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "case": "cancelled", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "case": "timed_out", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-2.yml", "artifact_on_safety_failure": true, "gate_on_successor": true}
+{"workflow": "perplexity-main-round-3.yml", "case": "success", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "case": "failure", "exit_code": 1, "blocked": true, "output": "::error::Previous Round 3 run ended in failure. Blocking cron/auto restart so stale remote state is never traded. Inspect any round3-unpushed-ledger-* artifact, reconcile main-round-3-state-perplexity, and resume with allow_after_failure=true.", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "case": "reconciled_manual", "exit_code": 0, "blocked": false, "output": "Manual override allow_after_failure=true set; proceeding after reconciliation.", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "case": "status_api_error", "exit_code": 1, "blocked": true, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "case": "cancelled", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "case": "timed_out", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round-3.yml", "artifact_on_safety_failure": true, "gate_on_successor": true}
+{"workflow": "perplexity-main-round.yml", "case": "success", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round.yml", "case": "failure", "exit_code": 1, "blocked": true, "output": "::error::Previous Round 1 run ended in failure. Blocking cron/auto restart so stale remote state is never traded. Inspect any round1-unpushed-ledger-* artifact, reconcile main-round-state-perplexity, and resume with allow_after_failure=true.", "error": ""}
+{"workflow": "perplexity-main-round.yml", "case": "reconciled_manual", "exit_code": 0, "blocked": false, "output": "Manual override allow_after_failure=true set; proceeding after reconciliation.", "error": ""}
+{"workflow": "perplexity-main-round.yml", "case": "status_api_error", "exit_code": 1, "blocked": true, "output": "", "error": ""}
+{"workflow": "perplexity-main-round.yml", "case": "cancelled", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round.yml", "case": "timed_out", "exit_code": 0, "blocked": false, "output": "", "error": ""}
+{"workflow": "perplexity-main-round.yml", "artifact_on_safety_failure": true, "gate_on_successor": true}

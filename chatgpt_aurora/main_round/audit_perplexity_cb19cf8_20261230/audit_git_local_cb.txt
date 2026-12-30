@@ -1,0 +1,29 @@
+[2026-12-30T10:15:31Z] initial push failed, retrying after pull --rebase: remote: simulated remote outage        
+To /tmp/aurora-p83-localgit-lh41i33x/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p83
+[2026-12-30T10:15:31Z] push retry failed: remote: simulated remote outage        
+To /tmp/aurora-p83-localgit-lh41i33x/bare.git
+ ! [remote rejected] HEAD -> audit (pre-receive hook declined)
+error: failed to push some refs to '/tmp/aurora-p83
+[2026-12-30T10:15:31Z] committed/pushed and verified ledger.json on audit at 282ba64d8e42
+{
+  "initial_remote": "c0f7e42f0f7f72a0ed020a44609c8ab9b0096f7f",
+  "local_head": "282ba64d8e42c872af88669479e551af3319f6bb",
+  "after_safety_remote": "282ba64d8e42c872af88669479e551af3319f6bb",
+  "first_push_return": false,
+  "safety_return": true,
+  "local_ledger": {
+    "events": [
+      "old",
+      "new-fill"
+    ]
+  },
+  "successor_ledger": {
+    "events": [
+      "old",
+      "new-fill"
+    ]
+  },
+  "loss_on_fresh_worker": false
+}
