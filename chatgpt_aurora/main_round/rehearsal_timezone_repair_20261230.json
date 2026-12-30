@@ -1,0 +1,18 @@
+{
+  "prior_failed_run": 52748388327,
+  "exact_failure": "preflight.Blocked: wrong request or response; timestamp() normalizes to KST, but original URL uses UTC cutoff",
+  "checkpoint": "5eaaf905452d3c3c2d154e634c5d5484aefdae5b",
+  "journal_head": "52e3209d3631f8e2cb60fef694cce2f9e1510308641b79032faf4d6a85af9553",
+  "actual_start": "2026-12-30T22:00:00.000920+09:00",
+  "start_nav": "5000000",
+  "fx": "1346.00000000",
+  "fx_final_at": "2026-12-30T22:00:00.954626+09:00",
+  "preserved_files_verified": 7,
+  "verified_intents": 1,
+  "fills": 0,
+  "pending_count": 0,
+  "rank_mdd_pct": "0",
+  "test_count": 309,
+  "all_pass": true,
+  "official_activated": false
+}

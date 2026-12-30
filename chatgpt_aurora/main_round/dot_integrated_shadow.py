@@ -138,7 +138,7 @@ class Strategy:
     def hourly(self,inv,cutoff):
         p=inv["pos"];at=self.clock();file=self.identify(cutoff)
         if file.exists():
-            obj=read(file);require(obj["cutoff"]==cutoff.isoformat(),"intent cutoff mismatch")
+            obj=read(file);require(timestamp(obj["cutoff"])==cutoff,"intent cutoff mismatch")
             if obj["action"]=="exit" and p and obj["market"]==p["market"]:
                 self.record_exit(p,"hourly_trend",timestamp(obj["signal"]),digest(obj))
                 return None
@@ -183,7 +183,11 @@ class Strategy:
             states[row["hash"]]=(last,dict(buys))
         intents={}
         for file in sorted(self.folder.glob("*.json")):
-            d=read(file);cut,sig=map(timestamp,(d["cutoff"],d["signal"]))
+            d=read(file)
+            # The original URL encodes the exact request timezone representation.
+            # Preserve it for evidence replay; compare time instants separately.
+            cut=datetime.fromisoformat(d["cutoff"]);sig=timestamp(d["signal"])
+            require(cut.utcoffset() is not None,"intent cutoff timezone missing")
             require(file==self.identify(cut) and d["model"]==MODEL and cut<=sig<=cut+SIGNAL_DUE,"invalid strategy intent time/model")
             require(d["observed_head"] in states,"intent anchor missing")
             st,prior_buys=states[d["observed_head"]]

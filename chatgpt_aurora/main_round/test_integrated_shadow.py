@@ -82,6 +82,20 @@ class Integrated(unittest.TestCase):
         self.buy();path=next((self.root/"strategy_intents").glob("*.json"))
         d=json.loads(path.read_text());d["cash"]="9";path.write_text(json.dumps(d))
         with self.assertRaises(Blocked):self.strategy.verify_intents(self.s.runner.replay()[1])
+    def test_utc_capture_kst_replay_and_restart(self):
+        self.rising=False;self.start()
+        self.cl.at=self.cl.at.astimezone(timezone.utc)
+        self.strategy.tick()
+        head=self.s.runner.replay()[1]
+        file=next((self.root/"strategy_intents").glob("*.json"))
+        before=file.read_text();d=json.loads(before);self.assertTrue(d["cutoff"].endswith("+00:00"))
+        self.assertEqual(self.strategy.verify_intents(head)["decisions"],1)
+        self.cl.at=self.cl.at.astimezone(T.tzinfo)
+        self.strategy=Strategy(self.s.runner,clock=self.cl.clock,candles=self.candles,capture=self.cap)
+        self.strategy.tick()
+        self.assertEqual(self.s.runner.replay()[1],head)
+        self.assertEqual(file.read_text(),before)
+        self.assertEqual(self.strategy.verify_intents(head)["decisions"],1)
     def test_no_signal_does_not_trade(self):
         self.rising=False;self.start();self.strategy.tick()
         self.assertIsNone(self.strategy.inventory()["pos"])

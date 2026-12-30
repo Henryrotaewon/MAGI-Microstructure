@@ -19,6 +19,33 @@ jobs:
       - name: Deterministic independent regression
         working-directory: chatgpt_aurora/main_round
         run: python -m unittest discover -q
+      - name: Reverify preserved 22:00 UTC checkpoint with timezone fix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          branch="aurora-paper-runtime-state-rehearsal-52748388327"
+          git clone --depth 1 --branch "$branch" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$RUNNER_TEMP/aurora-prior-readback"
+          python - <<'PY'
+          import os,json
+          from pathlib import Path
+          from dot_remote_checkpoint import restore
+          from readiness_v2 import RoundWindow,canonical
+          from durable_spot import timestamp
+          from dot_spot_runtime import CapturedSpot
+          from dot_integrated_shadow import Strategy
+          p=Path(os.environ["RUNNER_TEMP"]);dest=p/"aurora-prior-verified"
+          m=restore(p/"aurora-prior-readback","aurora-paper-runtime-state-rehearsal-52748388327",dest)
+          assert m["journal_head"]=="52e3209d3631f8e2cb60fef694cce2f9e1510308641b79032faf4d6a85af9553"
+          w=json.loads((dest/"window.json").read_text())
+          r=CapturedSpot(dest/"aurora-shadow-r1",RoundWindow(w["number"],timestamp(w["starts"]),timestamp(w["ends"]),w["approval_ref"]))
+          report=r.host_rank_mdd()
+          verified=Strategy(r).verify_intents(m["journal_head"])
+          assert verified["decisions"]==1 and report["pending_count"]==0
+          print(canonical(dict(prior_checkpoint=m["journal_head"],verified_intents=verified,rank=report,score_eligible=False)))
+          PY
       - name: Prepare independent non-scored state
         env:
           GH_TOKEN: ${{ github.token }}
