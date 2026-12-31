@@ -1,0 +1,69 @@
+[
+  {
+    "name": "exchange_emission_60s_received_now",
+    "expected": false,
+    "actual": false,
+    "status": "PASS",
+    "code": "353-355"
+  },
+  {
+    "name": "depth_cap_after_json_restart",
+    "expected": 100.0,
+    "actual": 200.0,
+    "status": "FAIL",
+    "code": "241-248"
+  },
+  {
+    "name": "two_one_leg_obligations_retained",
+    "expected": [
+      2,
+      [
+        "BTC",
+        "ETH"
+      ]
+    ],
+    "actual": [
+      2,
+      [
+        "BTC",
+        "ETH"
+      ]
+    ],
+    "status": "PASS",
+    "code": "427-468,859-885"
+  },
+  {
+    "name": "every_spot_fill_snapshot",
+    "expected": true,
+    "actual": false,
+    "status": "FAIL",
+    "code": "347-406,886-894"
+  },
+  {
+    "name": "pending_funding_multi_settlements",
+    "expected": 2,
+    "actual": 1,
+    "status": "FAIL",
+    "code": "581-609"
+  },
+  {
+    "name": "pending_funding_restart_exactly_once",
+    "expected": 1400.0,
+    "actual": 1400.0,
+    "status": "PASS",
+    "code": "581-609,62-80"
+  },
+  {
+    "name": "historical_mark_missing_preserve_pending",
+    "expected": [
+      0.0,
+      1
+    ],
+    "actual": [
+      0.0,
+      1
+    ],
+    "status": "PASS",
+    "code": "593-609"
+  }
+]
