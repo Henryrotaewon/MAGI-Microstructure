@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"book","market":"KRW-BTC","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2026-12-31T03:00:13.391080+00:00","requested":"2026-12-31T03:00:09.384995+00:00","status":0,"url":"https://api.upbit.com/v1/orderbook?markets=KRW-BTC","venue":"upbit"}
