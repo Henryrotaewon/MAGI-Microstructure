@@ -4,7 +4,8 @@ on:
     branches: [main]
     paths: ['.github/workflows/aurora-preopen-guard.yml']
   schedule:
-    - cron: '53 19,21 2,10,18 1 *'  # Jan 3/11/19 04:53 and 06:53 KST
+    - cron: '53 19,21 31 12 *'      # Jan 1 04:53 and 06:53 KST
+    - cron: '53 19,21 10,18 1 *'     # Jan 11/19 04:53 and 06:53 KST
 permissions:
   contents: read
   actions: write
@@ -29,7 +30,7 @@ jobs:
           RULES="https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b"
           V4="17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90"
           WORKFLOW="aurora-official-paper.yml"
-          DATES=(3,11,19)
+          DATES=(1,11,19)
           def clock():return datetime.now(KST)
           def slot(at):
               at=at.astimezone(KST)

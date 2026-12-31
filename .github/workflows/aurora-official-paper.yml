@@ -19,9 +19,10 @@ on:
     - cron: '53 11-13 30 12 *'         # readiness proofs Dec 30 20:53/21:53/22:53 KST, no activation
     - cron: '53 17,21 30 12 *'      # Dec 31 02:53/06:53 KST, readiness proof only
     - cron: '53 0 31 12 *'          # Dec 31 09:53 KST, readiness proof only
-    - cron: '17 8 2 1 *'              # Jan 2 17:17 KST, pre-18:00 gate check
-    - cron: '53 23 2,10,18 1 *'       # Jan 3/11/19 08:53 KST, warm runner before 09:00
-    - cron: '17,47 * 3-26 1 *'        # fallback; failed prior run cannot auto-restart
+    - cron: '17 8 31 12 *'            # Dec 31 17:17 KST, prior-day gate check
+    - cron: '53 23 31 12 *'          # Jan 1 08:53 KST, warm runner before 09:00
+    - cron: '53 23 10,18 1 *'        # Jan 11/19 08:53 KST, warm runner before 09:00
+    - cron: '17,47 * 1-26 1 *'        # fallback; failed prior run cannot auto-restart
 permissions:
   contents: write
   actions: write
@@ -57,7 +58,7 @@ jobs:
           assert d.get("approved") is True and d.get("mode")=="PAPER_ONLY"
           assert d.get("scope")==["upbit_krw_spot"] and re.fullmatch("[0-9a-f]{40}",d["code_commit"])
           now=datetime.now(timezone.utc)
-          starts=[datetime.fromisoformat(f"2027-01-{i:02d}T09:00:00+09:00") for i in (3,11,19)]
+          starts=[datetime.fromisoformat(f"2027-01-{i:02d}T09:00:00+09:00") for i in (1,11,19)]
           req=os.environ.get("REQUESTED_ROUND","")
           r=int(req) if req else next((i for i,s in enumerate(starts,1) if s-timedelta(hours=6)<=now<s+timedelta(days=7,hours=6)),0)
           if r not in (1,2,3) or r not in d["rounds"] or now<starts[r-1]-timedelta(hours=6):
