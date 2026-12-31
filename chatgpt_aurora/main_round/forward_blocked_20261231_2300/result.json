@@ -1,0 +1,12 @@
+{
+  "observed_after": "2026-12-31T14:00:09.158167+00:00",
+  "scheduled_cutoff": "2026-12-31T14:00:00+00:00",
+  "error": "urllib.error.HTTPError: HTTP Error 429: Too Many Requests",
+  "stage": "capture_candles in dot_forward_probe.py observe",
+  "exit_code": 1,
+  "journal_rows": 48,
+  "journal_head": "c7f95076a734d20ec12f5ca1c3a71bc9c09ef9076774628c6c7f806ac6a93755",
+  "score_eligible": false,
+  "retry": false,
+  "trade_executed": false
+}
