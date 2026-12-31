@@ -1,0 +1,45 @@
+{
+  "kind": "SELF_REGRESSION_NOT_INDEPENDENT_APPROVAL",
+  "prior_pin": "cb28eb7ff9d899620aa44d1a7f01f1bb434b1e7b",
+  "core_commit": "9bf4271e3818a0481ea48f785f92297736299582",
+  "staged_workflow_commit": "f6e98325c00e9b86d94dfa3f48bcd7b0572de738",
+  "baseline_tests": {
+    "run": 309,
+    "passed": 309,
+    "skipped": 0
+  },
+  "candidate_tests": {
+    "run": 309,
+    "passed": 309,
+    "skipped": 0
+  },
+  "guard_fixture_tests": {
+    "run": 13,
+    "passed": 13,
+    "skipped": 0
+  },
+  "clock_gate_cases": {
+    "run": 10,
+    "passed": 10
+  },
+  "v4": {
+    "passed": 15,
+    "sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90"
+  },
+  "rounds": [
+    [
+      "2027-01-01T09:00:00+09:00",
+      "2027-01-08T09:00:00+09:00"
+    ],
+    [
+      "2027-01-11T09:00:00+09:00",
+      "2027-01-18T09:00:00+09:00"
+    ],
+    [
+      "2027-01-19T09:00:00+09:00",
+      "2027-01-26T09:00:00+09:00"
+    ]
+  ],
+  "production_diff": "preflight ROUNDS tuple only; 4 tests: expected/date fixture values only",
+  "pending": "Host approval and newly independent date-only review not yet received; staged workflows not enabled; no official_activation mutation."
+}

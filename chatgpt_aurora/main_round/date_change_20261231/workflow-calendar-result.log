@@ -1,0 +1,14 @@
+jan1_preopen 2027-01-01T08:53:00+09:00 true 1
+jan1_open 2027-01-01T09:00:00+09:00 true 1
+jan8_finish 2027-01-08T09:00:00+09:00 true 1
+Outside approved pre-open / live / close interval.
+gap 2027-01-09T09:00:00+09:00 false None
+jan11_open 2027-01-11T09:00:00+09:00 true 2
+jan18_finish 2027-01-18T09:00:00+09:00 true 2
+jan19_open 2027-01-19T09:00:00+09:00 true 3
+jan26_finish 2027-01-26T09:00:00+09:00 true 3
+Outside approved pre-open / live / close interval.
+too_early 2027-01-01T02:59:00+09:00 false None
+Outside approved pre-open / live / close interval.
+manual_before_start 2027-01-01T02:59:00+09:00 false None
+10 actual clock-gate cases and exact UTC cron PASS
