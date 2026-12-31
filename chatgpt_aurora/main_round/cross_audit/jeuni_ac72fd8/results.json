@@ -1,0 +1,154 @@
+[
+  {
+    "time": "09:00:00",
+    "early_eval": true,
+    "kind": "hourly",
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "snapshot:hourly",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "mdd_pct": 2.0,
+    "pass_": true
+  },
+  {
+    "time": "09:01:59",
+    "early_eval": true,
+    "kind": "hourly",
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "snapshot:hourly",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "mdd_pct": 2.0,
+    "pass_": true
+  },
+  {
+    "time": "09:02:00",
+    "early_eval": false,
+    "kind": null,
+    "trace": [
+      "settle_pending",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "mdd_pct": 0.0,
+    "pass_": true
+  },
+  {
+    "time": "07:30:00",
+    "early_eval": true,
+    "kind": "daily_0730",
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "snapshot:daily_0730",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "mdd_pct": 2.0,
+    "pass_": true
+  },
+  {
+    "time": "07:31:59",
+    "early_eval": true,
+    "kind": "daily_0730",
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "snapshot:daily_0730",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "mdd_pct": 2.0,
+    "pass_": true
+  },
+  {
+    "time": "07:32:00",
+    "early_eval": false,
+    "kind": "late",
+    "trace": [
+      "settle_pending",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "missing:['daily_0730']",
+      "snapshot:late",
+      "new_lev"
+    ],
+    "mdd_pct": 2.0,
+    "pass_": true
+  },
+  {
+    "time": "09:00:30",
+    "duplicate": false,
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "pass_": true
+  },
+  {
+    "time": "07:30:30",
+    "duplicate": false,
+    "trace": [
+      "settle_pending",
+      "valuation",
+      "transfers",
+      "initial_buy",
+      "risk",
+      "arb",
+      "arb",
+      "arb",
+      "valuation",
+      "new_lev"
+    ],
+    "pass_": true
+  }
+]
