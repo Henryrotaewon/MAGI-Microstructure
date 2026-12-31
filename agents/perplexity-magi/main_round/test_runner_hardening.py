@@ -36,13 +36,13 @@ def _make_rising_candles(
             p = base_price * (1.0 + (r24_pct - r6_pct) + r6_pct * ((i - 28) / 6.0))
             v = 100.0 * vol_ratio
         closed.append({
-            "candle_date_time_utc": f"2027-01-03T{i % 24:02d}:00:00",
+            "candle_date_time_utc": f"2027-01-01T{i % 24:02d}:00:00",
             "trade_price": p,
             "high_price": p * 1.001,
             "candle_acc_trade_price": v,
         })
     forming = {
-        "candle_date_time_utc": "2027-01-03T10:00:00",
+        "candle_date_time_utc": "2027-01-01T10:00:00",
         "trade_price": closed[-1]["trade_price"],
         "high_price": closed[-1]["trade_price"],
         "candle_acc_trade_price": 50.0,
@@ -53,7 +53,7 @@ def _make_rising_candles(
 def _make_flat_candles(base_price: float) -> list[dict]:
     closed = [
         {
-            "candle_date_time_utc": f"2027-01-03T{i % 24:02d}:00:00",
+            "candle_date_time_utc": f"2027-01-01T{i % 24:02d}:00:00",
             "trade_price": base_price,
             "high_price": base_price * 1.001,
             "candle_acc_trade_price": 100.0,
@@ -92,8 +92,8 @@ def _make_prior_fx_candle(ref_ts: Decimal, offset_min: int = -1, close_krw: str 
 
 class TestRunnerHardening(unittest.TestCase):
     def _base_time(self) -> datetime:
-        # 2027-01-03 10:00:00 KST (inside Round 1)
-        return datetime(2027, 1, 3, 10, 0, 0, tzinfo=KST).astimezone(timezone.utc)
+        # 2027-01-01 10:00:00 KST (inside Round 1)
+        return datetime(2027, 1, 1, 10, 0, 0, tzinfo=KST).astimezone(timezone.utc)
 
     def _quote(
         self,
@@ -591,7 +591,7 @@ class TestRunnerHardening(unittest.TestCase):
         phases = {e["phase"] for e in q_errs}
         self.assertEqual(phases, {"strategy_start", "valuation"})
         # Deferred HOURLY slot is NOT marked recorded so next run fills it
-        self.assertNotIn("2027-01-03T10:00::HOURLY", saved["meta"]["recorded_slots"])
+        self.assertNotIn("2027-01-01T10:00::HOURLY", saved["meta"]["recorded_slots"])
         self.assertIsNotNone(res["valuation_quote_error"])
         self.assertTrue(verify_ledger_hash_chain(saved["events"])["ok"])
 
