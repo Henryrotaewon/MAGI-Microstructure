@@ -1,0 +1,50 @@
+[
+  {
+    "name": "end_settled_1_fundings",
+    "expected": {
+      "funding_count": 1,
+      "cash_debit": 1400,
+      "last_equity": 4898600,
+      "mdd": 2.028
+    },
+    "actual": {
+      "funding_count": 1,
+      "cash_debit": 1400.0,
+      "end_rows": [
+        [
+          4898600.0,
+          2.028
+        ]
+      ],
+      "state_end_equity": 4898600.0,
+      "mdd": 2.028
+    },
+    "status": "PASS"
+  },
+  {
+    "name": "end_settled_2_fundings",
+    "expected": {
+      "funding_count": 2,
+      "cash_debit": 2800,
+      "last_equity": 4897200,
+      "mdd": 2.056
+    },
+    "actual": {
+      "funding_count": 2,
+      "cash_debit": 2800.0,
+      "end_rows": [
+        [
+          4898600.0,
+          2.028
+        ],
+        [
+          4897200.0,
+          2.056
+        ]
+      ],
+      "state_end_equity": 4897200.0,
+      "mdd": 2.056
+    },
+    "status": "PASS"
+  }
+]

@@ -1,0 +1,75 @@
+[
+  {
+    "name": "arb_actual_execution_pair_skew",
+    "status": "PASS",
+    "actual": {
+      "success": true,
+      "fills": [
+        [
+          "buy",
+          1798937999.9
+        ],
+        [
+          "sell",
+          1798938000.0
+        ]
+      ],
+      "event_sequence": [
+        "buy",
+        "sell",
+        "fill",
+        "hourly"
+      ],
+      "fill_snapshots": 1
+    }
+  },
+  {
+    "name": "single_fill_snapshot",
+    "status": "PASS",
+    "actual": {
+      "success": true,
+      "fills": [
+        [
+          "buy",
+          1798938000.0
+        ]
+      ],
+      "event_sequence": [
+        "buy",
+        "fill",
+        "hourly"
+      ],
+      "fill_snapshots": 1
+    }
+  },
+  {
+    "name": "each_arb_leg_fill_snapshot",
+    "status": "FAIL",
+    "expected": [
+      "buy",
+      "fill",
+      "sell",
+      "fill"
+    ],
+    "actual": {
+      "success": true,
+      "fills": [
+        [
+          "buy",
+          1798937999.9
+        ],
+        [
+          "sell",
+          1798938000.0
+        ]
+      ],
+      "event_sequence": [
+        "buy",
+        "sell",
+        "fill",
+        "hourly"
+      ],
+      "fill_snapshots": 1
+    }
+  }
+]

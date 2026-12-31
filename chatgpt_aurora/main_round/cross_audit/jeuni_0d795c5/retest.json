@@ -1,0 +1,198 @@
+[
+  {
+    "name": "spot_recv_age_4.9",
+    "status": "PASS",
+    "expected": true,
+    "actual": true,
+    "code": "301-326"
+  },
+  {
+    "name": "spot_recv_age_5.0",
+    "status": "PASS",
+    "expected": true,
+    "actual": true,
+    "code": "301-326"
+  },
+  {
+    "name": "spot_recv_age_5.1",
+    "status": "PASS",
+    "expected": false,
+    "actual": false,
+    "code": "301-326"
+  },
+  {
+    "name": "spot_recv_age_60",
+    "status": "PASS",
+    "expected": false,
+    "actual": false,
+    "code": "301-326"
+  },
+  {
+    "name": "spot_recv_age_-1",
+    "status": "PASS",
+    "expected": false,
+    "actual": false,
+    "code": "301-326"
+  },
+  {
+    "name": "arb_oldest_quote_guard",
+    "status": "PASS",
+    "expected": false,
+    "actual": false,
+    "code": "391-394"
+  },
+  {
+    "name": "arb_actual_execution_pair_skew",
+    "status": "FAIL",
+    "expected": [
+      true,
+      2
+    ],
+    "actual": [
+      true,
+      3
+    ],
+    "code": "404-409"
+  },
+  {
+    "name": "same_snapshot_total_10pct",
+    "status": "PASS",
+    "expected": 100.0,
+    "actual": 100.0,
+    "code": "209-231,301-326"
+  },
+  {
+    "name": "thin_depth_nav_invalid_not_full_best_bid",
+    "status": "PASS",
+    "expected": false,
+    "actual": false,
+    "code": "241-252"
+  },
+  {
+    "name": "liquidation_actual_exchange_settlement_not_mark_only",
+    "status": "PASS",
+    "expected": true,
+    "actual": true,
+    "code": "546-608"
+  },
+  {
+    "name": "failed_second_leg_durable_obligation",
+    "status": "PASS",
+    "expected": [
+      1,
+      true
+    ],
+    "actual": [
+      1,
+      true
+    ],
+    "code": "404-414,683-730"
+  },
+  {
+    "name": "funding_backfill_after_position_closed",
+    "status": "PASS",
+    "expected": 1,
+    "actual": 1,
+    "code": "506-529,532-608"
+  },
+  {
+    "name": "funding_realized_rate",
+    "status": "PASS",
+    "expected": 2800.0,
+    "actual": 2800.0,
+    "code": "516-528"
+  },
+  {
+    "name": "evaluation_original_before_final_selection",
+    "status": "PASS",
+    "expected": [
+      1400.0,
+      "original"
+    ],
+    "actual": [
+      1400.0,
+      "original"
+    ],
+    "code": "778-799"
+  },
+  {
+    "name": "prior_lookup_historical_boundary",
+    "status": "PASS",
+    "expected": 1400.0,
+    "actual": 1400.0,
+    "code": "805-820"
+  },
+  {
+    "name": "transfer_fallback_uses_supplied_fx",
+    "status": "FAIL",
+    "expected": 2800.0,
+    "actual": 2900.0,
+    "code": "419-451"
+  },
+  {
+    "name": "unverified_cash_route_refused",
+    "status": "FAIL",
+    "expected": false,
+    "actual": true,
+    "code": "419-451"
+  },
+  {
+    "name": "transfer_15_min_lock",
+    "status": "PASS",
+    "expected": [
+      1,
+      0
+    ],
+    "actual": [
+      1,
+      0
+    ],
+    "code": "454-469"
+  },
+  {
+    "name": "late_hour_not_labeled_hourly",
+    "status": "PASS",
+    "expected": [
+      "late",
+      "hourly"
+    ],
+    "actual": [
+      "late",
+      "hourly"
+    ],
+    "code": "290-296"
+  },
+  {
+    "name": "daily_snapshot_required_fields",
+    "status": "PASS",
+    "expected": [],
+    "actual": [],
+    "code": "281-284"
+  },
+  {
+    "name": "pending_fx_mdd_and_marking",
+    "status": "PASS",
+    "expected": [
+      2.0,
+      true
+    ],
+    "actual": [
+      2.0,
+      true
+    ],
+    "code": "263-289"
+  },
+  {
+    "name": "opening_start_snapshot_present",
+    "status": "PASS",
+    "expected": [
+      "start",
+      "hourly"
+    ],
+    "actual": [
+      "start",
+      "hourly"
+    ],
+    "code": "683-730,855-884"
+  }
+]

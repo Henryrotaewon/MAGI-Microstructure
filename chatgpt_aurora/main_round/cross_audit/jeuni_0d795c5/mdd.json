@@ -1,0 +1,23 @@
+{
+  "name": "unrecorded_cycle_not_MDD_then_real_fill",
+  "expected": [
+    0.0,
+    2.0
+  ],
+  "actual": [
+    0.0,
+    2.0
+  ],
+  "status": "PASS",
+  "events": [
+    {
+      "type": "equity_snapshot",
+      "kind": "fill",
+      "equity": 4900000.0,
+      "mdd_pct": 2.0,
+      "fx_usdt_krw": 1400,
+      "peak_equity": 5000000.0,
+      "drawdown_pct": 2.0
+    }
+  ]
+}
