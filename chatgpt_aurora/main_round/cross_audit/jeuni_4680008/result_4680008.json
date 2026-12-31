@@ -1,0 +1,314 @@
+{
+  "target": "4680008cc78b28bac14f3b525b8324a1fdcfd40b",
+  "source_sha256": "0ebf13cb4a848f6224e1c8f3f24527a07a529f09f5645f20697c37b9e83ffca7",
+  "network": "mocked; no real orders",
+  "counts": {
+    "pass": 5,
+    "fail": 17
+  },
+  "cases": [
+    {
+      "name": "spot_recv_age_4.9",
+      "status": "PASS",
+      "expected": true,
+      "actual": true,
+      "code": "301-326"
+    },
+    {
+      "name": "spot_recv_age_5.0",
+      "status": "PASS",
+      "expected": true,
+      "actual": true,
+      "code": "301-326"
+    },
+    {
+      "name": "spot_recv_age_5.1",
+      "status": "PASS",
+      "expected": false,
+      "actual": false,
+      "code": "301-326"
+    },
+    {
+      "name": "spot_recv_age_60",
+      "status": "PASS",
+      "expected": false,
+      "actual": false,
+      "code": "301-326"
+    },
+    {
+      "name": "spot_recv_age_-1",
+      "status": "FAIL",
+      "expected": false,
+      "actual": true,
+      "code": "301-326"
+    },
+    {
+      "name": "arb_oldest_quote_guard",
+      "status": "FAIL",
+      "expected": false,
+      "actual": true,
+      "code": "391-394"
+    },
+    {
+      "name": "arb_actual_execution_pair_skew",
+      "status": "FAIL",
+      "expected": false,
+      "actual": true,
+      "code": "404-409"
+    },
+    {
+      "name": "same_snapshot_total_10pct",
+      "status": "FAIL",
+      "expected": 100.0,
+      "actual": 200.0,
+      "code": "209-231,301-326"
+    },
+    {
+      "name": "thin_depth_nav_invalid_not_full_best_bid",
+      "status": "FAIL",
+      "expected": false,
+      "actual": true,
+      "code": "241-252"
+    },
+    {
+      "name": "liquidation_actual_exchange_settlement_not_mark_only",
+      "status": "FAIL",
+      "expected": true,
+      "actual": false,
+      "code": "546-608"
+    },
+    {
+      "name": "failed_second_leg_durable_obligation",
+      "status": "FAIL",
+      "expected": [
+        1,
+        true
+      ],
+      "actual": [
+        1,
+        false
+      ],
+      "code": "404-414,683-730"
+    },
+    {
+      "name": "funding_backfill_after_position_closed",
+      "status": "FAIL",
+      "expected": 1,
+      "actual": 0,
+      "code": "506-529,532-608"
+    },
+    {
+      "name": "funding_realized_rate",
+      "status": "FAIL",
+      "expected": 2800.0,
+      "actual": 1400.0,
+      "code": "516-528"
+    },
+    {
+      "name": "evaluation_original_before_final_selection",
+      "status": "FAIL",
+      "expected": [
+        1400.0,
+        "original"
+      ],
+      "actual": [
+        1410.0,
+        "next_1"
+      ],
+      "code": "778-799"
+    },
+    {
+      "name": "prior_lookup_historical_boundary",
+      "status": "FAIL",
+      "expected": 1400.0,
+      "actual": "ValueError: no prior candle",
+      "code": "805-820"
+    },
+    {
+      "name": "transfer_fallback_uses_supplied_fx",
+      "status": "FAIL",
+      "expected": 2800.0,
+      "actual": 2900.0,
+      "code": "419-451"
+    },
+    {
+      "name": "unverified_cash_route_refused",
+      "status": "FAIL",
+      "expected": false,
+      "actual": true,
+      "code": "419-451"
+    },
+    {
+      "name": "transfer_15_min_lock",
+      "status": "PASS",
+      "expected": [
+        1,
+        0
+      ],
+      "actual": [
+        1,
+        0
+      ],
+      "code": "454-469"
+    },
+    {
+      "name": "late_hour_not_labeled_hourly",
+      "status": "FAIL",
+      "expected": [],
+      "actual": [
+        "hourly"
+      ],
+      "code": "290-296"
+    },
+    {
+      "name": "daily_snapshot_required_fields",
+      "status": "FAIL",
+      "expected": [],
+      "actual": [
+        "drawdown_pct",
+        "fx_usdt_krw",
+        "peak_equity"
+      ],
+      "code": "281-284"
+    },
+    {
+      "name": "pending_fx_mdd_and_marking",
+      "status": "FAIL",
+      "expected": [
+        2.0,
+        true
+      ],
+      "actual": [
+        2.0,
+        false
+      ],
+      "code": "263-289"
+    },
+    {
+      "name": "opening_start_snapshot_present",
+      "status": "FAIL",
+      "expected": [
+        "start",
+        "hourly"
+      ],
+      "actual": [
+        "hourly"
+      ],
+      "code": "683-730,855-884"
+    }
+  ],
+  "waiting_rehearsal": [
+    {
+      "round": 1,
+      "status": "waiting",
+      "cash": 5000000.0,
+      "trades": 0
+    },
+    {
+      "round": 2,
+      "status": "waiting",
+      "cash": 5000000.0,
+      "trades": 0
+    },
+    {
+      "round": 3,
+      "status": "waiting",
+      "cash": 5000000.0,
+      "trades": 0
+    }
+  ],
+  "actual_scheduler": "unverified; markdown assertion only",
+  "official_v4": {
+    "sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+    "separate_formula_output": {
+      "sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+      "cases": [
+        {
+          "id": "v4-fee-final-table",
+          "rows": {
+            "upbit": 100.0,
+            "bithumb": 90.0,
+            "coinone": 50.0,
+            "digitalx": 50.0,
+            "binance": 150.0,
+            "okx": 100.0,
+            "gate": 130.0
+          }
+        },
+        {
+          "id": "v4-transfer-15m-fee",
+          "fee_asset": 0.01,
+          "locked": 1.99,
+          "sell_gross": 218900.0,
+          "computed_final_cash_krw": 5018502.99,
+          "expected_final_cash_krw": 5018502.99
+        },
+        {
+          "id": "v4-mmr-official-vs-2-5",
+          "notional": 970.0,
+          "fallback": 24.25,
+          "official": 3.88
+        },
+        {
+          "id": "v4-fx-final-selection",
+          "scenes": [
+            {
+              "name": "execution-no-lookahead-prior-gap",
+              "computed_selection": "prior_upbit",
+              "computed_offset": -2,
+              "computed_krw": 139000.0,
+              "expected_selection": "prior_upbit",
+              "expected_offset": -2,
+              "expected_krw": 139000.0
+            },
+            {
+              "name": "valuation-earliest-successor",
+              "computed_selection": "successor",
+              "computed_offset": 1,
+              "computed_krw": 150000.0,
+              "expected_selection": "successor",
+              "expected_offset": 1,
+              "expected_krw": 150000.0
+            },
+            {
+              "name": "valuation-original-first",
+              "computed_selection": "original",
+              "computed_offset": 0,
+              "computed_krw": 140000.0,
+              "expected_selection": "original",
+              "expected_offset": 0,
+              "expected_krw": 140000.0
+            },
+            {
+              "name": "valuation-all-five-missing-prior",
+              "computed_selection": "prior_upbit",
+              "computed_offset": -3,
+              "computed_krw": 138500.0,
+              "expected_selection": "prior_upbit",
+              "expected_offset": -3,
+              "expected_krw": 138500.0
+            }
+          ]
+        },
+        {
+          "id": "v4-mdd-pending-included",
+          "mdd_pct": {
+            "A": 2.0,
+            "B": 1.0
+          },
+          "computed_order": [
+            "B",
+            "A"
+          ],
+          "expected_order": [
+            "B",
+            "A"
+          ],
+          "pending_computed_mdd_pct": 2.0,
+          "pending_expected_mdd_pct": 2.0
+        }
+      ]
+    },
+    "actual_runtime_verified": false
+  }
+}
