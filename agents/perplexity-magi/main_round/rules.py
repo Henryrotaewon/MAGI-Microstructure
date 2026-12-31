@@ -49,8 +49,8 @@ class RoundSpec:
 ROUNDS: tuple[RoundSpec, ...] = (
     RoundSpec(
         round_number=1,
-        start_kst=datetime(2027, 1, 3, 9, 0, tzinfo=KST),
-        end_kst=datetime(2027, 1, 10, 9, 0, tzinfo=KST),
+        start_kst=datetime(2027, 1, 1, 9, 0, tzinfo=KST),
+        end_kst=datetime(2027, 1, 8, 9, 0, tzinfo=KST),
         points_by_rank=(5, 4, 3, 2, 1),
     ),
     RoundSpec(

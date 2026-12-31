@@ -37,13 +37,13 @@ def _make_hourly_candles(*, r6_pct: float = 0.06, r24_pct: float = 0.10, vol_rat
             p = base_price * (1.0 + (r24_pct - r6_pct) + r6_pct * ((i - 28) / 6.0))
             v = 100.0 * vol_ratio
         closed.append({
-            "candle_date_time_utc": f"2027-01-03T0{i % 10}:00:00",
+            "candle_date_time_utc": f"2027-01-01T0{i % 10}:00:00",
             "trade_price": p,
             "high_price": p * 1.001,
             "candle_acc_trade_price": v,
         })
     forming = {
-        "candle_date_time_utc": "2027-01-03T10:00:00",
+        "candle_date_time_utc": "2027-01-01T10:00:00",
         "trade_price": closed[-1]["trade_price"],
         "high_price": closed[-1]["trade_price"],
         "candle_acc_trade_price": 50.0,
@@ -53,7 +53,7 @@ def _make_hourly_candles(*, r6_pct: float = 0.06, r24_pct: float = 0.10, vol_rat
 
 def _flat_hourly_candles() -> list[dict]:
     closed = [{
-        "candle_date_time_utc": f"2027-01-03T0{i % 10}:00:00",
+        "candle_date_time_utc": f"2027-01-01T0{i % 10}:00:00",
         "trade_price": 1_000_000.0,
         "high_price": 1_001_000.0,
         "candle_acc_trade_price": 100.0,
@@ -89,12 +89,12 @@ def _fx(ref_ts: Decimal, close: str = "1350", recv_offset: int = 10) -> FxCandle
 
 class TestMainRoundRunnerLifecycle(unittest.TestCase):
     def test_due_slots_include_late_start_hourly_daily_and_round_end(self) -> None:
-        # Late start 2027-01-03 09:27 KST -> START must still be due
-        due_start = list_due_mandatory_slots(datetime(2027, 1, 3, 9, 27, tzinfo=KST))
+        # Late start 2027-01-01 09:27 KST -> START must still be due
+        due_start = list_due_mandatory_slots(datetime(2027, 1, 1, 9, 27, tzinfo=KST))
         self.assertEqual([k for k, _, _ in due_start], ["START"])
 
-        # After round end 2027-01-10 09:04 KST -> ROUND_END_0900 must be due
-        due_end = list_due_mandatory_slots(datetime(2027, 1, 10, 9, 4, tzinfo=KST))
+        # After round end 2027-01-08 09:04 KST -> ROUND_END_0900 must be due
+        due_end = list_due_mandatory_slots(datetime(2027, 1, 8, 9, 4, tzinfo=KST))
         self.assertEqual(due_end[-1][0], "ROUND_END_0900")
         self.assertTrue(any(k == "DAILY_0730" for k, _, _ in due_end))
 
@@ -103,8 +103,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
             workdir = Path(tmp)
             state_path = workdir / "round1_ledger.json"
 
-            # Step 1: 2027-01-03 09:27 KST (late start!) with NO FX candle yet -> PROVISIONAL, kept pending
-            t1 = datetime(2027, 1, 3, 9, 27, tzinfo=KST).astimezone(timezone.utc)
+            # Step 1: 2027-01-01 09:27 KST (late start!) with NO FX candle yet -> PROVISIONAL, kept pending
+            t1 = datetime(2027, 1, 1, 9, 27, tzinfo=KST).astimezone(timezone.utc)
             ob_ver = [0]
 
             def ob_fetch(syms: list[str], side: str):
@@ -129,8 +129,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
             self.assertEqual(start_snaps[0]["nav_krw"], "5000000")
             self.assertEqual(d1["meta"]["late_captures"][0]["delay_seconds"], 27 * 60)
 
-            # Step 2: 2027-01-03 09:30 KST -> primary FX arrives, pending START settles FIRST
-            t2 = datetime(2027, 1, 3, 9, 30, tzinfo=KST).astimezone(timezone.utc)
+            # Step 2: 2027-01-01 09:30 KST -> primary FX arrives, pending START settles FIRST
+            t2 = datetime(2027, 1, 1, 9, 30, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t2
             r2 = run_once(
                 workdir,
@@ -144,8 +144,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
             self.assertEqual(r2["settled_pending"][0]["fx_status"], "SETTLED")
             self.assertEqual(r2["pending_fx_slots_count"], 0)
 
-            # Step 3: 2027-01-03 10:26 KST (late hourly!) + BTC momentum -> records MISSED_SNAPSHOT for 10:00 (no fake backfill) + executes BUY + POST_FILL
-            t3 = datetime(2027, 1, 3, 10, 26, tzinfo=KST).astimezone(timezone.utc)
+            # Step 3: 2027-01-01 10:26 KST (late hourly!) + BTC momentum -> records MISSED_SNAPSHOT for 10:00 (no fake backfill) + executes BUY + POST_FILL
+            t3 = datetime(2027, 1, 1, 10, 26, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t3
 
             def hourly_buy(sym: str):
@@ -167,8 +167,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 for m in r3["missed_slots"]
             ))
 
-            # Step 4: 2027-01-10 08:30 KST (cron slot inside T-35m flatten window) -> flattens BTC cleanly + POST_FILL
-            t4 = datetime(2027, 1, 10, 8, 30, tzinfo=KST).astimezone(timezone.utc)
+            # Step 4: 2027-01-08 08:30 KST (cron slot inside T-35m flatten window) -> flattens BTC cleanly + POST_FILL
+            t4 = datetime(2027, 1, 8, 8, 30, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t4
             r4 = run_once(
                 workdir,
@@ -182,8 +182,8 @@ class TestMainRoundRunnerLifecycle(unittest.TestCase):
                 for a in r4["trade_actions"]
             ))
 
-            # Step 5: 2027-01-10 09:00:05 KST (relay +5s boundary) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
-            t5 = datetime(2027, 1, 10, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+            # Step 5: 2027-01-08 09:00:05 KST (relay +5s boundary) -> NO new trades, ROUND_END_0900 IS recorded & SETTLED
+            t5 = datetime(2027, 1, 8, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
             current_dt[0] = t5
             self.assertFalse(is_in_trading_window(t5, round_spec=ACTIVE_ROUND))
             self.assertTrue(is_in_runner_window(t5, round_spec=ACTIVE_ROUND))

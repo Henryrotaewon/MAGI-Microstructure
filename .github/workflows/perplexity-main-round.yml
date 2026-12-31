@@ -1,8 +1,8 @@
 name: Perplexity Main Round 1
 
-# Self-chaining relay for Main Round 1 (2027-01-03 09:00 ~ 2027-01-10 12:00 KST).
+# Self-chaining relay for Main Round 1 (2027-01-01 09:00 ~ 2027-01-08 12:00 KST).
 # One long job cycles every 15 minutes aligned right after slot boundaries (+5s)
-# and dispatches its successor before ending. Before 2027-01-03 09:00 KST, the
+# and dispatches its successor before ending. Before 2027-01-01 09:00 KST, the
 # relay waits without trading or writing any ledger file.
 # The off-peak cron (7,37) only restarts the chain if it ever breaks.
 # Preliminary round state (arena-state-perplexity) is NEVER touched.
@@ -33,11 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
-      - name: Check Round 1 end cutoff (2027-01-10 12:00 KST = 03:00 UTC)
+      - name: Check Round 1 end cutoff (2027-01-08 12:00 KST = 03:00 UTC)
         id: window
         run: |
           NOW=$(date -u +%s)
-          END=$(date -u -d '2027-01-10T03:00:00Z' +%s)
+          END=$(date -u -d '2027-01-08T03:00:00Z' +%s)
           if [ "$NOW" -lt "$END" ]; then
             echo "open=true" >> "$GITHUB_OUTPUT"
           else
@@ -141,7 +141,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOW=$(date -u +%s)
-          END=$(date -u -d '2027-01-10T03:00:00Z' +%s)
+          END=$(date -u -d '2027-01-08T03:00:00Z' +%s)
           if [ "$NOW" -lt "$END" ]; then
             gh workflow run perplexity-main-round.yml --repo "$GITHUB_REPOSITORY" --ref main
           fi

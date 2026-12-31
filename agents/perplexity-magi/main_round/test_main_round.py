@@ -45,8 +45,8 @@ class TestFinalizedScheduleAndFees(unittest.TestCase):
     def test_updated_schedule_moved_forward_one_day(self) -> None:
         self.assertEqual(FEE_SUBMISSION_DEADLINE.strftime("%Y-%m-%d %H:%M"), "2027-01-01 18:00")
         self.assertEqual(COMMON_TEST_DEADLINE.strftime("%Y-%m-%d %H:%M"), "2027-01-02 18:00")
-        self.assertEqual(ROUNDS[0].start_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-03 09:00")
-        self.assertEqual(ROUNDS[0].end_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-10 09:00")
+        self.assertEqual(ROUNDS[0].start_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-01 09:00")
+        self.assertEqual(ROUNDS[0].end_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-08 09:00")
         self.assertEqual(ROUNDS[1].start_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-11 09:00")
         self.assertEqual(ROUNDS[1].end_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-18 09:00")
         self.assertEqual(ROUNDS[2].start_kst.strftime("%Y-%m-%d %H:%M"), "2027-01-19 09:00")

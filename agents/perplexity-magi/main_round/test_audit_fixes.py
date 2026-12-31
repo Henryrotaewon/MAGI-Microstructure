@@ -137,7 +137,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertEqual(summary["sync_blocked_cycles"], 1)
 
     def test_3a_partial_held_quote_does_not_record_bogus_nav(self) -> None:
-        t0 = datetime(2027, 1, 3, 9, 0, tzinfo=KST).astimezone(timezone.utc)
+        t0 = datetime(2027, 1, 1, 9, 0, tzinfo=KST).astimezone(timezone.utc)
         t0_ts = Decimal(f"{t0.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -172,7 +172,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             }
             _save_state(wd / "round1_ledger.json", ledger, meta)
 
-            t1 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+            t1 = datetime(2027, 1, 1, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
             t1_ts = Decimal(f"{t1.timestamp():.6f}")
 
             def partial_ob(syms: list[str], side: str):
@@ -205,7 +205,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertEqual(len([e for e in saved["events"] if e["type"] == "SNAPSHOT" and e["kind"] == "HOURLY"]), 0)
 
     def test_3b_missed_past_slot_records_evidence_not_current_quote(self) -> None:
-        t_late = datetime(2027, 1, 3, 10, 15, 5, tzinfo=KST).astimezone(timezone.utc)
+        t_late = datetime(2027, 1, 1, 10, 15, 5, tzinfo=KST).astimezone(timezone.utc)
         t_late_ts = Decimal(f"{t_late.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -302,7 +302,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertIn("ledger_balances_mismatch_with_events", str(ctx.exception))
 
     def test_6b_pending_post_fill_recovers_once_without_duplication(self) -> None:
-        t0 = datetime(2027, 1, 3, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0 = datetime(2027, 1, 1, 9, 0, 5, tzinfo=KST).astimezone(timezone.utc)
         t0_ts = Decimal(f"{t0.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -409,7 +409,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertIn("steps.gate.outcome == 'success'", text, fname)
 
     def test_9_overdue_two_minutes_records_missed_snapshot_not_current_quote(self) -> None:
-        t_1002 = datetime(2027, 1, 3, 10, 2, 0, tzinfo=KST).astimezone(timezone.utc)
+        t_1002 = datetime(2027, 1, 1, 10, 2, 0, tzinfo=KST).astimezone(timezone.utc)
         t_ts = Decimal(f"{t_1002.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -452,22 +452,22 @@ class TestAuroraAuditFixes(unittest.TestCase):
                 hourly_fetcher=lambda _s: [],
             )
             self.assertEqual(len(res["missed_slots"]), 1)
-            self.assertEqual(res["missed_slots"][0]["slot_key"], "2027-01-03T10:00::HOURLY")
+            self.assertEqual(res["missed_slots"][0]["slot_key"], "2027-01-01T10:00::HOURLY")
             saved = json.loads(state_path.read_text(encoding="utf-8"))
             hourly_snaps = [
                 e for e in saved["events"]
-                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-01T10:00::HOURLY"
             ]
             self.assertEqual(hourly_snaps, [])
             missed_ev = [
                 e for e in saved["events"]
-                if e["type"] == "MISSED_SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+                if e["type"] == "MISSED_SNAPSHOT" and e.get("slot_key") == "2027-01-01T10:00::HOURLY"
             ]
             self.assertEqual(len(missed_ev), 1)
             self.assertEqual(missed_ev[0]["delay_seconds"], 120)
 
     def test_10_insufficient_10pct_depth_refuses_bogus_full_liquidation_nav(self) -> None:
-        t0 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0 = datetime(2027, 1, 1, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
         t0_ts = Decimal(f"{t0.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -537,12 +537,12 @@ class TestAuroraAuditFixes(unittest.TestCase):
             self.assertIn("KRW-BTC", depth_errs[0]["symbols"])
             hourly_snaps = [
                 e for e in saved["events"]
-                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-03T10:00::HOURLY"
+                if e["type"] == "SNAPSHOT" and e.get("slot_key") == "2027-01-01T10:00::HOURLY"
             ]
             self.assertEqual(hourly_snaps, [])
 
     def test_11_partial_held_post_fill_records_missed_snapshot_and_unresolved_entry(self) -> None:
-        t0 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0 = datetime(2027, 1, 1, 10, 0, 5, tzinfo=KST).astimezone(timezone.utc)
         t0_ts = Decimal(f"{t0.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -586,7 +586,7 @@ class TestAuroraAuditFixes(unittest.TestCase):
                 "round": 1,
                 "recorded_slots": [
                     f"{ROUNDS[0].start_kst.strftime('%Y-%m-%dT%H:%M')}::START",
-                    "2027-01-03T10:00::HOURLY",
+                    "2027-01-01T10:00::HOURLY",
                 ],
                 "missed_slots": [],
                 "pending_fx_slots": [],

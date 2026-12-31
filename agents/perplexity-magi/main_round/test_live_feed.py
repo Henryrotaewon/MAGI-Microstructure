@@ -94,24 +94,24 @@ class TestLiveFeedAndScheduler(unittest.TestCase):
         self.assertFalse(bad["ok"])
 
     def test_round1_window_and_snapshot_classification_with_drift(self) -> None:
-        before = datetime(2027, 1, 2, 23, 59, 59, tzinfo=timezone.utc)
-        start = datetime(2027, 1, 3, 0, 0, 0, tzinfo=timezone.utc)
-        end = datetime(2027, 1, 10, 0, 0, 0, tzinfo=timezone.utc)
+        before = datetime(2026, 12, 31, 23, 59, 59, tzinfo=timezone.utc)
+        start = datetime(2027, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        end = datetime(2027, 1, 8, 0, 0, 0, tzinfo=timezone.utc)
         self.assertFalse(is_in_round_window(before))
         self.assertTrue(is_in_round_window(start))
         self.assertFalse(is_in_round_window(end))
 
         # GitHub cron drift: 09:04 KST on start day -> START once, then skipped on repeat
-        kind, key = classify_snapshot_kind(datetime(2027, 1, 3, 9, 4, tzinfo=KST), set())
+        kind, key = classify_snapshot_kind(datetime(2027, 1, 1, 9, 4, tzinfo=KST), set())
         self.assertEqual(kind, "START")
-        self.assertEqual(classify_snapshot_kind(datetime(2027, 1, 3, 9, 12, tzinfo=KST), {key}), (None, None))
+        self.assertEqual(classify_snapshot_kind(datetime(2027, 1, 1, 9, 12, tzinfo=KST), {key}), (None, None))
 
         # 07:33 KST daily snapshot
-        kind_d, _ = classify_snapshot_kind(datetime(2027, 1, 4, 7, 33, tzinfo=KST), set())
+        kind_d, _ = classify_snapshot_kind(datetime(2027, 1, 2, 7, 33, tzinfo=KST), set())
         self.assertEqual(kind_d, "DAILY_0730")
 
         # 09:02 KST round end day
-        kind_e, _ = classify_snapshot_kind(datetime(2027, 1, 10, 9, 2, tzinfo=KST), set())
+        kind_e, _ = classify_snapshot_kind(datetime(2027, 1, 8, 9, 2, tzinfo=KST), set())
         self.assertEqual(kind_e, "ROUND_END_0900")
 
     def test_parse_digitalx_orderbook_buy_and_sell(self) -> None:

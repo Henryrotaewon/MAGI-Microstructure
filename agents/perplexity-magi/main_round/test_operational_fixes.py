@@ -163,7 +163,7 @@ class TestOperationalFixes(unittest.TestCase):
         # Level 1 displays only 0.05 BTC (10% = 0.005 BTC usable < 0.0125 BTC held!).
         # Level 2 displays 0.05 BTC (10% = 0.005 BTC usable).
         # Level 3 displays 0.10 BTC (10% = 0.010 BTC usable -> covers remaining 0.0025 BTC).
-        t0 = datetime(2027, 1, 10, 8, 30, 5, tzinfo=KST).astimezone(timezone.utc)
+        t0 = datetime(2027, 1, 8, 8, 30, 5, tzinfo=KST).astimezone(timezone.utc)
         t0_ts = Decimal(f"{t0.timestamp():.6f}")
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)
@@ -218,7 +218,7 @@ class TestOperationalFixes(unittest.TestCase):
             start_key = ROUNDS[0].start_kst.strftime("%Y-%m-%dT%H:%M") + "::START"
             meta = {
                 "round": 1,
-                "recorded_slots": [start_key, "2027-01-10T08:00::HOURLY"],
+                "recorded_slots": [start_key, "2027-01-08T08:00::HOURLY"],
                 "missed_slots": [],
                 "pending_fx_slots": [],
                 "pending_post_fills": [],
@@ -270,18 +270,18 @@ class TestOperationalFixes(unittest.TestCase):
 
     def test_handoff_boundary_guard(self) -> None:
         # 2 minutes before 10:00:05 KST -> MUST hold and evaluate 10:00:05
-        slot_1000 = datetime(2027, 1, 3, 10, 0, 5, tzinfo=KST).timestamp()
-        deadline_0958 = datetime(2027, 1, 3, 9, 58, 0, tzinfo=KST).timestamp()
+        slot_1000 = datetime(2027, 1, 1, 10, 0, 5, tzinfo=KST).timestamp()
+        deadline_0958 = datetime(2027, 1, 1, 9, 58, 0, tzinfo=KST).timestamp()
         self.assertTrue(_should_extend_for_eval_boundary(slot_1000, deadline_0958))
 
         # 2 minutes before 07:30:05 KST -> MUST hold and evaluate 07:30:05
-        slot_0730 = datetime(2027, 1, 4, 7, 30, 5, tzinfo=KST).timestamp()
-        deadline_0728 = datetime(2027, 1, 4, 7, 28, 0, tzinfo=KST).timestamp()
+        slot_0730 = datetime(2027, 1, 2, 7, 30, 5, tzinfo=KST).timestamp()
+        deadline_0728 = datetime(2027, 1, 2, 7, 28, 0, tzinfo=KST).timestamp()
         self.assertTrue(_should_extend_for_eval_boundary(slot_0730, deadline_0728))
 
         # 2 minutes before 10:15:05 KST (non-hourly, non-07:30) -> normal handoff
-        slot_1015 = datetime(2027, 1, 3, 10, 15, 5, tzinfo=KST).timestamp()
-        deadline_1013 = datetime(2027, 1, 3, 10, 13, 0, tzinfo=KST).timestamp()
+        slot_1015 = datetime(2027, 1, 1, 10, 15, 5, tzinfo=KST).timestamp()
+        deadline_1013 = datetime(2027, 1, 1, 10, 13, 0, tzinfo=KST).timestamp()
         self.assertFalse(_should_extend_for_eval_boundary(slot_1015, deadline_1013))
 
     def test_all_four_workflows_share_gate_check_module(self) -> None:
