@@ -1,0 +1,34 @@
+{
+  "approved": true,
+  "mode": "PAPER_ONLY",
+  "scope": [
+    "upbit_krw_spot"
+  ],
+  "rounds": [
+    1,
+    2,
+    3
+  ],
+  "code_commit": "cb28eb7ff9d899620aa44d1a7f01f1bb434b1e7b",
+  "rules_url": "https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b",
+  "v4_fixture_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+  "approved_at": "2026-12-31T09:54:24+09:00",
+  "host_approval_ref": "https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b",
+  "independent_audit_commit": "cb28eb7ff9d899620aa44d1a7f01f1bb434b1e7b",
+  "rehearsal_run_id": 52755748699,
+  "preliminary_frozen": true,
+  "runtime_verified": true,
+  "independent_audit": {
+    "reviewer": "Jene",
+    "source": "Host-relayed independent review 2026-12-31 09:53 KST (recorded in final rules section 8 Aurora row)",
+    "reviewed_guard_commit": "cfa9f4239feac0bad1a6e8b6b3bdf6a7fbf9553f",
+    "core_tests": "309/309",
+    "core_and_guard_tests": "322/322",
+    "official_v4": "15/15",
+    "handoff_run_id": 52765557571,
+    "guard_actual_opening_schedule_not_yet_observed": true
+  },
+  "round_initial_krw": 5000000,
+  "real_trading": false,
+  "additional_paid_services": false
+}
