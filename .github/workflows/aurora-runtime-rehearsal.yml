@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 48
     steps:
       - uses: actions/checkout@v4
-      - name: Fresh runner actual 17:00 valuation and third independent readback
+      - name: Fresh runner actual 17:00 KST (08:00 UTC) valuation and third independent readback
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_TERMINAL_PROMPT: '0'

@@ -14,7 +14,7 @@ from dot_remote_checkpoint import run,githead
 from dot_portfolio_spot_bridge import PortfolioSpotStrategy
 SOURCE="ac203498e7f0c9559e9b38162d55b21398da2101"
 HEAD="b3946a032a1b95e7200751db7de65388df1b6ec8460134947fbd7efd79105dbf"
-SLOT=datetime(2027,1,1,7,0,tzinfo=timezone.utc)
+SLOT=datetime(2027,1,1,8,0,tzinfo=timezone.utc)
 def now():return datetime.now(timezone.utc)
 def event(**p):print(canonical(dict(at=now(),score_eligible=False,**p)),flush=True)
 def seed(source,root,co,branch):
