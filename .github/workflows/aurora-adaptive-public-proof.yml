@@ -1,0 +1,25 @@
+name: Aurora adaptive product switch non-scored proof
+on:
+  push:
+    branches: [aurora-adaptive-research-20270101]
+    paths: ['.github/workflows/aurora-adaptive-public-proof.yml']
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test dynamic product identity, shared capital, late funding
+        working-directory: chatgpt_aurora/main_round
+        run: python -m unittest test_dot_adaptive_okx_research test_dot_okx_exception_ledger test_dot_okx_public -q
+      - name: Actual public quote rotating dynamic products non-scored
+        working-directory: chatgpt_aurora/main_round
+        run: python dot_adaptive_okx_public_probe.py "$RUNNER_TEMP/adaptive-proof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: adaptive-public-proof
+          path: ${{ runner.temp }}/adaptive-proof
+          retention-days: 1
