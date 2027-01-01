@@ -39,6 +39,8 @@ class ShadowTests(unittest.TestCase):
         mark=dict(symbol=M,markPrice=price,time=ts)
         if due:mark["nextFundingTime"]=millis(due)
         m=self.cap("binance","mark",M,at,mark)
+        position=self.j.replay()["state"]["derivative"]["position"]
+        if position:c=position["instrument_ref"]
         return dict(instrument=c,book=book,mark=m,signal=at-timedelta(seconds=1),tiers=dict(market=M,checked_at=at,source="https://example.com/fixture",evidence="FIXTURE_ONLY",source_kind="fixture",tiers=[dict(lower="0",upper="300000",max_leverage="150",mmr=".004",deduction="0")]))
     def opened(self):
         t=self.arrived()+timedelta(seconds=2);d=self.deriv(t)

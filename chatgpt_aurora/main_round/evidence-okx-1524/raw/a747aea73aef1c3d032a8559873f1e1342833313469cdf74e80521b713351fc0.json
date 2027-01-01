@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"tiers","market":"BTC-USDT-SWAP","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2027-01-01T06:23:13.444697+00:00","requested":"2027-01-01T06:23:09.436549+00:00","status":0,"url":"https://www.okx.com/api/v5/public/position-tiers?instType=SWAP&tdMode=isolated&instFamily=BTC-USDT","venue":"okx"}

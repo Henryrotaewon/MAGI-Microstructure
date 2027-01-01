@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"instrument","market":"BTC-USDT-SWAP","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2027-01-01T06:23:09.428815+00:00","requested":"2027-01-01T06:23:05.415162+00:00","status":0,"url":"https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId=BTC-USDT-SWAP","venue":"okx"}

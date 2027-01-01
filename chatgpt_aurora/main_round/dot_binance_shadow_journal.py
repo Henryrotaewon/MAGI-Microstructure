@@ -115,7 +115,11 @@ class DerivativeShadow:
             pending[uid]=normalize(dict(reference=due,mode="execution",usdt_fields={"funding":x["amount"]}))
             return normalize(dict(funding=x,state=self._state(b,e,pending,final)))
         if command in ("open","reduce","forced"):
-            signal=timestamp(p["signal"]);ct=instrument(self.archive.read(p["instrument"]),MARKET,at)
+            signal=timestamp(p["signal"]);cap=self.archive.read(p["instrument"])
+            if command=="open":ct=instrument(cap,MARKET,at)
+            else:
+                require(e.pos is not None and p["instrument"]==e.pos.get("instrument_ref") and cap.received<=at,"risk reduction requires pinned entry contract specification")
+                ct=instrument(cap,MARKET,cap.received)
             q=book(self.archive.read(p["book"]),ct,signal,at);m,t=mark(self.archive.read(p["mark"]),MARKET,at)
             require(self.archive.read(p["mark"]).requested>signal,"mark request before signal")
             tiers=self._verify_tier(p["tiers"])
@@ -127,6 +131,7 @@ class DerivativeShadow:
                 if not self.fixture_mode or "nextFundingTime" in json.loads(raw_mark.raw):
                     due=e.tracker.observe(raw_mark,at);require(due>at,"funding boundary not yet reconciled")
                 out=e.open(ct,tiers,q,p["side"],p["qty"],p["leverage"],m,t,signal,at,p["reason"])
+                e.pos["instrument_ref"]=p["instrument"]
                 if due is not None:e.tracker.register(due,p["mark"],at)
             else:
                 out=e.reduce(ct,tiers,q,m,t,signal,at,p["reason"],desired=p.get("qty"),forced=command=="forced")
@@ -141,7 +146,8 @@ class DerivativeShadow:
             plan=b.depth.plan(q,"sell",upbit,at,signal);krw+=plan[2]*(D(1)-common_fee("upbit","spot","KRW").rate-EXTRA)
         usdt=b.balance("binance","USDT")+sum((t["amount"] for t in b.pending.values()),ZERO)
         if e.pos:
-            ct=instrument(self.archive.read(p["instrument"]),MARKET,at)
+            cap=self.archive.read(p["instrument"]);require(p["instrument"]==e.pos.get("instrument_ref") and cap.received<=at,"valuation contract specification mismatch")
+            ct=instrument(cap,MARKET,cap.received)
             q=book(self.archive.read(p["deriv_book"]),ct,signal,at)
             usdt=e.executable_usdt(ct,q,at,signal)+sum((t["amount"] for t in b.pending.values()),ZERO)
         require(e.debt==0 and not e.liq_pending,"unresolved liability")

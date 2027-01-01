@@ -1,0 +1,1 @@
+{"error":"URLError","kind":"swap_book","market":"BTC-USDT-SWAP","raw":"","raw_sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","received":"2027-01-01T06:23:13.443338+00:00","requested":"2027-01-01T06:23:09.433678+00:00","status":0,"url":"https://www.okx.com/api/v5/market/books?instId=BTC-USDT-SWAP&sz=20","venue":"okx"}
