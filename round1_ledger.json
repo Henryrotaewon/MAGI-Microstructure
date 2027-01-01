@@ -68,14 +68,14 @@
       },
       "KRW-SOL": {
         "entry_price": "82100",
-        "peak_price": "82350.0",
+        "peak_price": "82450.0",
         "opened_ts": "1798802844.904284",
         "qty": "3.93237178"
       }
     },
     "post_fill_seq": 18,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T22:30:05.544250+09:00"
+    "last_run_kst": "2027-01-01T22:45:05.502773+09:00"
   },
   "mdd_pct": "0.53793353544572100",
   "mdd_snapshot_count": 17,
