@@ -375,6 +375,79 @@ def liquidate_isolated_position(
     }
 
 
+def close_isolated_perp_position(
+    pos: IsolatedPerpPosition,
+    *,
+    quote: OkxPerpQuote,
+    used_book_versions: set[str],
+    tiers: list[OkxPositionTier] | None = None,
+) -> tuple[Decimal, dict[str, Any]]:
+    """Close an isolated linear USDT perpetual position using a real taker quote.
+
+    Returns (returned_cash_usdt, event). Enforces:
+    - quote side matches closing side (sell/bid for long, buy/ask for short)
+    - book_version not reused
+    - 10% orderbook depth cap check
+    - taker fee + 0.05% extra one-way cost
+    - non-negative returned cash (isolated margin floor at 0)
+    """
+    if pos.liquidated:
+        raise ValueError(f"position already liquidated: {pos.inst_id}")
+    expected_side = "sell" if pos.direction == "long" else "buy"
+    if quote.side != expected_side:
+        raise ValueError(f"quote side {quote.side} mismatches close for {pos.direction}")
+    if quote.book_version in used_book_versions:
+        raise ValueError(f"book_version already consumed: {quote.book_version}")
+
+    depth_cap = quote.available_contracts * Decimal("0.10")
+    if pos.contracts > depth_cap:
+        raise ValueError(
+            f"close contracts {pos.contracts} exceed 10% depth cap {depth_cap} on {quote.inst_id}"
+        )
+
+    used_book_versions.add(quote.book_version)
+    notional = pos.contracts * pos.contract_value * pos.contract_multiplier * quote.price
+    taker_rate = TAKER_FEES[pos.trade_exchange]
+    close_fee = notional * taker_rate
+    close_extra = notional * EXTRA_ONE_WAY_COST_RATE
+
+    # Equity at execution price includes isolated margin + realized funding + realized PnL
+    price_diff = quote.price - pos.entry_price
+    signed_diff = price_diff if pos.direction == "long" else -price_diff
+    gross_pnl = pos.contracts * pos.contract_value * pos.contract_multiplier * signed_diff
+    raw_return = pos.isolated_margin_usdt + pos.realized_funding_usdt + gross_pnl - close_fee - close_extra
+    returned_cash = max(Decimal("0"), raw_return)
+
+    net_pnl = returned_cash - pos.isolated_margin_usdt - pos.entry_fee_usdt - pos.entry_extra_cost_usdt
+    tier = select_position_tier(tiers, pos.contracts) if tiers else None
+
+    event = {
+        "event_type": "PERP_CLOSE",
+        "trade_exchange": pos.trade_exchange,
+        "quote_source": pos.quote_source,
+        "rule_2_2_proxy": pos.trade_exchange != "okx_usdt_perp",
+        "inst_id": pos.inst_id,
+        "direction": pos.direction,
+        "contracts": str(pos.contracts),
+        "entry_price": str(pos.entry_price),
+        "exit_price": str(quote.price),
+        "notional_usdt": str(notional),
+        "gross_pnl_usdt": str(gross_pnl),
+        "realized_funding_usdt": str(pos.realized_funding_usdt),
+        "close_fee_rate": str(taker_rate),
+        "close_fee_usdt": str(close_fee),
+        "close_extra_cost_rate": str(EXTRA_ONE_WAY_COST_RATE),
+        "close_extra_cost_usdt": str(close_extra),
+        "returned_cash_usdt": str(returned_cash),
+        "net_pnl_after_all_costs_usdt": str(net_pnl),
+        "tier": tier.tier if tier is not None else None,
+        "book_version": quote.book_version,
+        "exchange_ts": str(quote.exchange_ts),
+        "received_ts": str(quote.received_ts),
+    }
+    return returned_cash, event
+
+
 def fetch_okx_perp_bundle(
     inst_id: str = "BTC-USDT-SWAP",
     *,

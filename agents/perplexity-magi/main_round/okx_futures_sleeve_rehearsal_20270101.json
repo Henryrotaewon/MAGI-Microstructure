@@ -1,0 +1,59 @@
+{
+  "rehearsal_ts": "1798783485.036260",
+  "trade_exchange": "okx_usdt_perp",
+  "quote_source": "okx_usdt_perp",
+  "initial_cash_usdt": "1000",
+  "final_cash_usdt": "999.984385098635783094686",
+  "net_pnl_usdt": "-0.015614901364216905314",
+  "instruments_tested": 4,
+  "results": [
+    {
+      "inst_id": "BTC-USDT-SWAP",
+      "contracts": "0.01",
+      "entry_price": "49208.9",
+      "exit_price": "49209",
+      "funding_rate": "0.0000542864076723",
+      "funding_cashflow_usdt": "0.00026713798351462107",
+      "mmr_source_kind": "official",
+      "mmr": "0.004",
+      "should_liquidate": false,
+      "net_pnl_after_all_costs_usdt": "-0.00958465201648537893"
+    },
+    {
+      "inst_id": "ETH-USDT-SWAP",
+      "contracts": "0.01",
+      "entry_price": "1594.55",
+      "exit_price": "1594.56",
+      "funding_rate": "0.0000069888498234",
+      "funding_cashflow_usdt": "0.000011145398367368916",
+      "mmr_source_kind": "official",
+      "mmr": "0.004",
+      "should_liquidate": false,
+      "net_pnl_after_all_costs_usdt": "-0.003187964601632631084"
+    },
+    {
+      "inst_id": "SOL-USDT-SWAP",
+      "contracts": "0.01",
+      "entry_price": "59.92",
+      "exit_price": "59.93",
+      "funding_rate": "0.0000601035530990",
+      "funding_cashflow_usdt": "0.00003602005937223070",
+      "mmr_source_kind": "official",
+      "mmr": "0.004",
+      "should_liquidate": false,
+      "net_pnl_after_all_costs_usdt": "-0.00126247994062776930"
+    },
+    {
+      "inst_id": "XRP-USDT-SWAP",
+      "contracts": "0.01",
+      "entry_price": "0.741",
+      "exit_price": "0.7411",
+      "funding_rate": "0.0000030974285140",
+      "funding_cashflow_usdt": "0.000002295194528874000",
+      "mmr_source_kind": "official",
+      "mmr": "0.004",
+      "should_liquidate": false,
+      "net_pnl_after_all_costs_usdt": "-0.001579804805471126000"
+    }
+  ]
+}
