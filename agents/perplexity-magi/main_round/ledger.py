@@ -830,6 +830,35 @@ class AppendOnlyLedger:
                 payload["web_fallback_error"] = web_fallback_error
         return self._append("QUOTE_FETCH_ERROR", payload)
 
+    def record_organizer_reply(
+        self,
+        *,
+        exchange: str,
+        symbol: str,
+        qty: Decimal | int | float | str,
+        target_at_kst: str,
+        reply_price: Decimal | int | float | str,
+        reply_text: str,
+        replied_at_kst: str,
+        failure_reason: str | None = None,
+        last_known_price: Decimal | int | float | str | None = None,
+        last_known_ts: str | None = None,
+    ) -> dict[str, Any]:
+        """Append an organizer reply record labeled '주최자 회신' for an unrecoverable quote."""
+        return self._append("ORGANIZER_REPLY", {
+            "label": "주최자 회신",
+            "exchange": exchange,
+            "symbol": symbol,
+            "qty": str(_d(qty)),
+            "target_at_kst": target_at_kst,
+            "reply_price": str(_d(reply_price)),
+            "reply_text": reply_text,
+            "replied_at_kst": replied_at_kst,
+            "failure_reason": failure_reason,
+            "last_known_price": str(_d(last_known_price)) if last_known_price is not None else None,
+            "last_known_ts": last_known_ts,
+        })
+
     def record_missed_snapshot(
         self,
         *,

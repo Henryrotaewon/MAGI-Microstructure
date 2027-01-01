@@ -691,6 +691,57 @@ def _held_spot_symbols(ledger: AppendOnlyLedger) -> list[str]:
     )
 
 
+def _update_last_known_quotes(
+    meta: dict[str, Any],
+    bid_map: dict[str, QuoteRecord],
+    *,
+    now_kst: datetime,
+) -> None:
+    """Persist the latest valid positive bid quote per symbol for organizer escalation reports."""
+    store = meta.setdefault("last_known_quotes", {})
+    for sym, q in bid_map.items():
+        if q.price > Decimal("0") and q.available_qty > Decimal("0"):
+            store[sym] = {
+                "exchange": q.exchange,
+                "symbol": q.symbol,
+                "price": str(q.price),
+                "available_qty": str(q.available_qty),
+                "exchange_ts": str(q.exchange_ts),
+                "received_ts": str(q.received_ts),
+                "at_kst": now_kst.isoformat(),
+            }
+
+
+def _build_organizer_escalation_entries(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    symbols: list[str],
+    phase: str,
+    reason: str,
+    now_kst: datetime,
+    exchange: str = "upbit_krw",
+) -> list[dict[str, Any]]:
+    """Build structured organizer escalation alerts containing all 6 required fields."""
+    upbit_bal = ledger.balances.get("upbit_krw", {})
+    last_known_map = meta.get("last_known_quotes", {})
+    entries: list[dict[str, Any]] = []
+    for sym in symbols:
+        asset = sym.split("-", 1)[1] if "-" in sym else sym
+        qty = upbit_bal.get(asset, Decimal("0"))
+        entries.append({
+            "exchange": exchange,
+            "symbol": sym,
+            "qty": str(qty),
+            "at_kst": now_kst.isoformat(),
+            "phase": phase,
+            "reason": reason,
+            "last_known_quote": last_known_map.get(sym),
+            "status": "pending_organizer_reply",
+        })
+    return entries
+
+
 def _fetch_valuation_quotes_with_recovery(
     ledger: AppendOnlyLedger,
     symbols: list[str],
@@ -2592,6 +2643,9 @@ def run_once(
             web_fallback_fetcher=default_web_fallback,
         )
     )
+    if bid_map_val:
+        _update_last_known_quotes(meta, bid_map_val, now_kst=now_kst)
+    new_escalations: list[dict[str, Any]] = []
     if web_meta.get("attempted") and web_meta.get("recovered_symbols"):
         meta.setdefault("web_fallback_recoveries", []).append({
             "at_kst": now_kst.isoformat(),
@@ -2632,13 +2686,15 @@ def run_once(
             "web_fallback_error": web_meta.get("error"),
             "at_ts": str(now_ts),
         })
-        meta.setdefault("organizer_escalations", []).append({
-            "at_kst": now_kst.isoformat(),
-            "phase": "valuation",
-            "symbols": missing_held_assets,
-            "reason": escalation_reason,
-            "status": "pending_organizer_reply",
-        })
+        new_escalations = _build_organizer_escalation_entries(
+            ledger,
+            meta,
+            symbols=missing_held_assets,
+            phase="valuation",
+            reason=valuation_quote_error,
+            now_kst=now_kst,
+        )
+        meta.setdefault("organizer_escalations", []).extend(new_escalations)
     elif not bid_map_val:
         valuation_quote_error = val_err or "empty_valuation_bid_list"
         deferred = [s[1] for s in ontime_slots]
@@ -2718,13 +2774,17 @@ def run_once(
                 "at_ts": str(now_ts),
             })
             if organizer_escalation_required:
-                meta.setdefault("organizer_escalations", []).append({
-                    "at_kst": now_kst.isoformat(),
-                    "phase": phase_name,
-                    "symbols": bad_syms,
-                    "reason": valuation_quote_error,
-                    "status": "pending_organizer_reply",
-                })
+                esc_exchange = "okx_usdt_perp" if phase_name == "valuation_perp_missing_quote" else "upbit_krw"
+                new_escalations = _build_organizer_escalation_entries(
+                    ledger,
+                    meta,
+                    symbols=bad_syms,
+                    phase=phase_name,
+                    reason=valuation_quote_error,
+                    now_kst=now_kst,
+                    exchange=esc_exchange,
+                )
+                meta.setdefault("organizer_escalations", []).extend(new_escalations)
         elif ontime_slots:
             for kind, slot_key, scheduled_kst, delay_s in ontime_slots:
                 is_late = delay_s > ONTIME_EVAL_GRACE_SECONDS
@@ -2778,6 +2838,7 @@ def run_once(
         "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),
         "valuation_quote_error": valuation_quote_error,
         "organizer_escalation_required": organizer_escalation_required,
+        "organizer_escalations": new_escalations,
         "missing_held_assets": missing_held_assets,
         "nav_krw_rounded": str(round_krw(nav_krw)) if nav_krw is not None else None,
         "events_count": len(ledger.events),

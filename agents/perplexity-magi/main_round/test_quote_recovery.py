@@ -9,10 +9,13 @@ from main_round.live_feed import (
     parse_upbit_orderbook,
     parse_upbit_web_crix_orderbook,
 )
+from datetime import datetime, timezone
 from main_round.main_round_runner import (
+    _build_organizer_escalation_entries,
     _fetch_valuation_quotes_with_recovery,
     _try_compute_spot_nav_from_quotes,
     _try_compute_spot_nav_krw,
+    _update_last_known_quotes,
 )
 
 
@@ -170,6 +173,50 @@ class TestQuoteRecoveryAndZeroRejection(unittest.TestCase):
         self.assertNotIn("KRW-ETH", bid_map)
         self.assertTrue(web_meta["attempted"])
         self.assertIn("web unreachable", web_meta["error"])
+
+    def test_escalation_entry_contains_all_six_fields(self) -> None:
+        ledger = _make_ledger_with_holdings()
+        meta: dict = {}
+        t_prev = datetime(2027, 1, 2, 7, 0, 0, tzinfo=timezone.utc)
+        t_now = datetime(2027, 1, 2, 8, 0, 0, tzinfo=timezone.utc)
+        _update_last_known_quotes(meta, {"KRW-ETH": _make_quote("KRW-ETH", "2190000")}, now_kst=t_prev)
+
+        entries = _build_organizer_escalation_entries(
+            ledger,
+            meta,
+            symbols=["KRW-ETH"],
+            phase="valuation",
+            reason="TimeoutError:api+web_failed",
+            now_kst=t_now,
+        )
+        self.assertEqual(len(entries), 1)
+        e = entries[0]
+        self.assertEqual(e["exchange"], "upbit_krw")
+        self.assertEqual(e["symbol"], "KRW-ETH")
+        self.assertEqual(e["qty"], "1")
+        self.assertEqual(e["at_kst"], t_now.isoformat())
+        self.assertEqual(e["reason"], "TimeoutError:api+web_failed")
+        self.assertEqual(e["last_known_quote"]["price"], "2190000")
+        self.assertEqual(e["status"], "pending_organizer_reply")
+
+    def test_record_organizer_reply_labels_event(self) -> None:
+        ledger = _make_ledger_with_holdings()
+        ev = ledger.record_organizer_reply(
+            exchange="upbit_krw",
+            symbol="KRW-ETH",
+            qty="1",
+            target_at_kst="2027-01-02T08:00:00+09:00",
+            reply_price="2195000",
+            reply_text="2195000원으로 평가 확정",
+            replied_at_kst="2027-01-02T08:15:00+09:00",
+            failure_reason="TimeoutError:api+web_failed",
+            last_known_price="2190000",
+            last_known_ts="2027-01-02T07:00:00+09:00",
+        )
+        self.assertEqual(ev["type"], "ORGANIZER_REPLY")
+        self.assertEqual(ev["label"], "주최자 회신")
+        self.assertEqual(ev["reply_price"], "2195000")
+        self.assertEqual(ev["exchange"], "upbit_krw")
 
 
 if __name__ == "__main__":
