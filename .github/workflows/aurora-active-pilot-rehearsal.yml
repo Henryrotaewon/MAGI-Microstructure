@@ -1,0 +1,43 @@
+name: Aurora isolated active PAPER signal and funding pipeline proof
+on:
+  push:
+    branches: [aurora-active-pilot-rehearsal-20270101]
+    paths: ['.github/workflows/aurora-active-pilot-rehearsal.yml']
+permissions:
+  contents: write
+concurrency:
+  group: aurora-active-pilot-nonscored-only
+  cancel-in-progress: false
+jobs:
+  active-pilot:
+    if: github.ref == 'refs/heads/aurora-active-pilot-rehearsal-20270101' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Full fixed regression before isolated candidate
+        working-directory: chatgpt_aurora/main_round
+        run: python -m unittest discover -q
+      - name: Actual public quotes, 15-minute non-scored collateral route and timely signals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: 3d544d5f337832328744e99019a03187163f74ea
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          source="$RUNNER_TEMP/active-source-readonly"
+          mkdir "$source"
+          git -C "$source" init
+          git -C "$source" remote add origin "https://github.com/Henryrotaewon/MAGI-Microstructure.git"
+          git -C "$source" fetch --depth 1 origin "$SOURCE_SHA"
+          git -C "$source" checkout --detach FETCH_HEAD
+          python dot_active_pilot_hosted_rehearsal.py "$source" "$RUNNER_TEMP/active-isolated-only" --seconds 2400
+      - name: Preserve any isolated unverified state
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-active-isolated-failure-${{ github.run_id }}
+          path: ${{ runner.temp }}/active-isolated-only
+          if-no-files-found: ignore
+          retention-days: 1
