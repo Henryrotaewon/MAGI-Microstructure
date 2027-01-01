@@ -30,7 +30,8 @@
       "2027-01-01T13:00::HOURLY",
       "2027-01-01T14:00::HOURLY",
       "2027-01-01T15:00::HOURLY",
-      "2027-01-01T16:00::HOURLY"
+      "2027-01-01T16:00::HOURLY",
+      "2027-01-01T17:00::HOURLY"
     ],
     "missed_slots": [],
     "pending_fx_slots": [],
@@ -39,14 +40,14 @@
     "positions": {},
     "post_fill_seq": 0,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T16:45:05.346489+09:00"
+    "last_run_kst": "2027-01-01T17:00:05.342505+09:00"
   },
   "mdd_pct": "0",
-  "mdd_snapshot_count": 8,
+  "mdd_snapshot_count": 9,
   "hash_chain_check": {
     "ok": true,
-    "count": 9,
-    "head_hash": "df0ce156d127af394352d16144af6d19afc0330bef94d09ef7cc9f8de6da5ae5"
+    "count": 10,
+    "head_hash": "0009e30d48a8f96109a235efcbda86cbf67bce7e4705904a5cfa644c2e593d9b"
   },
   "balance_event_check": {
     "ok": true,
@@ -290,6 +291,34 @@
       "fx_candle_start_ts": "1798786740",
       "fx_candle_end_ts": "1798786800",
       "hash": "df0ce156d127af394352d16144af6d19afc0330bef94d09ef7cc9f8de6da5ae5"
+    },
+    {
+      "seq": 10,
+      "prev_hash": "df0ce156d127af394352d16144af6d19afc0330bef94d09ef7cc9f8de6da5ae5",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798790400.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798790340",
+        "candle_end_ts": "1798790400",
+        "close_krw_per_usdt": "1351.0",
+        "received_ts": "1798790407.056716",
+        "raw_ref": "upbit:KRW-USDT:1m:1798790340:sha256:9b381f70138a",
+        "outage_evidence": null
+      },
+      "nav_krw": "5000000",
+      "nav_krw_rounded": "5000000",
+      "peak_krw": "5000000",
+      "drawdown_pct": "0",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "fx_candle_start_ts": "1798790340",
+      "fx_candle_end_ts": "1798790400",
+      "hash": "0009e30d48a8f96109a235efcbda86cbf67bce7e4705904a5cfa644c2e593d9b"
     }
   ]
 }
