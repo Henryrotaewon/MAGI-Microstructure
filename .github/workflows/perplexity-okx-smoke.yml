@@ -1,0 +1,48 @@
+name: Perplexity OKX Public Smoke Test
+
+# Read-only verification that the GitHub Actions ubuntu-latest runner can fetch
+# OKX public swap contract specs, position tiers, orderbook, funding rate, and
+# candles without modifying any ledger or state branch.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  okx-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify OKX public futures data reception (read-only)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONPATH: ${{ github.workspace }}/agents/perplexity-magi
+        run: |
+          python3 - <<'PY'
+          from main_round.futures_adapter import fetch_okx_perp_bundle
+          from main_round.futures_sleeve import fetch_okx_hourly_candles
+
+          for inst_id, uly in [("BTC-USDT-SWAP", "BTC-USDT"), ("ETH-USDT-SWAP", "ETH-USDT")]:
+              b = fetch_okx_perp_bundle(inst_id, uly=uly)
+              candles = fetch_okx_hourly_candles(inst_id, limit=5)
+              print(
+                  f"{inst_id}: ct_val={b['spec'].ct_val} max_lever={b['spec'].max_lever} "
+                  f"tiers={len(b['tiers'])} mark={b['mark_price']} "
+                  f"buy_px={b['buy_quote'].price} sell_px={b['sell_quote'].price} "
+                  f"funding={b['funding']['funding_rate']} history={len(b.get('funding_history', []))} "
+                  f"candles={len(candles)}"
+              )
+              assert b["tiers"], f"empty tiers for {inst_id}"
+              assert b["mark_price"] > 0, f"invalid mark price for {inst_id}"
+              assert len(candles) > 0, f"empty candles for {inst_id}"
+          print("OKX_PUBLIC_SMOKE_OK")
+          PY
