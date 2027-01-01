@@ -30,13 +30,15 @@ class ShadowTests(unittest.TestCase):
         with self.assertRaises(Blocked):self.j.submit("bad-arrival","arrival",dict(transfer_id="wire",evidence="host_common_15min_model_shadow_only"),a-timedelta(seconds=1),expected=self.h)
         _,self.h=self.j.submit("arrival","arrival",dict(transfer_id="wire",evidence="host_common_15min_model_shadow_only"),a,expected=self.h)
         return a
-    def deriv(self,at,price="50000",uid=1,size="1"):
+    def deriv(self,at,price="50000",uid=1,size="1",due=None):
         p=D(price);ts=millis(at-timedelta(milliseconds=200))
         c=self.cap("binance","instrument",M,at,{"symbols":[dict(symbol=M,baseAsset="BTC",quoteAsset="USDT",marginAsset="USDT",status="TRADING",contractType="PERPETUAL",liquidationFee="0.0125",filters=[
             dict(filterType="PRICE_FILTER",tickSize="0.10"),dict(filterType="LOT_SIZE",stepSize="0.001"),
             dict(filterType="MARKET_LOT_SIZE",stepSize="0.001",minQty="0.001",maxQty="120"),dict(filterType="MIN_NOTIONAL",notional="50")])]})
         book=self.cap("binance","swap_book",M,at,dict(lastUpdateId=uid,E=ts,T=ts,bids=[[str(p-D(".1")),size]],asks=[[str(p),size]]))
-        m=self.cap("binance","mark",M,at,dict(symbol=M,markPrice=price,time=ts))
+        mark=dict(symbol=M,markPrice=price,time=ts)
+        if due:mark["nextFundingTime"]=millis(due)
+        m=self.cap("binance","mark",M,at,mark)
         return dict(instrument=c,book=book,mark=m,signal=at-timedelta(seconds=1),tiers=dict(market=M,checked_at=at,source="https://example.com/fixture",evidence="FIXTURE_ONLY",source_kind="fixture",tiers=[dict(lower="0",upper="300000",max_leverage="150",mmr=".004",deduction="0")]))
     def opened(self):
         t=self.arrived()+timedelta(seconds=2);d=self.deriv(t)
@@ -64,6 +66,27 @@ class ShadowTests(unittest.TestCase):
         self.assertEqual(v["status"],"final")
         with self.assertRaises(Blocked):self.j.submit("enter-dup","fx_poll",dict(target="enter",primary=raw),a+timedelta(seconds=2),expected=h)
         self.assertEqual(self.j.replay(h)["rows"],7)
+    def test_integrated_range_backfill_matured_gate_and_exit(self):
+        from test_dot_binance_funding_backfill import fixture
+        t=self.arrived()+timedelta(seconds=2);due=t.replace(second=0,microsecond=0)+timedelta(minutes=1)
+        d=self.deriv(t,due=due)
+        _,h=self.j.submit("enter","open",dict(d,side=-1,qty=".002",leverage="2",reason="fixture"),t,expected=self.h)
+        exit_at=due+timedelta(seconds=2);_,h=self.j.submit("exit","reduce",dict(self.deriv(exit_at,"49500",uid=2),reason="funding absent"),exit_at,expected=h)
+        fresh=DerivativeShadow(self.root,self.w,fixture_mode=True)
+        self.assertEqual(len(fresh.replay(h)["state"]["funding_schedule"]["expected"]),1)
+        at=exit_at+timedelta(seconds=2)
+        with self.assertRaisesRegex(Blocked,"unresolved matured"):
+            fresh.submit("new-risk","open",dict(self.deriv(at,uid=3),side=1,qty=".002",leverage="2",reason="fixture"),at,expected=h)
+        root=self.root/"funding_ranges";root.mkdir()
+        actual=due+timedelta(milliseconds=1)
+        ref=fixture(root,t,at,[dict(symbol="BTCUSDT",fundingTime=millis(actual),fundingRate=".0001",markPrice="50000")])
+        polled=at+timedelta(seconds=3)
+        out,h=fresh.submit("range-one","funding_range",dict(raw=ref),polled,expected=h)
+        self.assertEqual(D(out["applied"][0]["amount"]),D(".01"))
+        self.assertEqual(out["state"]["funding_schedule"]["expected"],[])
+        out2,h=fresh.submit("range-two","funding_range",dict(raw=ref),polled+timedelta(seconds=1),expected=h)
+        self.assertEqual(out2["applied"],[])
+        self.assertEqual(fresh.replay(h)["rows"],8)
     def test_portfolio_mark_fx_once_and_exact_balance(self):
         t=self.opened()+timedelta(seconds=3);x=self.deriv(t,"50000",uid=9)
         out,h=self.j.submit("mark","mark",dict(signal=t-timedelta(seconds=1),instrument=x["instrument"],deriv_book=x["book"]),t,expected=self.h)

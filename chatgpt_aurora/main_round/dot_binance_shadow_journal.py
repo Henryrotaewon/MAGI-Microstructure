@@ -16,9 +16,10 @@ from dot_binance_public import instrument,book,mark,funding
 from dot_binance_derivative_ledger import Tier,TierTable,IsolatedBTC,MARKET
 from host_cost_policy_1626 import withdrawal_params
 from dot_fx_1251 import select as choose_fx
+from dot_binance_funding_backfill import FundingTracker,read as read_range
 
 KINDS=dict(genesis="snapshot",buy_usdt="trade",transfer="transfer",arrival="transfer",
- open="trade",reduce="trade",forced="liquidation",funding="funding",mark="snapshot",fx_poll="correction")
+ open="trade",reduce="trade",forced="liquidation",funding="funding",funding_plan="correction",funding_range="funding",mark="snapshot",fx_poll="correction")
 
 def tier_from(d):
     return TierTable(d["market"],timestamp(d["checked_at"]),d["source"],d["evidence"],
@@ -52,9 +53,11 @@ class DerivativeShadow:
         require(v.get("source_kind")=="official_screen" and v.get("checked_by") and v.get("checked_at")==d["checked_at"],"tier verification metadata missing")
         return tier_from(d)
     def _fresh(self):
-        b=PaperLedger();return b,IsolatedBTC(b,fixture_mode=self.fixture_mode),{},{}
+        b=PaperLedger();e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker();return b,e,{},{}
     def _state(self,b,e,pending,final):
-        return normalize(dict(spot=state(b),derivative=e.snapshot(),pending_fx=pending,final_fx=final,score_eligible=False))
+        out=dict(spot=state(b),derivative=e.snapshot(),pending_fx=pending,final_fx=final,score_eligible=False)
+        if e.tracker.expected or e.tracker.resolved:out["funding_schedule"]=e.tracker.state()
+        return normalize(out)
     def _apply(self,b,e,pending,final,uid,command,p,at):
         require(self.window.starts<=at<=self.window.ends,"outside test window")
         if command=="genesis":
@@ -86,10 +89,29 @@ class DerivativeShadow:
             require(p["evidence"]=="host_common_15min_model_shadow_only","invalid arrival basis")
             b.arrive(p["transfer_id"],at,evidence=p["evidence"])
             return self._state(b,e,pending,final)
+        if command=="funding_plan":
+            require(e.pos is not None,"funding watch without position")
+            c=self.archive.read(p["mark"]);due=e.tracker.observe(c,at)
+            require(e.tracker.register(due,p["mark"],at),"duplicate funding watch")
+            return self._state(b,e,pending,final)
+        if command=="funding_range":
+            start,end,actual=read_range(self.root/"funding_ranges",p["raw"],at)
+            events=e.tracker.reconcile(start,end,actual,e.history,set(e.funding_done),at)
+            applied=[]
+            for when,rate,mp in events:
+                x=e.settle_funding(when,rate,mp,p["raw"],at)
+                eventid="funding:"+when.isoformat()
+                require(eventid not in pending and eventid not in final,"duplicate funding FX identity")
+                pending[eventid]=normalize(dict(reference=when,mode="execution",usdt_fields={"funding":x["amount"]}))
+                applied.append(x)
+            return normalize(dict(applied=applied,state=self._state(b,e,pending,final)))
         if command=="funding":
             c=self.archive.read(p["raw"]);require(c.received<=at,"future receipt")
             due=timestamp(p["settled"]);found=[(r,m) for t,(r,m) in funding(c,MARKET) if t==due];require(len(found)==1,"exact realized funding absent")
             x=e.settle_funding(due,*found[0],p["raw"],at)
+            for expected in list(e.tracker.pending(at)):
+                if expected.replace(second=0,microsecond=0)==due.replace(second=0,microsecond=0):
+                    e.tracker.resolved[expected]=due;del e.tracker.expected[expected]
             pending[uid]=normalize(dict(reference=due,mode="execution",usdt_fields={"funding":x["amount"]}))
             return normalize(dict(funding=x,state=self._state(b,e,pending,final)))
         if command in ("open","reduce","forced"):
@@ -100,7 +122,12 @@ class DerivativeShadow:
             if command=="open":
                 # Unresolved funding/transfer FX does not block mark or risk
                 # reduction; new risk is blocked if a funding liability exists.
+                require(not e.tracker.pending(at),"unresolved matured funding schedule: new entry blocked")
+                raw_mark=self.archive.read(p["mark"]);due=None
+                if not self.fixture_mode or "nextFundingTime" in json.loads(raw_mark.raw):
+                    due=e.tracker.observe(raw_mark,at);require(due>at,"funding boundary not yet reconciled")
                 out=e.open(ct,tiers,q,p["side"],p["qty"],p["leverage"],m,t,signal,at,p["reason"])
+                if due is not None:e.tracker.register(due,p["mark"],at)
             else:
                 out=e.reduce(ct,tiers,q,m,t,signal,at,p["reason"],desired=p.get("qty"),forced=command=="forced")
             fields={k:out[k] for k in ("notional","taker","extra","pnl","clearance_fee") if k in out}
@@ -119,7 +146,7 @@ class DerivativeShadow:
             usdt=e.executable_usdt(ct,q,at,signal)+sum((t["amount"] for t in b.pending.values()),ZERO)
         require(e.debt==0 and not e.liq_pending,"unresolved liability")
         pending[uid]=normalize(dict(reference=at,mode="valuation",krw=krw,usdt_fields={"nav_usdt":usdt}))
-        return normalize(dict(nav_krw_component=krw,nav_usdt_component=usdt,fx_status="pending",state=self._state(b,e,pending,final)))
+        return normalize(dict(nav_krw_component=krw,nav_usdt_component=usdt,fx_status="pending",funding_pending=bool(e.tracker.pending(at)),state=self._state(b,e,pending,final)))
     def _replay(self,expected=None):
         rows=self.j.replay(expected_head=expected) if self.j.path.exists() else []
         require(expected is None or bool(rows),"missing anchor")
