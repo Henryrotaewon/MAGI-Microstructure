@@ -54,26 +54,26 @@
     "positions": {
       "KRW-ETH": {
         "entry_price": "2185000",
-        "peak_price": "2185000",
+        "peak_price": "2185000.0",
         "opened_ts": "1798802844.119420",
         "qty": "0.95395084"
       },
       "KRW-XRP": {
         "entry_price": "1013",
-        "peak_price": "1013",
+        "peak_price": "1013.0",
         "opened_ts": "1798802844.435038",
         "qty": "2218.85015505"
       },
       "KRW-SOL": {
         "entry_price": "82100",
-        "peak_price": "82100",
+        "peak_price": "82100.0",
         "opened_ts": "1798802844.904284",
         "qty": "3.93237178"
       }
     },
     "post_fill_seq": 18,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T20:27:23.132663+09:00"
+    "last_run_kst": "2027-01-01T20:30:05.922880+09:00"
   },
   "mdd_pct": "0.31089694311490800",
   "mdd_snapshot_count": 15,
