@@ -6,7 +6,8 @@ import json,time,urllib.request,statistics
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
-from decimal import Decimal as D
+from decimal import Decimal as D,ROUND_DOWN
+LOTS={}
 P=Path("flow_evidence");P.mkdir(exist_ok=True)
 H={"User-Agent":"MAGI-AURORA-PublicDataProbe/1.0","Accept":"application/json"}
 def get(u):
@@ -35,7 +36,7 @@ def select():
 def face(m):
     x,_,_,_=get("https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId="+m);z=x["data"][0]
     assert z["state"]=="live" and z["ctType"]=="linear" and z["ctValCcy"]==m.split("-")[0] and z.get("ctMult") in ("1","")
-    return d(z["ctVal"])
+    LOTS[m]=d(z["lotSz"])*d(z["ctVal"]);return d(z["ctVal"])
 def book(v,m,f):
     if v=="upbit":
         x,s,t,h=get("https://api.upbit.com/v1/orderbook?markets="+m);z=x[0];assert z["market"]==m
@@ -81,27 +82,35 @@ def take(q,side,qty=None,budget=None):
         if qty is not None and filled>=qty:return filled,cash
         if budget is not None and cash>=budget-D(".00000001"):return filled,cash
     return None
-for i in range(3):
+for i in range(1):
     chosen=select()
     with ThreadPoolExecutor(max_workers=6) as ex:features=list(ex.map(lambda x:feature(*x),chosen))
     for a in features:
         log("FEATURE",{k:v for k,v in a.items() if k!="book"}|({"book_hash":a["book"]["hash"]} if "book" in a else {})|dict(cycle=i))
-    picks=sorted([a for a in features if a.get("qualified")],key=lambda a:(a["score"],abs(a["flow"])+abs(a["large_trade_proxy"])+abs(a["depth_imbalance"])),reverse=True)[:2]
+    picks=sorted([a for a in features if a.get("qualified")],key=lambda a:(a["score"],abs(a["flow"])+abs(a["large_trade_proxy"])+abs(a["depth_imbalance"])),reverse=True)[:4]
     entries=[]
     for a in picks:
         try:
             signal=time.time();q=book(a["v"],a["m"],a["f"]);assert q["s"]>=signal and q["t"]-a["observed"]<=5
             filled=take(q,a["side"],budget=D(100000 if a["v"]=="upbit" else 100))
             if not filled:continue
+            lot=LOTS.get(a["m"],D(".00000001"));qty=(filled[0]/lot).to_integral_value(rounding=ROUND_DOWN)*lot
+            if qty<=0:continue
+            filled=take(q,a["side"],qty=qty)
+            if not filled:continue
             entries.append((a,q,filled))
             log("ENTRY",dict(cycle=i,v=a["v"],m=a["m"],side=a["side"],score=a["score"],qty=filled[0],notional=filled[1],book_hash=q["hash"],research=True))
         except Exception as e:log("BLOCK",dict(cycle=i,m=a["m"],error=str(e)))
-    time.sleep(25)
-    for a,q,(qty,cost) in entries:
-        try:
-            after=book(a["v"],a["m"],a["f"]);exit=take(after,-a["side"],qty=qty)
-            if exit:
-                pnl=a["side"]*(exit[1]-cost)-(exit[1]+cost)*D(".001")
-                log("FORWARD",dict(cycle=i,v=a["v"],m=a["m"],side=a["side"],net_pct=pnl/cost*100,pnl=pnl,entry_hash=q["hash"],exit_hash=after["hash"],hold_sec=after["t"]-q["t"],funding_not_included=True,score_eligible=False))
-            else:log("UNRESOLVED_DEPTH",dict(cycle=i,m=a["m"]))
-        except Exception as e:log("BLOCK",dict(cycle=i,m=a["m"],error=str(e)))
+    # Independent forward marks from the same entry, not three fills.
+    # Fixed horizons chosen before data capture; no hindsight selection.
+    for target in (25,60,120):
+        if not entries:break
+        time.sleep(max(0,max(q["t"] for _,q,_ in entries)+target-time.time()))
+        for a,q,(qty,cost) in entries:
+            try:
+                after=book(a["v"],a["m"],a["f"]);exit=take(after,-a["side"],qty=qty)
+                if exit:
+                    pnl=a["side"]*(exit[1]-cost)-(exit[1]+cost)*D(".001")
+                    log("FORWARD",dict(cycle=i,v=a["v"],m=a["m"],side=a["side"],horizon_s=target,net_pct=pnl/cost*100,pnl=pnl,entry_hash=q["hash"],exit_hash=after["hash"],hold_sec=after["t"]-q["t"],funding_not_included=True,score_eligible=False))
+                else:log("UNRESOLVED_DEPTH",dict(cycle=i,m=a["m"],horizon_s=target))
+            except Exception as e:log("BLOCK",dict(cycle=i,m=a["m"],error=str(e)))
