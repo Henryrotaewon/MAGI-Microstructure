@@ -81,8 +81,11 @@ class ShadowSupervisor:
         if p:
             require(self.instrument_ref,"spec absent")
             args.update(instrument=self.instrument_ref,deriv_book=self.capture(self.j.archive,"binance","swap_book","BTCUSDT"))
-        if any(v=="upbit" and a=="USDT" and D(q)>0 for v,a,q in d["state"]["spot"]["balances"]):
-            args["spot_book"]=self.capture(self.j.archive,"upbit","book","KRW-USDT")
+        refs={}
+        for v,a,q in d["state"]["spot"]["balances"]:
+            if v=="upbit" and a!="KRW" and D(q)>0:
+                refs[a]=self.capture(self.j.archive,"upbit","book","KRW-"+a)
+        if refs:args["spot_books"]=refs
         at=self.clock()
         try:
             result,h=self.j.submit(self._id("mark"),"mark",args,at,expected=d["head"])

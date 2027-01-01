@@ -139,11 +139,16 @@ class DerivativeShadow:
             pending[uid]=normalize(dict(reference=at,mode="execution",usdt_fields=fields))
             return normalize(dict(fill=out,state=self._state(b,e,pending,final)))
         require(command=="mark","unknown command")
-        signal=timestamp(p["signal"]);krw=b.balance("upbit","KRW");upbit=b.balance("upbit","USDT")
-        if upbit:
-            q=spot_book(self.archive,p["spot_book"],signal,at)
-            require((q.venue,q.symbol)==("upbit","USDT/KRW"),"wrong capital valuation quote")
-            plan=b.depth.plan(q,"sell",upbit,at,signal);krw+=plan[2]*(D(1)-common_fee("upbit","spot","KRW").rate-EXTRA)
+        signal=timestamp(p["signal"]);krw=b.balance("upbit","KRW")
+        refs=dict(p.get("spot_books",{}))
+        if p.get("spot_book"):refs["USDT"]=p["spot_book"]
+        for (venue,asset),quantity in b.balances.items():
+            if quantity==0 or (venue,asset) in (("upbit","KRW"),("binance","USDT")):continue
+            require(venue=="upbit" and asset in refs,"unpriced portfolio inventory")
+            q=spot_book(self.archive,refs[asset],signal,at)
+            require((q.venue,q.symbol)==("upbit",asset+"/KRW"),"wrong capital valuation quote")
+            plan=b.depth.plan(q,"sell",quantity,at,signal);require(plan[2]>=D(5000),"below executable minimum")
+            krw+=plan[2]*(D(1)-common_fee("upbit","spot","KRW").rate-EXTRA)
         usdt=b.balance("binance","USDT")+sum((t["amount"] for t in b.pending.values()),ZERO)
         if e.pos:
             cap=self.archive.read(p["instrument"]);require(p["instrument"]==e.pos.get("instrument_ref") and cap.received<=at,"valuation contract specification mismatch")

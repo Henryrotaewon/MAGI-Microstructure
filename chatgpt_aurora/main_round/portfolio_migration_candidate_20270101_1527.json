@@ -1,0 +1,30 @@
+{
+  "actual_source_replay_rows": 15,
+  "extension_balances": [
+    [
+      "upbit",
+      "KRW",
+      "5000000"
+    ]
+  ],
+  "extension_head": "5a3fc477627c132cafd52c412536cb5ac1d651c33d44ef1c5db0e1b42acee8e0",
+  "extension_rows": 16,
+  "manifest_files_rehashed": 37,
+  "migration_meta": {
+    "anchor": "216cc31fe641bd6f89411762dedc6e26226d61ec6de94a0634d04773e39a4254",
+    "prefix_bytes": 16146,
+    "prefix_rows": 15,
+    "prefix_sha256": "8737bfb2168a10b859070447c9835ee4012a114e339374da504bb42c374cb53a",
+    "score_eligible": false
+  },
+  "official_state_changed": false,
+  "remaining": [
+    "official product admission/tier proof and liquidation settlement review",
+    "extend scheduling and portfolio postfill marks/MDD and late FX with common rule; ensure final reconciliation",
+    "full official prefix successor/remote checkpoint and approved runtime integration, actual non-scored test"
+  ],
+  "score_eligible": false,
+  "source_commit": "f7546646de8c41a72fe53ed98886c5d6ab2a051b",
+  "source_prefix_byte_identical": true,
+  "synthetic_unique_tests": 26
+}
