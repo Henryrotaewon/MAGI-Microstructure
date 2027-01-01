@@ -91,7 +91,8 @@ def mark(c,market,now):
 
 def funding(c,market):
     result={}
-    for x in rows(c,"funding_history",market):
+    require(c.kind in ("funding_history","funding_history_wide"),"not realized funding history")
+    for x in rows(c,c.kind,market):
         require(x.get("instId")==market and x.get("instType")=="SWAP","funding identity mismatch")
         t=stamp(x.get("fundingTime"))
         require(t<=c.received and t not in result,"future/duplicate settlement")
@@ -99,6 +100,26 @@ def funding(c,market):
         result[t]=dec(x.get("realizedRate"))
     return sorted(result.items())
 
+def funding_schedule(c,market,at):
+    x=one(rows(c,"funding_schedule",market));age(at,c.received)
+    require(x.get("instId")==market and x.get("instType")=="SWAP","funding schedule identity")
+    a,b=stamp(x["fundingTime"]),stamp(x["nextFundingTime"])
+    require(stamp(x["ts"])<=c.received,"future schedule timestamp")
+    require(a<b and a.second==b.second==0 and a.microsecond==b.microsecond==0,"invalid settlement schedule")
+    require(a>at,"settlement boundary in progress, no new entry")
+    return a,b
+def settlement_mark(c,market,settled,at):
+    require(c.venue=="okx" and c.market==market and c.status==200 and c.kind==f"settle_mark_{int(settled.timestamp()*1000)}",
+            "settlement candle identity")
+    require(settled+timedelta(minutes=1)<=c.received<=at,"settlement candle not completed/observed")
+    x=json.loads(c.raw,parse_float=D);require(x["code"]=="0","OKX candle business error")
+    matches=[r for r in x["data"] if isinstance(r,list) and len(r)==6 and stamp(r[0])==settled]
+    require(len(matches)==1 and matches[0][-1]=="1","missing exact completed mark candle")
+    o,h,l,close=map(lambda v:dec(v,positive=True),matches[0][1:5])
+    require(l<=min(o,close)<=max(o,close)<=h,"invalid mark candle")
+    # opening mark of the official minute commencing the settlement, not
+    # later close/high/low. This is the disclosed public timestamp proxy.
+    return o
 def tiers(c,market,contract):
     require(contract.market==market and contract.lot>0,"tier contract identity missing")
     family=market.removesuffix("-SWAP")

@@ -49,8 +49,14 @@ def url_for(venue, kind, market):
             "swap_book": "/api/v5/market/books?instId="+market+"&sz=20",
             "mark": "/api/v5/public/mark-price?instType=SWAP&instId="+market,
             "funding_history": "/api/v5/public/funding-rate-history?instId="+market+"&limit=5",
+            "funding_history_wide": "/api/v5/public/funding-rate-history?instId="+market+"&limit=400",
+            "funding_schedule": "/api/v5/public/funding-rate?instId="+market,
             "tiers": "/api/v5/public/position-tiers?instType=SWAP&tdMode=isolated&instFamily="+market.removesuffix("-SWAP"),
         }
+        if isinstance(kind,str) and re.fullmatch(r"settle_mark_[0-9]{13}",kind):
+            ts=int(kind.removeprefix("settle_mark_"))
+            require(ts%60000==0,"settlement mark timestamp must be exact minute")
+            return "https://www.okx.com/api/v5/market/history-mark-price-candles?instId="+market+"&bar=1m&after="+str(ts+60000)+"&limit=2"
         require(kind in paths, "unapproved OKX endpoint")
         return "https://www.okx.com"+paths[kind]
     require(venue in HOST and isinstance(market,str) and re.fullmatch(r"KRW-[A-Z0-9]+",market),

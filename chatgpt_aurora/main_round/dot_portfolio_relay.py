@@ -6,7 +6,7 @@ must keep the writer isolated and stop entry on unverified remote state.
 """
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import shutil,json
+import shutil,json,re
 from preflight import require
 from dot_remote_checkpoint import run,githead,remotehead
 from dot_portfolio_checkpoint import pack,restore
@@ -14,11 +14,18 @@ from dot_portfolio_spot_bridge import PortfolioSpotStrategy
 from dot_portfolio_migration import PortfolioMigration
 from readiness_v2 import canonical
 
+def state_branch(window,branch=None):
+    base=f"aurora-portfolio-shadow-state-r{window.number}"
+    branch=branch or base
+    require(branch==base or bool(re.fullmatch(re.escape(base)+r"-rehearsal-[0-9]+",branch)),
+            "not a candidate-only state branch")
+    return branch
+
 class Relay:
-    def __init__(self,checkout,runner):
+    def __init__(self,checkout,runner,branch=None):
         self.co=Path(checkout);self.r=runner
         require(isinstance(runner,PortfolioMigration),"candidate only")
-        self.branch=f"aurora-portfolio-shadow-state-r{runner.window.number}"
+        self.branch=state_branch(runner.window,branch)
         self._check_branch()
         self.remote=remotehead(self.co,self.branch)
         require(self.remote==githead(self.co),"remote handoff not reconciled")
@@ -72,9 +79,9 @@ class Relay:
         self.remote=self.verify()
         return dict(commit=self.remote,head=head,changed=True)
 
-def restore_head(checkout,dst,window,*,fixture_mode=False):
+def restore_head(checkout,dst,window,*,fixture_mode=False,branch=None):
     checkout=Path(checkout)
-    branch=f"aurora-portfolio-shadow-state-r{window.number}"
+    branch=state_branch(window,branch)
     require(run(checkout,"branch","--show-current").stdout.strip()==branch,"wrong candidate relay branch")
     require(githead(checkout)==remotehead(checkout,branch),"candidate remote not verified")
     require(not run(checkout,"status","--porcelain").stdout.strip(),"dirty candidate checkout")
