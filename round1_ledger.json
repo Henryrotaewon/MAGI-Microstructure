@@ -56,7 +56,7 @@
     "positions": {
       "KRW-ETH": {
         "entry_price": "2185000",
-        "peak_price": "2186000.0",
+        "peak_price": "2191000.0",
         "opened_ts": "1798802844.119420",
         "qty": "0.95395084"
       },
@@ -75,7 +75,7 @@
     },
     "post_fill_seq": 18,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T22:15:05.658662+09:00"
+    "last_run_kst": "2027-01-01T22:27:41.120711+09:00"
   },
   "mdd_pct": "0.53793353544572100",
   "mdd_snapshot_count": 17,
