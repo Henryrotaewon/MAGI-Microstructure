@@ -163,7 +163,7 @@ class TestMainRound(unittest.TestCase):
         self.assertEqual(audit_state("0","15",False,t),"normal")
 
     def test_rounds_points(self):
-        self.assertEqual([x[0].day for x in ROUNDS],[3,11,19])
+        self.assertEqual([x[0].day for x in ROUNDS],[1,11,19])
         self.assertEqual([round_points(3,x) for x in range(1,6)],[15,12,9,6,3])
         self.assertEqual(round_points(3,1,ledger_submitted=False),0)
 

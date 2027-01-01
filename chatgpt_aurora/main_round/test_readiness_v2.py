@@ -5,7 +5,7 @@ import unittest
 from preflight import Blocked
 from readiness_v2 import *
 
-T=datetime(2027,1,3,9,tzinfo=KST)
+T=datetime(2027,1,1,9,tzinfo=KST)
 W=RoundWindow(1,T,T+timedelta(hours=2),RULES_URL)
 FX=D(1400)
 

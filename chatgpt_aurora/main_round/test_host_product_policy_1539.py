@@ -9,9 +9,9 @@ W=schedule()[0]
 def at(day,h,m=0):return datetime(2027,1,day,h,m,tzinfo=KST)
 def fee(p,rate=".001",checked=None):
     return dict(product=p.json(),rate=rate,basis="undiscounted_regular_market_taker",official=True,
-                url="https://www.gate.com/announcements/article/50390",checked_at=(checked or at(2,12)).isoformat())
+                url="https://www.gate.com/announcements/article/50390",checked_at=(checked or datetime(2026,12,31,12,tzinfo=KST)).isoformat())
 def record(p,reported=None,rate=".001"):
-    r=reported or at(2,17)
+    r=reported or datetime(2026,12,31,17,tzinfo=KST)
     return dict(policy=POLICY,round=1,participant=SELF,product=p.json(),verified_at=(r-timedelta(minutes=1)).isoformat(),
                 reported_at=r.isoformat(),fee=fee(p,rate),circular_report=CIRCULATION_URL,
                 checks={x:"synthetic-proof:"+x for x in COMMON_CHECKS|DERIVATIVE_CHECKS},
@@ -50,7 +50,7 @@ class ProductPolicy(unittest.TestCase):
         self.assertEqual(validate_admission(record(p),W)["activation"],W.starts)
         self.assertEqual(validate_admission(record(p,at(3,15,39)),W)["activation"],at(4,9))
         self.assertEqual(validate_admission(record(p,at(4,8,59)),W)["activation"],at(5,9))
-        self.assertEqual(validate_admission(record(p,at(2,18,1)),W)["activation"],at(3,9))
+        self.assertEqual(validate_admission(record(p,datetime(2026,12,31,18,1,tzinfo=KST)),W)["activation"],at(1,9))
     def test_other_product_no_deadline_crosscheck(self):
         p=Product("other-exchange","X/Y","option","USDT");r=record(p,at(5,14),".002")
         with self.assertRaises(Blocked):validate_admission(r,W)

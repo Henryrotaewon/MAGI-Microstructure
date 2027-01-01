@@ -4,7 +4,7 @@ from preflight import D,KST,Blocked
 from readiness_v2 import common_fee,schedule,CIRCULATION_URL
 from host_product_policy_1539 import Product,COMMON_CHECKS
 from host_domestic_policy_1548 import *
-T=datetime(2027,1,2,12,tzinfo=KST);W=schedule()[0]
+T=datetime(2026,12,31,12,tzinfo=KST);W=schedule()[0]
 def ev(p,r=None):
     return dict(product=p.json(),rate=DOMESTIC[p.venue] if r is None else r,official=True,basis="host_free_publicly_available_discount",
                 no_volume_or_token_discount=True,execution_mode="paper_manual_equivalent",url=DOCS[p.venue],checked_at=T.isoformat())
