@@ -59,7 +59,12 @@ jobs:
         with:
           ref: main
           path: host-readonly
+      - name: Inject controlled pre-attach failure (no economic write)
+        id: inject
+        continue-on-error: true
+        run: exit 78
       - name: Separate pre-attach failure fallback copy; actual old 20:00 PAPER slot
+        if: steps.inject.outcome == 'failure' 
         env:
           GH_TOKEN: ${{ github.token }}
           REHEARSAL_CHAIN_ID: ${{ inputs.predecessor }}

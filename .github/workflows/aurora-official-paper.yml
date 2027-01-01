@@ -21,14 +21,27 @@ jobs:
     outputs:
       ready: ${{ steps.check.outputs.ready }}
     steps:
+      - uses: actions/checkout@v4
       - name: Scheduled-equivalent stale dispatch prefilter; no writer lock
         id: check
         env:
           MODE: ${{ inputs.round }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$MODE" = noop ]; then
-            sleep 10
-            echo "Simulated stale scheduled old request: no economic job and no shared lock."
+            cd chatgpt_aurora/main_round
+            python - <<'PY'
+          import os,json,subprocess
+          from datetime import datetime,timezone
+          from dot_cutover_routing import route_old
+          runs=json.loads(subprocess.check_output(["gh","run","list","--repo",os.environ["GITHUB_REPOSITORY"],"--workflow","aurora-dispatch-proof.yml","--branch","aurora-portfolio-rehearsal-20270101","--limit","10","--json","databaseId,status,event"],text=True))
+          active=[r for r in runs if r["status"]!="completed" and r["event"]=="workflow_dispatch"]
+          assert active,"no actual pending/running successor to test"
+          now=datetime.now(timezone.utc);effective=datetime(2027,1,1,10,0,tzinfo=timezone.utc)
+          assert route_old(now,effective,target_exists=False,event="schedule",chain_busy=True)=="stop"
+          print("ACTUAL successor pending/running:",active,"stale schedule route refused before shared lock")
+          PY
+            echo "Simulated stale scheduled old request: actual route policy no economic job and no shared lock."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
