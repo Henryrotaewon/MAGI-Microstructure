@@ -60,16 +60,16 @@ ENABLED_PERP_INSTRUMENTS: tuple[tuple[str, str], ...] = (
     ("XRP-USDT-SWAP", "XRP-USDT"),
 )
 
-# Strategy thresholds (Decimal) - v6-active-r1-2027-01-01 (2027-01-01 18:40 KST)
-# Faster short/carry capture + higher leverage with tighter stop-loss; execution/cost/NAV untouched.
-SHORT_MOMENTUM_6H_MAX_RETURN = Decimal("-0.012")  # -1.2% over 6 closed 1h bars
-SHORT_MOMENTUM_MIN_VOL_RATIO = Decimal("1.10")    # 1.1x 20-bar average volume
-FUNDING_CARRY_MIN_RATE = Decimal("0.00005")       # +0.005% per 8h (~5.48% APR)
-SHORT_MOMENTUM_LEVERAGE = Decimal("4")            # 4x isolated short (capped by OKX official tier)
-FUNDING_CARRY_LEVERAGE = Decimal("2")             # 2x isolated carry
-SHORT_STOP_LOSS_PCT = Decimal("0.04")             # +4% adverse move against short (~-16% margin at 4x)
-MAX_PERP_POSITIONS = 3
-SLEEVE_MAX_WEIGHT_PER_POS = Decimal("0.30")       # 30% of sleeve cash per position
+# Strategy thresholds (Decimal) - v7-max-attack-r1-2027-01-01 (2027-01-01 18:47 KST)
+# Max-attack profile inside finalized arena rules; execution/cost/NAV/gate untouched.
+SHORT_MOMENTUM_6H_MAX_RETURN = Decimal("-0.005")  # -0.5% over 6 closed 1h bars
+SHORT_MOMENTUM_MIN_VOL_RATIO = Decimal("1.00")    # 1.0x 20-bar average volume
+FUNDING_CARRY_MIN_RATE = Decimal("0.00003")       # +0.003% per 8h (~3.29% APR; passes fee filter & test)
+SHORT_MOMENTUM_LEVERAGE = Decimal("10")           # 10x isolated short (strictly capped by OKX official tier)
+FUNDING_CARRY_LEVERAGE = Decimal("3")             # 3x isolated carry
+SHORT_STOP_LOSS_PCT = Decimal("0.025")            # +2.5% adverse move against short (~-25% margin at 10x)
+MAX_PERP_POSITIONS = 4
+SLEEVE_MAX_WEIGHT_PER_POS = Decimal("0.35")       # 35% of remaining sleeve cash per position
 
 
 def _d(v: Any) -> Decimal:
@@ -258,7 +258,7 @@ def evaluate_perp_signal(
             ret_6h = latest["close"] / prev_6h["close"] - Decimal("1")
             avg_vol_20 = sum((c["vol_quote"] for c in candles[-21:-1]), Decimal("0")) / Decimal("20")
             vol_ratio = latest["vol_quote"] / avg_vol_20 if avg_vol_20 > Decimal("0") else Decimal("0")
-            btc_ok = btc_6h_return is None or btc_6h_return <= Decimal("0.005")
+            btc_ok = btc_6h_return is None or btc_6h_return <= Decimal("0.015")
             if btc_ok and ret_6h <= SHORT_MOMENTUM_6H_MAX_RETURN and vol_ratio >= SHORT_MOMENTUM_MIN_VOL_RATIO:
                 return "short_momentum"
 
