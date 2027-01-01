@@ -77,6 +77,18 @@ class TestBinancePaper(unittest.TestCase):
         self.assertEqual(z["vwap"],D("24999.9"));self.assertEqual(z["remaining"],D(".001"));self.assertTrue(e.liq_pending)
         self.assertTrue(z["requires_review"]);self.assertGreater(z["clearance_fee"],0)
         with self.assertRaises(Blocked):e.executable_usdt(CT,Q,later,later-timedelta(seconds=1))
+    def test_full_bankrupt_clearance_waived_but_review_blocks_new_risk(self):
+        b,e,at,r=opened();later=at+timedelta(seconds=5)
+        Q=q(later,"24999.9","25000",size="1",uid="2")
+        x=e.reduce(CT,table(),Q,D(25000),later,later-timedelta(seconds=1),later,"forced fixture",forced=True)
+        self.assertIsNone(e.pos);self.assertTrue(x["clearance_waived"])
+        self.assertEqual(x["clearance_fee"],0);self.assertGreater(x["clearance_fee_candidate"],0)
+        self.assertGreater(x["insurance_deficit_candidate"],0);self.assertTrue(e.snapshot()["settlement_review"])
+        # Flat position does not imply finalized settlement or a new entry.
+        with self.assertRaisesRegex(Blocked,"unresolved liquidation"):
+            e.executable_usdt(CT,Q,later,later-timedelta(seconds=1))
+        with self.assertRaises(Blocked):
+            e.open(CT,table(),Q,1,D(".003"),2,D(25000),later,later-timedelta(seconds=1),later,"blocked")
     def test_unverified_comparison_blocks_entry(self):
         b,_,at=funded();e=IsolatedBTC(b)
         comp=TierTable("BTCUSDT",at,"https://github.com/freqtrade/freqtrade","comparison",(Tier(D(0),D(300000),D(150),D(".004"),D(0)),))

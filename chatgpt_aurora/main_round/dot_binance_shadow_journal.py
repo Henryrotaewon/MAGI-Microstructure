@@ -155,7 +155,7 @@ class DerivativeShadow:
             ct=instrument(cap,MARKET,cap.received)
             q=book(self.archive.read(p["deriv_book"]),ct,signal,at)
             usdt=e.executable_usdt(ct,q,at,signal)+sum((t["amount"] for t in b.pending.values()),ZERO)
-        require(e.debt==0 and not e.liq_pending,"unresolved liability")
+        require(e.debt==0 and not e.liq_pending and not e.settlement_review,"unresolved liability")
         reference=timestamp(p["reference"]) if p.get("reference") else at
         require(timedelta(0)<=at-reference<=timedelta(seconds=5),"valuation reference out of observed window")
         pending[uid]=normalize(dict(reference=reference,mode="valuation",krw=krw,usdt_fields={"nav_usdt":usdt}))

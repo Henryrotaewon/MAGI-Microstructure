@@ -64,7 +64,7 @@ class TierTable:
 
 class IsolatedBTC:
     def __init__(self,book,*,fixture_mode=False):
-        self.fixture_mode=fixture_mode;self.b=book;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False
+        self.fixture_mode=fixture_mode;self.b=book;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False;self.settlement_review=[]
     def _wallet(self):
         return self.b.balances.get(WALLET,ZERO)
     def _set_cash(self,v):
@@ -81,7 +81,7 @@ class IsolatedBTC:
         return self.pos
     def open(self,c,table,q,side,desired,leverage,mark,mark_at,signal,at,reason):
         self.b._check_time(at);self._identity(c,q);self._side(side)
-        require(self.pos is None and not self.liq_pending and self.debt==0,"existing position or unresolved liability")
+        require(self.pos is None and not self.liq_pending and self.debt==0 and not self.settlement_review,"existing position or unresolved liability")
         require(isinstance(reason,str) and reason,"strategy reason required")
         table.assert_official(self.fixture_mode);table.assert_fresh(at);age(at,mark_at);m=dec(mark,positive=True);lev=dec(leverage,positive=True)
         qty=self._amount(c,desired,m)
@@ -125,9 +125,18 @@ class IsolatedBTC:
         require(qty>=c.min_qty,"no executable reduction depth")
         plan=self.b.depth.plan(q,side,qty,at,signal);n=plan[2]
         pnl=p["side"]*(n-p["entry"]*qty)
-        standard=n*TAKER;extra=n*EXTRA;clearance=n*c.liquidation_fee if forced else ZERO
-        total=pnl-standard-extra-clearance
+        standard=n*TAKER;extra=n*EXTRA
         remains=p["qty"]-qty;released=p["margin"]*qty/p["qty"]
+        before_clearance=released+pnl-standard-extra
+        quoted_clearance=n*c.liquidation_fee if forced else ZERO
+        # Binance's official protocol exempts bankrupt positions from its
+        # clearance fee. A fully executed position already insolvent before
+        # that fee is demonstrably bankrupt. Do not charge a fictitious fee.
+        # A partial/fee-induced bankruptcy is not settled on an assumed
+        # insurance price; preserve the provisional calculation for review.
+        clear_waived=bool(forced and remains==0 and before_clearance<ZERO)
+        clearance=ZERO if clear_waived else quoted_clearance
+        total=pnl-standard-extra-clearance
         remaining_margin=p["margin"]-released
         net=released+total;credit=max(ZERO,net)
         deficit=max(ZERO,-net);insurance=ZERO
@@ -143,8 +152,16 @@ class IsolatedBTC:
         self.history.append((at,p["side"],-qty))
         self.pos=None if remains==0 else dict(p,qty=remains,margin=remaining_margin)
         self.liq_pending=bool(forced and remains)
+        # Venue bankruptcy/insurance and arena real-depth restrictions need
+        # reconciliation. Retain all actual fills, but never certify score
+        # or admit new risk while a liquidation result is unconfirmed.
+        if forced:
+            self.settlement_review.append(normalize(dict(at=at,quote=q.update_id,filled=qty,remaining=remains,
+                fee_candidate=quoted_clearance,fee_applied=clearance,fee_waived=clear_waived,
+                insurance_deficit_candidate=insurance,debt=self.debt,
+                reason="partial, insurance, or clearing reconciliation pending")))
         result=dict(kind="liquidation_ioc" if forced else "reduce",qty=qty,remaining=remains,
-                    vwap=n/qty,notional=n,pnl=pnl,taker=standard,extra=extra,clearance_fee=clearance,
+                    vwap=n/qty,notional=n,pnl=pnl,taker=standard,extra=extra,clearance_fee=clearance,clearance_fee_candidate=quoted_clearance,clearance_waived=clear_waived,
                     released_margin=released,cash_credit=credit,unresolved_deficit=self.debt,
                     insurance_deficit_candidate=insurance,remaining_margin=remaining_margin,
                     risk=r,quote_id=q.update_id,quote_at=q.venue_at,received=q.receipt,signal=signal,at=at,
@@ -176,11 +193,13 @@ class IsolatedBTC:
         # Do not mutate depth for hypothetical liquidation. Residual below min
         # or insufficient executable depth is an explicit blocked NAV.
         p=self.pos;cash=self._wallet()
-        require(self.debt==0 and not self.liq_pending,"unresolved liquidation/funding liability")
+        require(self.debt==0 and not self.liq_pending and not self.settlement_review,"unresolved liquidation/funding liability")
         if p is None:return cash
         self._identity(c,q);side="sell" if p["side"]==1 else "buy"
         plan=self.b.depth.plan(q,side,p["qty"],at,signal);n=plan[2]
         return cash+max(ZERO,p["margin"]+p["side"]*(n-p["entry"]*p["qty"])-n*(TAKER+EXTRA))
     def snapshot(self):
-        return normalize(dict(position=self.pos,history=self.history,funding=list(self.funding_done.values()),
-                              debt=self.debt,liquidation_pending=self.liq_pending,binance_usdt=self._wallet()))
+        out=dict(position=self.pos,history=self.history,funding=list(self.funding_done.values()),
+                 debt=self.debt,liquidation_pending=self.liq_pending,binance_usdt=self._wallet())
+        if self.settlement_review:out["settlement_review"]=self.settlement_review
+        return normalize(out)
