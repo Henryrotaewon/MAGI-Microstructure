@@ -1,0 +1,213 @@
+{
+  "balances": [
+    [
+      "binance",
+      "USDT",
+      "99.80221220"
+    ],
+    [
+      "upbit",
+      "KRW",
+      "4864664.8000"
+    ],
+    [
+      "upbit",
+      "USDT",
+      "0"
+    ]
+  ],
+  "head": "0a291fcc1e2517cbb8dd7130c2ef7b5f4f5dcf217ae7b5a89688c2ebd2ff79a0",
+  "last": {
+    "at": "2027-01-01T17:05:51.363400+09:00",
+    "drawdown_pct": "0.0120442706000000",
+    "fx": "1350.00000000",
+    "id": "portfolio-postfill:2027-01-01T08:05:51.363397+00:00",
+    "nav_krw": "4999397.7864700000000000",
+    "peak_krw": "5000000",
+    "provisional": false
+  },
+  "mdd": "0.0120442706000000",
+  "missing": [],
+  "pending": [],
+  "position": null,
+  "replayed": {
+    "decisions": 0,
+    "exit_intents": 0,
+    "fills": 0,
+    "score_eligible": false
+  },
+  "rows": 34,
+  "score_eligible": false,
+  "selected": {
+    "hosted-arrival": {
+      "at": "2027-01-01T17:05:35.597349+09:00",
+      "out": {}
+    },
+    "hosted-buy": {
+      "at": "2027-01-01T16:50:34.317525+09:00",
+      "out": {}
+    },
+    "hosted-close-0": {
+      "at": "2027-01-01T17:05:51.315535+09:00",
+      "out": {
+        "at": "2027-01-01T17:05:51.315535+09:00",
+        "cash_credit": "49.29800620",
+        "clearance_fee": "0",
+        "clearance_source": "https://www.okx.com/help/v-tiered-maintenance-margin-ratio-rules",
+        "contract": "BTC-USDT-SWAP",
+        "contracts": "0.2",
+        "debt": "0",
+        "extra": "0.04939690",
+        "face": "0.01",
+        "insurance_deficit_candidate": "0",
+        "kind": "reduce",
+        "levels": [
+          [
+            "49396.9",
+            "0.002"
+          ]
+        ],
+        "liquidation_taker_rate": "0.0005",
+        "normal_fee_source": "arena 2-2 Binance",
+        "notional": "98.7938",
+        "pnl": "-0.0002",
+        "price_venue": "okx",
+        "qty": "0.002",
+        "quote_at": "2027-01-01T08:05:51.259000+00:00",
+        "quote_id": "okx:BTC-USDT-SWAP:1798790751259",
+        "reason": "NON-SCORED OKX E2E connectivity exit",
+        "received": "2027-01-01T08:05:51.313565+00:00",
+        "recorded_venue": "binance",
+        "remaining_contracts": "0.0",
+        "remaining_margin": "0.000",
+        "requires_review": false,
+        "risk": {
+          "equity": "49.3968",
+          "liquidation_taker_reserve": "0.04939690",
+          "maintenance": "0.3951752",
+          "mark": "49396.9",
+          "mark_at": "2027-01-01T08:05:51.205000+00:00",
+          "tier": {
+            "imr": "0.01",
+            "max_contracts": "1000",
+            "max_leverage": "100",
+            "min_contracts": "0",
+            "mmr": "0.004",
+            "tier": 1
+          },
+          "trigger": false
+        },
+        "signal": "2027-01-01T17:05:51.126639+09:00",
+        "taker": "0.04939690",
+        "vwap": "49396.9"
+      }
+    },
+    "hosted-open": {
+      "at": "2027-01-01T17:05:38.611649+09:00",
+      "out": {
+        "at": "2027-01-01T17:05:38.611649+09:00",
+        "contract": "BTC-USDT-SWAP",
+        "contracts": "0.2",
+        "extra": "0.0493970",
+        "face": "0.01",
+        "initial_margin": "49.397",
+        "kind": "open",
+        "levels": [
+          [
+            "49397",
+            "0.002"
+          ]
+        ],
+        "mark": "49397",
+        "mark_at": "2027-01-01T08:05:38.463000+00:00",
+        "notional": "98.794",
+        "price_venue": "okx",
+        "qty": "0.002",
+        "quote_at": "2027-01-01T08:05:38.509000+00:00",
+        "quote_id": "okx:BTC-USDT-SWAP:1798790738509",
+        "reason": "NON-SCORED OKX E2E connectivity probe",
+        "received": "2027-01-01T08:05:38.609121+00:00",
+        "recorded_venue": "binance",
+        "signal": "2027-01-01T17:05:38.354612+09:00",
+        "taker": "0.0493970",
+        "tier": {
+          "imr": "0.01",
+          "max_contracts": "1000",
+          "max_leverage": "100",
+          "min_contracts": "0",
+          "mmr": "0.004",
+          "tier": 1
+        },
+        "tier_proof": "sha256:8e3500387ca6f91c70a5c8a6b803f28af06e7cfb7df4dbbfa557ecf374cf4561",
+        "vwap": "49397"
+      }
+    },
+    "hosted-transfer": {
+      "at": "2027-01-01T16:50:35.072734+09:00",
+      "out": {
+        "arrival": "2027-01-01T17:05:35.072734+09:00",
+        "asset": "USDT",
+        "dest": "binance",
+        "enabled": true,
+        "evidence": {
+          "asset": "USDT",
+          "checked_at": "2027-01-01T08:53:40+09:00",
+          "deposit_enabled": true,
+          "deposit_minimum_strict_gt": "0.01",
+          "deposit_ref": "https://www.binance.com/en/fee/cryptoFee?symbol=USDT",
+          "dest": "binance",
+          "fee_asset": "USDT",
+          "fee_qty": "0",
+          "fee_ref": "https://www.upbit.com/service_center/fees?tab=dtw_fees",
+          "fee_verification": "Authorised common reference: Perplexity's public fee verification row, final rules section 8, 2027-01-01 09:09 KST; actual Upbit Tron public status also independently checked",
+          "fee_verification_ref": "https://app.notion.com/p/4461dd2a907781a9b7b0c22154f2c29b",
+          "host_fee_policy": {
+            "checked_at": "2027-01-01T09:09:00+09:00",
+            "effective_at": "2027-01-01T09:09:00+09:00",
+            "policy": "henry-2026-12-30-1626-cost-fallback",
+            "prior_fallback": false,
+            "replacement_reported_at": null,
+            "source": "https://www.upbit.com/service_center/fees?tab=dtw_fees",
+            "status": "official"
+          },
+          "minimum_deposit": "0.01000001",
+          "minimum_withdrawal": "0.000001",
+          "network": "TRC20",
+          "official_withdrawal_fee": {
+            "asset": "USDT",
+            "checked_at": "2027-01-01T09:09:00+09:00",
+            "fixed": "0",
+            "network": "TRC20",
+            "official": true,
+            "rate": "0",
+            "url": "https://www.upbit.com/service_center/fees?tab=dtw_fees",
+            "venue": "upbit"
+          },
+          "route_host_confirmation": "2027-01-01 08:53:40 KST user confirmed Binance Tron transfer and Upbit enabled",
+          "src": "upbit",
+          "withdrawal_enabled": true,
+          "withdrawal_ref": "https://www.upbit.com/service_center/wallet_status"
+        },
+        "fee": "0",
+        "net_qty": "100",
+        "network": "TRC20",
+        "policy": "henry-2026-12-30-1626-cost-fallback",
+        "qty": "100",
+        "score_eligible": false,
+        "src": "upbit"
+      }
+    }
+  },
+  "run_id": 53109208346,
+  "workflow_conclusion": "success",
+  "source_candidate_run_commit": "dc7c7bb904b5412e411f3a3a27a1fb82ba24f234",
+  "remote_checkpoint_commit": "38ea528eb697aba68a2c9243dcb3281908d90f9b",
+  "verified_git_blobs": 73,
+  "verified_manifest_files": 72,
+  "open_position_checkpoint": "c9d14c2b34f167ee24dd9787f07213a3912aa8e4",
+  "handoff_published_at": "2027-01-01T17:05:41.798835+09:00",
+  "third_restored_at": "2027-01-01T17:05:50.951110+09:00",
+  "risk_checked_at": "2027-01-01T17:05:51.116193+09:00",
+  "risk_gap_note": "9.317358 seconds after open-position checkpoint publication to first third-runner risk check; no claim continuous risk checks in between",
+  "official_runtime_unchanged": true
+}

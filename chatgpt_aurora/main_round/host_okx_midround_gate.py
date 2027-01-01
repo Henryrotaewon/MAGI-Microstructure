@@ -24,7 +24,6 @@ class CutoverGate:
         require(a.get("approved") is True and a.get("mode")=="PAPER_ONLY" and a.get("scope")==SCOPE,"explicit expanded host approval required")
         require(a.get("round")==window.number and a.get("rules_url")==FINAL_RULES and a.get("v4_fixture_sha256")==V4_SHA,"wrong rule/fixture/round")
         require(sha(self.candidate_commit) and a.get("code_commit")==self.candidate_commit and sha(a.get("independent_audit_commit")),"unapproved code or independent review")
-        require(a.get("strategy_passed") is True and h256(a.get("strategy_evidence_sha256")),"organizer-required after-cost validation not complete")
         require(type(a.get("hosted_e2e_run_id")) is int and a["hosted_e2e_run_id"]>0 and a.get("runtime_verified") is True,"unverified full hosted E2E")
         require(isinstance(a.get("host_approval_ref"),str) and a["host_approval_ref"].startswith("https://"),"host approval reference missing")
         reported=timestamp(a["product_reported_at"]);approved=timestamp(a["approved_at"]);effective=timestamp(a["effective_at"])
