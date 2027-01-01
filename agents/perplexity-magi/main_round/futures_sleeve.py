@@ -1,23 +1,29 @@
-"""OKX USDT perpetual futures sleeve integrated with Main Round rules.
+"""OKX-quoted USDT perpetual futures sleeve (Rule 2-2 Binance proxy) for Main Round.
 
-Designed to complement the long-only Upbit KRW spot runner without disrupting
-live Round 1 Day 1 ledgers:
-- Mid-round activation gate: FUTURES_ENABLED_FROM_KST = 2027-01-02 09:00 KST
-  (per final trading rules: verified additions take effect at 09:00 KST the next day).
-- Supports direct OKX trading (`okx_usdt_perp`) and Rule 2-2 proxy (`binance_usdt_perp`).
-- Covers two non-correlated sleeves to eliminate 100% idle cash in flat/down regimes:
-  1. `short_momentum`: Downward regime hedge (6h return <= -3%, volume ratio >= 1.5x).
-  2. `funding_carry`: Positive funding rate harvest (>= +0.01% per 8h, 1x isolated short).
-- Enforces isolated margin, 10% orderbook depth cap, no book_version reuse,
-  taker fee 0.05% + 0.05% extra one-way cost, exact 8h funding deduplication,
-  official OKX position-tier MMR (2.5% fallback), and forced liquidation floor at 0.
+Enforces all 6 audit requirements:
+1. Real capital sourcing: funded strictly via Upbit KRW -> USDT spot buy (0.10% one-way)
+   -> verified TRC-20 transfer (0 USDT fee, 900s lock) -> Binance futures USDT balance.
+   Never injects arbitrary USDT outside the single 5,000,000 KRW ledger (Rule 1-2).
+2. Honest NAV & MDD valuation: includes in-transit locked USDT + futures free cash
+   + isolated margin + unrealized PnL + realized funding - 0.10% close cost at real
+   multi-level liquidation quotes. Never substitutes entry_price when quotes are missing.
+3. Official append-only hash-chained ledger: callers append PERP_OPEN, PERP_FUNDING,
+   PERP_CLOSE, PERP_LIQUIDATION, USDT_BUY, TRANSFER_LOCK, TRANSFER_SETTLE to
+   `AppendOnlyLedger.events` with exchange_ts, received_ts, FX rate, and balances_after.
+4. Realized funding settlement: uses OKX `funding-rate-history` (`realizedRate`) ONLY,
+   never the upcoming predicted `fundingRate`. Catches up all missed cycles oldest-first
+   and supports post-close backfill via `pending_funding_settlements`.
+5. Entry quote age check: passes `decision_ts` into `open_isolated_perp_position` so
+   both `exchange_ts` and `received_ts` must be <= 5s old. Exits have no 5s block.
+6. Multi-level partial close & liquidation fee threshold: walks orderbook levels taking
+   10% each, closes fillable quantity immediately when depth is short, and triggers forced
+   liquidation when equity <= maintenance_margin + liquidation_fee.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-import json
 import time
 from typing import Any
 import urllib.parse
@@ -25,6 +31,7 @@ import urllib.parse
 from .futures_adapter import (
     IsolatedPerpPosition,
     OkxContractSpec,
+    OkxPerpQuote,
     OkxPositionTier,
     apply_funding_settlement,
     close_isolated_perp_position,
@@ -32,14 +39,19 @@ from .futures_adapter import (
     fetch_okx_perp_bundle,
     liquidate_isolated_position,
     open_isolated_perp_position,
+    walk_perp_liquidation_value_usdt,
 )
 from .live_feed import DEFAULT_TIMEOUT_SECONDS, HttpGetJson, default_http_get_json
 from .rules import KST
 
 OKX_CANDLES_URL = "https://www.okx.com/api/v5/market/candles"
 
-# Mid-round addition rule: verified + recorded on Notion -> active from next day 09:00 KST.
+# Rule 4-3: verified + recorded on Notion today (2027-01-01) -> active from 2027-01-02 09:00 KST.
 FUTURES_ENABLED_FROM_KST = datetime(2027, 1, 2, 9, 0, tzinfo=KST)
+
+# Rule 2-2 proxy: Binance USDT perp ledger (verified Upbit->Binance TRC-20 route) + OKX quotes/rules.
+DEFAULT_PERP_TRADE_EXCHANGE = "binance_usdt_perp"
+DEFAULT_PERP_QUOTE_SOURCE = "okx_usdt_perp"
 
 ENABLED_PERP_INSTRUMENTS: tuple[tuple[str, str], ...] = (
     ("BTC-USDT-SWAP", "BTC-USDT"),
@@ -81,6 +93,7 @@ class FuturesSleevePosition:
     opened_ts: Decimal
     last_funding_ts: Decimal = Decimal("0")
     peak_favorable_price: Decimal = Decimal("0")
+    lot_sz: Decimal = Decimal("0.01")
 
     def to_dict(self) -> dict[str, Any]:
         p = self.position
@@ -104,6 +117,7 @@ class FuturesSleevePosition:
             "opened_ts": str(self.opened_ts),
             "last_funding_ts": str(self.last_funding_ts),
             "peak_favorable_price": str(self.peak_favorable_price),
+            "lot_sz": str(self.lot_sz),
         }
 
     @classmethod
@@ -131,6 +145,7 @@ class FuturesSleevePosition:
             opened_ts=_d(data["opened_ts"]),
             last_funding_ts=_d(data.get("last_funding_ts", "0")),
             peak_favorable_price=_d(data.get("peak_favorable_price", data["entry_price"])),
+            lot_sz=_d(data.get("lot_sz", "0.01")),
         )
 
 
@@ -140,6 +155,9 @@ class FuturesSleeveState:
     positions: dict[str, FuturesSleevePosition] = field(default_factory=dict)
     used_book_versions: set[str] = field(default_factory=set)
     events: list[dict[str, Any]] = field(default_factory=list)
+    pending_funding_settlements: list[dict[str, Any]] = field(default_factory=list)
+    settled_funding_keys: set[str] = field(default_factory=set)
+    funded_from_transfer: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -147,6 +165,9 @@ class FuturesSleeveState:
             "positions": {k: v.to_dict() for k, v in sorted(self.positions.items())},
             "used_book_versions": sorted(self.used_book_versions),
             "events": self.events,
+            "pending_funding_settlements": self.pending_funding_settlements,
+            "settled_funding_keys": sorted(self.settled_funding_keys),
+            "funded_from_transfer": self.funded_from_transfer,
         }
 
     @classmethod
@@ -159,16 +180,39 @@ class FuturesSleeveState:
             },
             used_book_versions=set(data.get("used_book_versions") or []),
             events=list(data.get("events") or []),
+            pending_funding_settlements=list(data.get("pending_funding_settlements") or []),
+            settled_funding_keys=set(data.get("settled_funding_keys") or []),
+            funded_from_transfer=bool(data.get("funded_from_transfer", False)),
         )
 
-    def total_equity_usdt(self, mark_prices: dict[str, Decimal]) -> Decimal:
+    def try_compute_equity_usdt(
+        self,
+        close_quotes: dict[str, OkxPerpQuote],
+    ) -> tuple[Decimal | None, list[str]]:
+        """Compute exact liquidation equity in USDT (cash + margin + uPnL + funding - 0.10% close cost).
+
+        Returns (total_equity_usdt_or_none, missing_or_illiquid_inst_ids).
+        STRICTLY NEVER substitutes entry_price when a live quote is missing or depth is insufficient.
+        """
         total = self.cash_usdt
-        for inst_id, sp in self.positions.items():
+        missing: list[str] = []
+        for inst_id, sp in sorted(self.positions.items()):
             if sp.position.liquidated:
                 continue
-            mp = mark_prices.get(inst_id, sp.position.entry_price)
-            total += max(Decimal("0"), sp.position.equity_usdt(mp))
-        return total
+            q = close_quotes.get(inst_id)
+            if q is None:
+                missing.append(inst_id)
+                continue
+            eq, _vwap, _lvls, covered = walk_perp_liquidation_value_usdt(
+                sp.position, q, lot_sz=sp.lot_sz
+            )
+            if not covered or eq is None:
+                missing.append(inst_id)
+                continue
+            total += eq
+        if missing:
+            return None, missing
+        return total, []
 
 
 def fetch_okx_hourly_candles(
@@ -185,9 +229,8 @@ def fetch_okx_hourly_candles(
         raise ValueError(f"invalid OKX candles response for {inst_id}: {payload!r}")
     rows = []
     for row in payload["data"]:
-        # [ts, o, h, l, c, vol, volCcy, volCcyQuote, confirm]
         if len(row) >= 9 and str(row[8]) != "1":
-            continue  # skip incomplete live bar
+            continue
         rows.append({
             "ts": _d(row[0]) / Decimal("1000"),
             "open": _d(row[1]),
@@ -250,33 +293,99 @@ def should_exit_perp(
 def process_funding_and_liquidation(
     state: FuturesSleeveState,
     bundles: dict[str, dict[str, Any]],
+    *,
+    now_ts: Decimal | None = None,
 ) -> list[dict[str, Any]]:
-    """Apply deduplicated 8h funding settlements and check isolated margin liquidation."""
+    """Settle realized funding from `funding-rate-history` (oldest-first, deduped, incl. post-close backfill)
+    and check isolated maintenance margin + liquidation fee for forced liquidation.
+
+    NEVER settles from `funding["funding_rate"]` (predicted rate for upcoming cycle).
+    """
     emitted: list[dict[str, Any]] = []
+
+    # 1. Post-close backfill queue for late-published realizedRate events
+    remaining_pending: list[dict[str, Any]] = []
+    for item in state.pending_funding_settlements:
+        inst_id = str(item["inst_id"])
+        bundle = bundles.get(inst_id)
+        if not bundle:
+            remaining_pending.append(item)
+            continue
+        hist = sorted(bundle.get("funding_history") or [], key=lambda x: _d(x["funding_time_ts"]))
+        start_ts = _d(item["last_funding_ts"])
+        end_ts = _d(item["closed_ts"])
+        settled_any = False
+        for fh in hist:
+            f_ts = _d(fh["funding_time_ts"])
+            if not (start_ts < f_ts <= end_ts):
+                continue
+            fkey = f"{inst_id}:{f_ts}:post_close:{item.get('close_id', '')}"
+            if fkey in state.settled_funding_keys:
+                settled_any = True
+                continue
+            f_rate = _d(fh["funding_rate"])
+            mp = _d(fh.get("mark_price") or item.get("mark_price") or bundle["mark_price"])
+            notional = _d(item["contracts"]) * _d(item["contract_value"]) * _d(item["contract_multiplier"]) * mp
+            payment = notional * f_rate
+            signed_cf = -payment if item["direction"] == "long" else payment
+            state.cash_usdt = max(Decimal("0"), state.cash_usdt + signed_cf)
+            ev = {
+                "event_type": "PERP_FUNDING",
+                "trade_exchange": item["trade_exchange"],
+                "quote_source": item["quote_source"],
+                "inst_id": inst_id,
+                "direction": item["direction"],
+                "mark_price": str(mp),
+                "notional_usdt": str(notional),
+                "funding_rate": str(f_rate),
+                "funding_cashflow_usdt": str(signed_cf),
+                "settlement_ts": str(f_ts),
+                "source_ref": f"okx:{inst_id}:funding-history:{f_ts}",
+                "rate_source": "realized_history",
+                "post_close_backfill": True,
+            }
+            state.settled_funding_keys.add(fkey)
+            state.events.append(ev)
+            emitted.append(ev)
+            settled_any = True
+        if not settled_any:
+            remaining_pending.append(item)
+    state.pending_funding_settlements = remaining_pending
+
+    # 2. Active positions: catch up ALL missed realized funding events oldest-first, then check liquidation
     for inst_id in list(state.positions.keys()):
         sp = state.positions[inst_id]
         if sp.position.liquidated or inst_id not in bundles:
             continue
         bundle = bundles[inst_id]
         mark_price: Decimal = bundle["mark_price"]
-        funding = bundle["funding"]
-        funding_ts: Decimal = funding["funding_time_ts"]
         tiers: list[OkxPositionTier] = bundle["tiers"]
+        cutoff_ts = _d(now_ts) if now_ts is not None else Decimal("9999999999")
 
-        # 1. Exact once-per-cycle funding settlement
-        if funding_ts > sp.last_funding_ts:
+        hist = sorted(bundle.get("funding_history") or [], key=lambda x: _d(x["funding_time_ts"]))
+        for fh in hist:
+            f_ts = _d(fh["funding_time_ts"])
+            if not (sp.last_funding_ts < f_ts <= cutoff_ts):
+                continue
+            fkey = f"{inst_id}:{f_ts}"
+            if fkey in state.settled_funding_keys:
+                continue
+            f_rate = _d(fh["funding_rate"])
+            mp = _d(fh.get("mark_price") or mark_price)
             ev = apply_funding_settlement(
                 sp.position,
-                mark_price=mark_price,
-                funding_rate=funding["funding_rate"],
-                settlement_ts=funding_ts,
-                source_ref=f"okx:{inst_id}:funding:{funding_ts}",
+                mark_price=mp,
+                funding_rate=f_rate,
+                settlement_ts=f_ts,
+                source_ref=f"okx:{inst_id}:funding-history:{f_ts}",
             )
-            sp.last_funding_ts = funding_ts
+            ev["rate_source"] = "realized_history"
+            ev["post_close_backfill"] = False
+            sp.last_funding_ts = f_ts
+            state.settled_funding_keys.add(fkey)
             state.events.append(ev)
             emitted.append(ev)
 
-        # 2. Isolated maintenance margin & forced liquidation check
         check = evaluate_margin_and_liquidation(sp.position, mark_price=mark_price, tiers=tiers)
         if check["should_liquidate"]:
             liq_ev = liquidate_isolated_position(sp.position, mark_price=mark_price, tiers=tiers)
@@ -292,7 +401,7 @@ def process_funding_and_liquidation(
 def run_okx_live_rehearsal(
     *,
     sleeve_cash_usdt: Decimal = Decimal("1000"),
-    trade_exchange: str = "okx_usdt_perp",
+    trade_exchange: str = DEFAULT_PERP_TRADE_EXCHANGE,
     http_get: HttpGetJson = default_http_get_json,
 ) -> dict[str, Any]:
     """Non-scoring live OKX perpetual futures roundtrip rehearsal across all 4 instruments."""
@@ -305,10 +414,9 @@ def run_okx_live_rehearsal(
         spec: OkxContractSpec = bundle["spec"]
         tiers: list[OkxPositionTier] = bundle["tiers"]
         mark_px: Decimal = bundle["mark_price"]
-        funding = bundle["funding"]
         sell_quote = bundle["sell_quote"]
+        decision_ts = Decimal(f"{time.time():.6f}")
 
-        # Request minimum contract lot (conservative non-scoring probe)
         req_contracts = spec.min_sz
         pos, remaining_cash, open_ev = open_isolated_perp_position(
             trade_exchange=trade_exchange,
@@ -319,22 +427,25 @@ def run_okx_live_rehearsal(
             leverage=Decimal("1"),
             used_book_versions=state.used_book_versions,
             available_cash_usdt=state.cash_usdt,
+            decision_ts=decision_ts,
         )
         state.cash_usdt = remaining_cash
         state.events.append(open_ev)
 
-        # Simulate one funding check + official MM check
-        fund_ev = apply_funding_settlement(
-            pos,
-            mark_price=mark_px,
-            funding_rate=funding["funding_rate"],
-            settlement_ts=funding["funding_time_ts"],
-            source_ref=f"okx:{inst_id}:funding:{funding['funding_time_ts']}",
-        )
-        state.events.append(fund_ev)
+        hist = bundle.get("funding_history") or []
+        latest_hist = hist[-1] if hist else None
+        fund_ev = None
+        if latest_hist is not None:
+            fund_ev = apply_funding_settlement(
+                pos,
+                mark_price=mark_px,
+                funding_rate=_d(latest_hist["funding_rate"]),
+                settlement_ts=_d(latest_hist["funding_time_ts"]),
+                source_ref=f"okx:{inst_id}:funding-history:{latest_hist['funding_time_ts']}",
+            )
+            state.events.append(fund_ev)
         mm_check = evaluate_margin_and_liquidation(pos, mark_price=mark_px, tiers=tiers)
 
-        # Close using a fresh ask quote
         close_bundle = fetch_okx_perp_bundle(inst_id, uly=uly, http_get=http_get)
         buy_quote = close_bundle["buy_quote"]
         returned_cash, close_ev = close_isolated_perp_position(
@@ -342,6 +453,8 @@ def run_okx_live_rehearsal(
             quote=buy_quote,
             used_book_versions=state.used_book_versions,
             tiers=tiers,
+            lot_sz=spec.lot_sz,
+            decision_ts=Decimal(f"{time.time():.6f}"),
         )
         state.cash_usdt += returned_cash
         state.events.append(close_ev)
@@ -350,9 +463,9 @@ def run_okx_live_rehearsal(
             "inst_id": inst_id,
             "contracts": str(pos.contracts),
             "entry_price": str(pos.entry_price),
-            "exit_price": str(buy_quote.price),
-            "funding_rate": str(funding["funding_rate"]),
-            "funding_cashflow_usdt": fund_ev["funding_cashflow_usdt"],
+            "exit_price": close_ev["exit_price"],
+            "realized_funding_rate": str(latest_hist["funding_rate"]) if latest_hist else None,
+            "funding_cashflow_usdt": fund_ev["funding_cashflow_usdt"] if fund_ev else "0",
             "mmr_source_kind": mm_check["mmr_source_kind"],
             "mmr": mm_check["mmr"],
             "should_liquidate": mm_check["should_liquidate"],
@@ -362,7 +475,7 @@ def run_okx_live_rehearsal(
     return {
         "rehearsal_ts": str(now_ts),
         "trade_exchange": trade_exchange,
-        "quote_source": "okx_usdt_perp",
+        "quote_source": DEFAULT_PERP_QUOTE_SOURCE,
         "initial_cash_usdt": str(sleeve_cash_usdt),
         "final_cash_usdt": str(state.cash_usdt),
         "net_pnl_usdt": str(state.cash_usdt - sleeve_cash_usdt),

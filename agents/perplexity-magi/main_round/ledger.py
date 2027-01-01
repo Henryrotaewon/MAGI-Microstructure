@@ -914,6 +914,60 @@ class AppendOnlyLedger:
                     }
         return {"ok": True, "checked_seq": last_seq, "mismatch": None}
 
+    def serialize_locked_transfers(self) -> dict[str, dict[str, str | None]]:
+        return {
+            tid: {
+                "from_exchange": str(t["from_exchange"]),
+                "to_exchange": str(t["to_exchange"]),
+                "asset": str(t["asset"]),
+                "network": t.get("network"),
+                "locked_amount": str(t["locked_amount"]),
+                "withdrawal_fee": str(t["withdrawal_fee"]),
+                "start_ts": str(t["start_ts"]),
+                "eta_seconds": str(t["eta_seconds"]),
+                "eta_ts": str(t["eta_ts"]),
+            }
+            for tid, t in sorted(self.locked_transfers.items())
+        }
+
+    @staticmethod
+    def deserialize_locked_transfers(raw: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        for tid, t in (raw or {}).items():
+            out[str(tid)] = {
+                "from_exchange": str(t["from_exchange"]),
+                "to_exchange": str(t["to_exchange"]),
+                "asset": str(t["asset"]),
+                "network": t.get("network"),
+                "locked_amount": _d(t["locked_amount"]),
+                "withdrawal_fee": _d(t["withdrawal_fee"]),
+                "start_ts": _d(t["start_ts"]),
+                "eta_seconds": _d(t["eta_seconds"]),
+                "eta_ts": _d(t["eta_ts"]),
+            }
+        return out
+
+    def append_perp_event(
+        self,
+        event_type: str,
+        payload: dict[str, Any],
+        *,
+        binance_usdt_cash: Decimal | None = None,
+        fx_rate_krw_per_usdt: Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Append a futures/funding event directly into the official hash-chained ledger.
+
+        Syncs `balances["binance_usdt_perp"]["USDT"]` when provided so `verify_balances_match_events`
+        continues to strictly enforce conservation across spot + futures combined.
+        """
+        if binance_usdt_cash is not None:
+            self.balances.setdefault("binance_usdt_perp", {})["USDT"] = binance_usdt_cash
+        body = dict(payload)
+        if fx_rate_krw_per_usdt is not None:
+            body["fx_rate_krw_per_usdt"] = str(fx_rate_krw_per_usdt)
+        body["balances_after"] = self._snapshot_balances()
+        return self._append(event_type, body)
+
     def start_transfer(
         self,
         *,

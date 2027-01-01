@@ -32,6 +32,7 @@ from .futures_adapter import (
     open_isolated_perp_position,
 )
 from .futures_sleeve import (
+    DEFAULT_PERP_TRADE_EXCHANGE,
     ENABLED_PERP_INSTRUMENTS,
     FUNDING_CARRY_LEVERAGE,
     FUTURES_ENABLED_FROM_KST,
@@ -59,9 +60,11 @@ from .rules import (
     MAX_ORDERBOOK_LEVEL_USAGE,
     ROUNDS,
     RULE_VERSION,
+    STANDARD_TRANSFER_ETA_SECONDS,
     TAKER_FEES,
     floor_to_step,
     round_krw,
+    validate_transfer_route,
 )
 
 ACTIVE_ROUND = ROUNDS[0]  # Main Round 1: 2027-01-03 09:00 ~ 2027-01-10 09:00 KST
@@ -218,11 +221,15 @@ def _load_state(path: Path, round_spec=ACTIVE_ROUND) -> tuple[AppendOnlyLedger, 
         data.get("used_book_qty"),
         events=events,
     )
+    locked_transfers = AppendOnlyLedger.deserialize_locked_transfers(
+        data.get("locked_transfers")
+    )
     ledger = AppendOnlyLedger(
         initial_capital_krw=Decimal(data.get("initial_capital_krw", str(INITIAL_CAPITAL_KRW))),
         events=events,
         balances=balances,
         used_book_qty=used_book_qty,
+        locked_transfers=locked_transfers,
     )
     meta = data.get("meta", {})
     meta.setdefault("recorded_slots", [])
@@ -246,6 +253,7 @@ def _save_state(path: Path, ledger: AppendOnlyLedger, meta: dict[str, Any]) -> N
         "initial_capital_krw": str(ledger.initial_capital_krw),
         "balances": ledger._snapshot_balances(),
         "used_book_qty": ledger.serialize_used_book_qty(),
+        "locked_transfers": ledger.serialize_locked_transfers(),
         "meta": meta,
         "mdd_pct": str(mdd["max_drawdown_pct"]),
         "mdd_snapshot_count": mdd["count"],
@@ -1180,31 +1188,184 @@ def _recover_pending_post_fills(
     return recovered
 
 
+def fund_futures_sleeve_via_upbit_trc20(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    amount_krw: Decimal,
+    usdt_ask_quote: QuoteRecord,
+    now_ts: Decimal,
+    fx_rate_krw_per_usdt: Decimal | None = None,
+    transfer_id: str | None = None,
+) -> dict[str, Any]:
+    """Buy USDT on Upbit KRW spot (0.10% one-way) and lock a verified TRC-20 transfer to Binance (Rule 2-2).
+
+    Strictly conserves the single 5,000,000 KRW ledger (Rule 1-2):
+    - Upbit KRW decreases by exact spend (notional + 0.05% fee + 0.05% extra cost).
+    - USDT is locked in-transit for 900s (15m) with official 0 USDT TRC-20 withdrawal fee.
+    - Never creates money outside the official ledger.
+    """
+    if amount_krw <= Decimal("0"):
+        raise ValueError("amount_krw must be positive")
+    avail_krw = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+    spend_krw = min(amount_krw, avail_krw)
+    if spend_krw <= Decimal("0"):
+        raise ValueError("insufficient upbit_krw KRW balance to buy USDT")
+
+    fee_rate = TAKER_FEES["upbit_krw"]
+    total_cost_rate = fee_rate + EXTRA_ONE_WAY_COST_RATE  # 0.10%
+    max_notional = spend_krw / (Decimal("1") + total_cost_rate)
+    qty_est = floor_to_step(max_notional / usdt_ask_quote.price, QTY_STEP)
+    if qty_est <= Decimal("0"):
+        raise ValueError("computed USDT qty is zero")
+
+    buy_ev = ledger.execute_spot_trade(
+        quote=usdt_ask_quote,
+        qty=qty_est,
+        signal_ts=min(now_ts, usdt_ask_quote.received_ts) - Decimal("0.1"),
+        decision_ts=max(now_ts, usdt_ask_quote.received_ts),
+        base_asset="USDT",
+        quote_asset="KRW",
+    )
+    usdt_bal = ledger.balances.get("upbit_krw", {}).get("USDT", Decimal("0"))
+    route = validate_transfer_route(
+        from_exchange="upbit_krw",
+        to_exchange="binance",
+        asset="USDT",
+        network="TRC20",
+        amount=usdt_bal,
+    )
+    tid = transfer_id or f"upbit-binance-trc20-{int(now_ts)}"
+    lock_ev = ledger.start_transfer(
+        transfer_id=tid,
+        from_exchange="upbit_krw",
+        to_exchange=DEFAULT_PERP_TRADE_EXCHANGE,
+        asset="USDT",
+        amount=usdt_bal,
+        withdrawal_fee=route["withdrawal_fee"],
+        start_ts=now_ts,
+        eta_seconds=STANDARD_TRANSFER_ETA_SECONDS,
+        network="TRC20",
+        enforce_standard_eta=True,
+    )
+    meta.setdefault("futures_sleeve", {})["funded_from_transfer"] = True
+    return {
+        "buy_event": buy_ev,
+        "transfer_lock_event": lock_ev,
+        "transfer_id": tid,
+        "usdt_in_transit": str(route["net_received"]),
+        "fx_rate_krw_per_usdt": str(fx_rate_krw_per_usdt or usdt_ask_quote.price),
+    }
+
+
+def settle_due_futures_transfers(
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    now_ts: Decimal,
+) -> list[dict[str, Any]]:
+    """Settle any 15m (900s) locked transfers whose eta_ts <= now_ts into futures cash_usdt."""
+    settled: list[dict[str, Any]] = []
+    for tid, info in list(ledger.locked_transfers.items()):
+        if info["to_exchange"] != DEFAULT_PERP_TRADE_EXCHANGE or info["asset"] != "USDT":
+            continue
+        if now_ts < info["eta_ts"]:
+            continue
+        ev = ledger.settle_transfer(transfer_id=tid, now_ts=now_ts)
+        settled.append(ev)
+
+    if settled:
+        raw_state = meta.get("futures_sleeve") or {}
+        state = FuturesSleeveState.from_dict(raw_state)
+        state.cash_usdt = ledger.balances.get(DEFAULT_PERP_TRADE_EXCHANGE, {}).get("USDT", Decimal("0"))
+        state.funded_from_transfer = True
+        meta["futures_sleeve"] = state.to_dict()
+    return settled
+
+
+def _compute_in_transit_usdt(ledger: AppendOnlyLedger) -> Decimal:
+    total = Decimal("0")
+    for info in ledger.locked_transfers.values():
+        if info.get("asset") == "USDT":
+            total += info["locked_amount"]
+    return total
+
+
+def _try_compute_combined_nav_krw(
+    spot_nav_krw: Decimal | None,
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    fx_rate_krw_per_usdt: Decimal | None,
+    perp_close_quotes: dict[str, Any] | None = None,
+) -> tuple[Decimal | None, list[str]]:
+    """Combine spot NAV + in-transit USDT + futures liquidation equity (minus 0.10% close cost).
+
+    NEVER substitutes entry_price if any held perp position lacks a live closing quote/depth.
+    """
+    if spot_nav_krw is None:
+        return None, ["spot_nav_missing"]
+    in_transit = _compute_in_transit_usdt(ledger)
+    raw_fs = meta.get("futures_sleeve") or {}
+    state = FuturesSleeveState.from_dict(raw_fs)
+    has_perp_value = (
+        in_transit > Decimal("0")
+        or state.cash_usdt > Decimal("0")
+        or bool(state.positions)
+    )
+    if not has_perp_value:
+        return spot_nav_krw, []
+    if fx_rate_krw_per_usdt is None or fx_rate_krw_per_usdt <= Decimal("0"):
+        return None, ["missing_fx_rate_for_perp_nav"]
+    eq_usdt, missing = state.try_compute_equity_usdt(perp_close_quotes or {})
+    if eq_usdt is None:
+        return None, missing
+    return spot_nav_krw + (in_transit + eq_usdt) * fx_rate_krw_per_usdt, []
+
+
 def _run_futures_sleeve_cycle(
     meta: dict[str, Any],
     *,
     now_kst: datetime,
     now_ts: Decimal,
     round_spec=ACTIVE_ROUND,
+    ledger: AppendOnlyLedger | None = None,
+    fx_rate_krw_per_usdt: Decimal | None = None,
     bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
     candle_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+    trade_exchange: str = DEFAULT_PERP_TRADE_EXCHANGE,
 ) -> list[dict[str, Any]]:
-    """Fault-tolerant OKX USDT perpetual futures cycle.
+    """Fault-tolerant OKX-quoted USDT perpetual futures cycle (Rule 2-2 Binance proxy).
 
-    Strict mid-round safety:
-    - Only trades with explicitly allocated `cash_usdt` inside `meta["futures_sleeve"]`.
-    - Always runs funding deduplication, isolated MMR/liquidation checks, and exits for open positions.
-    - Never crashes or blocks the Upbit KRW spot ledger or mandatory snapshots.
+    - Syncs cash_usdt from official ledger balance when ledger is attached.
+    - Passes decision_ts=now_ts on entry (strict <=5s exchange_ts & received_ts check).
+    - Uses funding-rate-history realizedRate ONLY + post-close backfill.
+    - Multi-level 10%-per-level partial close on exit (no 5s age block).
+    - Appends EVERY perp event directly to the hash-chained AppendOnlyLedger when attached.
     """
     _fetch_bundle = bundle_fetcher or (lambda inst_id, uly: fetch_okx_perp_bundle(inst_id, uly=uly))
     _fetch_candles = candle_fetcher or (lambda inst_id: fetch_okx_hourly_candles(inst_id, limit=30))
 
     raw_state = meta.get("futures_sleeve") or {}
     state = FuturesSleeveState.from_dict(raw_state)
+    if ledger is not None and trade_exchange in ledger.balances:
+        state.cash_usdt = ledger.balances[trade_exchange].get("USDT", state.cash_usdt)
+
     actions: list[dict[str, Any]] = []
     bundles: dict[str, dict[str, Any]] = {}
     candles_map: dict[str, list[dict[str, Any]]] = {}
     errors: list[dict[str, str]] = []
+
+    def _record_event(ev: dict[str, Any]) -> None:
+        state.events.append(ev)
+        actions.append(ev)
+        if ledger is not None:
+            ledger.append_perp_event(
+                ev["event_type"],
+                ev,
+                binance_usdt_cash=state.cash_usdt,
+                fx_rate_krw_per_usdt=fx_rate_krw_per_usdt,
+            )
 
     for inst_id, uly in ENABLED_PERP_INSTRUMENTS:
         try:
@@ -1216,12 +1377,20 @@ def _run_futures_sleeve_cycle(
         except Exception as exc:
             errors.append({"inst_id": inst_id, "stage": "candles", "error": f"{type(exc).__name__}: {exc}"})
 
-    # 1. Exact 8h funding settlement + isolated maintenance margin / forced liquidation
-    if bundles and state.positions:
-        settled = process_funding_and_liquidation(state, bundles)
-        actions.extend(settled)
+    # 1. Realized funding catch-up (incl. post-close backfill) + isolated MM+liq_fee forced liquidation
+    if bundles and (state.positions or state.pending_funding_settlements):
+        settled = process_funding_and_liquidation(state, bundles, now_ts=now_ts)
+        for ev in settled:
+            actions.append(ev)
+            if ledger is not None:
+                ledger.append_perp_event(
+                    ev["event_type"],
+                    ev,
+                    binance_usdt_cash=state.cash_usdt,
+                    fx_rate_krw_per_usdt=fx_rate_krw_per_usdt,
+                )
 
-    # 2. Exits (round-end flatten, hard stop +7%, funding flip negative, max hold 36h)
+    # 2. Exits (multi-level 10%-per-level partial close allowed, no 5s age block)
     flatten_cutoff = round_spec.end_kst - timedelta(minutes=ROUND_END_FLATTEN_MINUTES)
     is_flatten = now_kst >= flatten_cutoff
     for inst_id in list(state.positions.keys()):
@@ -1229,31 +1398,58 @@ def _run_futures_sleeve_cycle(
             continue
         sp = state.positions[inst_id]
         bundle = bundles[inst_id]
+        pred_or_hist_rate = bundle["funding"]["funding_rate"]
         exit_reason = should_exit_perp(
             sp,
             mark_price=bundle["mark_price"],
-            funding_rate=bundle["funding"]["funding_rate"],
+            funding_rate=pred_or_hist_rate,
             now_ts=now_ts,
             round_end_flatten=is_flatten,
         )
         if exit_reason is None:
             continue
         try:
+            lot_sz = bundle["spec"].lot_sz
+            last_f_ts = sp.last_funding_ts
+            c_val = sp.position.contract_value
+            c_mult = sp.position.contract_multiplier
+            direction = sp.position.direction
+            t_ex = sp.position.trade_exchange
+            q_src = sp.position.quote_source
             returned, close_ev = close_isolated_perp_position(
                 sp.position,
-                quote=bundle["buy_quote"],
+                quote=bundle["buy_quote"] if direction == "short" else bundle["sell_quote"],
                 used_book_versions=state.used_book_versions,
                 tiers=bundle["tiers"],
+                lot_sz=lot_sz,
+                decision_ts=now_ts,
             )
             close_ev["exit_reason"] = exit_reason
             state.cash_usdt += returned
-            state.events.append(close_ev)
-            actions.append(close_ev)
-            del state.positions[inst_id]
+            if close_ev["partial_close"]:
+                # Remaining contracts stay open for the next quote/cycle
+                sp.lot_sz = lot_sz
+            else:
+                # Queue post-close funding backfill if realized rate arrives after close
+                state.pending_funding_settlements.append({
+                    "inst_id": inst_id,
+                    "trade_exchange": t_ex,
+                    "quote_source": q_src,
+                    "direction": direction,
+                    "contracts": close_ev["closed_contracts"],
+                    "contract_value": str(c_val),
+                    "contract_multiplier": str(c_mult),
+                    "last_funding_ts": str(last_f_ts),
+                    "closed_ts": str(now_ts),
+                    "mark_price": str(bundle["mark_price"]),
+                    "close_id": close_ev["book_version"],
+                })
+                del state.positions[inst_id]
+            _record_event(close_ev)
         except Exception as exc:
             errors.append({"inst_id": inst_id, "stage": "close", "error": f"{type(exc).__name__}: {exc}"})
 
-    # 3. Signals & entries (only when active, inside trading window, not flattening, cash > 0)
+    # 3. Signals & entries (strict 5s quote age check via decision_ts=now_ts)
     btc_6h_ret: Decimal | None = None
     btc_c = candles_map.get("BTC-USDT-SWAP") or []
     if len(btc_c) >= 7 and btc_c[-7]["close"] > Decimal("0"):
@@ -1289,7 +1485,7 @@ def _run_futures_sleeve_cycle(
         req_contracts = (target_margin * lev) / unit_notional
         try:
             pos, remaining_cash, open_ev = open_isolated_perp_position(
-                trade_exchange="okx_usdt_perp",
+                trade_exchange=trade_exchange,
                 spec=spec,
                 quote=sell_q,
                 direction="short",
@@ -1297,40 +1493,110 @@ def _run_futures_sleeve_cycle(
                 leverage=lev,
                 used_book_versions=state.used_book_versions,
                 available_cash_usdt=state.cash_usdt,
+                decision_ts=now_ts,
             )
             open_ev["strategy_tag"] = sig
             state.cash_usdt = remaining_cash
-            state.events.append(open_ev)
             state.positions[inst_id] = FuturesSleevePosition(
                 position=pos,
                 strategy_tag=sig,
                 opened_ts=now_ts,
-                last_funding_ts=bundle["funding"]["funding_time_ts"],
+                last_funding_ts=now_ts,  # only settle realized funding strictly AFTER entry!
                 peak_favorable_price=sell_q.price,
+                lot_sz=spec.lot_sz,
             )
-            actions.append(open_ev)
+            _record_event(open_ev)
         except Exception as exc:
             errors.append({"inst_id": inst_id, "stage": "open", "error": f"{type(exc).__name__}: {exc}"})
 
-    mark_prices = {inst_id: b["mark_price"] for inst_id, b in bundles.items()}
+    close_quotes = {
+        inst_id: (bundles[inst_id]["buy_quote"] if sp.position.direction == "short" else bundles[inst_id]["sell_quote"])
+        for inst_id, sp in state.positions.items()
+        if inst_id in bundles
+    }
+    eq_usdt, missing_eq = state.try_compute_equity_usdt(close_quotes)
     meta["futures_sleeve"] = state.to_dict()
     meta["futures_last_check"] = {
         "checked_at_kst": now_kst.isoformat(),
         "enabled_from_kst": FUTURES_ENABLED_FROM_KST.isoformat(),
         "active": is_futures_active(now_kst),
+        "trade_exchange": trade_exchange,
         "cash_usdt": str(state.cash_usdt),
-        "total_equity_usdt": str(state.total_equity_usdt(mark_prices)),
+        "total_equity_usdt": str(eq_usdt) if eq_usdt is not None else None,
+        "missing_valuation_instruments": missing_eq,
         "open_positions": sorted(state.positions.keys()),
         "signals": signal_snapshot,
+        "pending_funding_backfills": len(state.pending_funding_settlements),
         "errors_count": len(errors),
     }
     if errors:
         meta.setdefault("futures_errors", []).extend(
             [{"at_kst": now_kst.isoformat(), **e} for e in errors]
         )
-        # Keep error log bounded
         meta["futures_errors"] = meta["futures_errors"][-50:]
     return actions
+
+
+def _resolve_live_fx_rate(
+    fx_fetcher: FxFetcher,
+    *,
+    now_ts: Decimal,
+) -> Decimal | None:
+    try:
+        candidates, _err = fx_fetcher(now_ts)
+        if candidates:
+            return candidates[0].close_krw_per_usdt
+    except Exception:
+        pass
+    return None
+
+
+def _run_unified_nav_check(
+    spot_nav_krw: Decimal | None,
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    fx_fetcher: FxFetcher,
+    now_ts: Decimal,
+    perp_bundles: dict[str, dict[str, Any]] | None = None,
+    bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+) -> tuple[Decimal | None, list[str], Decimal | None]:
+    in_transit = _compute_in_transit_usdt(ledger)
+    raw_fs = meta.get("futures_sleeve") or {}
+    state = FuturesSleeveState.from_dict(raw_fs)
+    has_perp_value = (
+        in_transit > Decimal("0")
+        or state.cash_usdt > Decimal("0")
+        or bool(state.positions)
+    )
+    if not has_perp_value:
+        return spot_nav_krw, [], None
+
+    fx_rate = _resolve_live_fx_rate(fx_fetcher, now_ts=now_ts)
+    close_quotes: dict[str, Any] = {}
+    if state.positions:
+        b_map = dict(perp_bundles or {})
+        _fetch_b = bundle_fetcher or (lambda inst_id, uly: fetch_okx_perp_bundle(inst_id, uly=uly))
+        uly_lookup = dict(ENABLED_PERP_INSTRUMENTS)
+        for inst_id, sp in state.positions.items():
+            if inst_id not in b_map:
+                try:
+                    b_map[inst_id] = _fetch_b(inst_id, uly_lookup.get(inst_id, inst_id.replace("-SWAP", "")))
+                except Exception:
+                    pass
+            if inst_id in b_map:
+                b = b_map[inst_id]
+                close_quotes[inst_id] = (
+                    b["buy_quote"] if sp.position.direction == "short" else b["sell_quote"]
+                )
+    combined, missing = _try_compute_combined_nav_krw(
+        spot_nav_krw,
+        ledger,
+        meta,
+        fx_rate_krw_per_usdt=fx_rate,
+        perp_close_quotes=close_quotes,
+    )
+    return combined, missing, fx_rate
 
 
 def run_once(
@@ -1341,6 +1607,8 @@ def run_once(
     fx_fetcher: FxFetcher | None = None,
     orderbook_fetcher: OrderbookFetcher | None = None,
     hourly_fetcher: HourlyFetcher | None = None,
+    bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+    candle_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
     round_spec=ACTIVE_ROUND,
     ledger_filename: str | None = None,
 ) -> dict[str, Any]:
@@ -1378,6 +1646,9 @@ def run_once(
         fx_fetcher=_fx_fetch,
         state_path=state_path,
     )
+
+    # Step 0.75: Settle any matured 15m (900s) TRC-20 USDT transfers into futures sleeve cash_usdt
+    settled_transfers = settle_due_futures_transfers(ledger, meta, now_ts=now_ts)
 
     # Step 1: Settle any previously PROVISIONAL FX evaluations first
     settled_pending = _settle_pending_fx_slots(ledger, meta, now_ts=now_ts, fx_fetcher=_fx_fetch)
@@ -1420,18 +1691,29 @@ def run_once(
             state_path=state_path,
         )
 
-    # Step 2b: Run OKX perpetual futures sleeve only when active AND funded/open
-    # (prevents offline tests and unallocated spot-only cycles from making extra HTTP calls).
+    # Step 2b: Run OKX-quoted USDT perpetual futures sleeve (Rule 2-2 Binance proxy)
+    # when active & funded/open/pending-backfill. Syncs cash_usdt from official ledger
+    # and writes EVERY perp event to the hash-chained ledger.
     futures_actions: list[dict[str, Any]] = []
     _fs_meta = meta.get("futures_sleeve") or {}
     _fs_has_pos = bool(_fs_meta.get("positions"))
-    _fs_has_cash = Decimal(str(_fs_meta.get("cash_usdt", "0"))) > Decimal("0")
-    if _fs_has_pos or (is_futures_active(now_kst) and _fs_has_cash):
+    _fs_has_pending_bf = bool(_fs_meta.get("pending_funding_settlements"))
+    _fs_ledger_cash = ledger.balances.get(DEFAULT_PERP_TRADE_EXCHANGE, {}).get("USDT", Decimal("0"))
+    _fs_has_cash = (
+        _fs_ledger_cash > Decimal("0")
+        or Decimal(str(_fs_meta.get("cash_usdt", "0"))) > Decimal("0")
+    )
+    if _fs_has_pos or _fs_has_pending_bf or (is_futures_active(now_kst) and _fs_has_cash):
+        _fx_for_perp = _resolve_live_fx_rate(_fx_fetch, now_ts=now_ts)
         futures_actions = _run_futures_sleeve_cycle(
             meta,
             now_kst=now_kst,
             now_ts=now_ts,
             round_spec=round_spec,
+            ledger=ledger,
+            fx_rate_krw_per_usdt=_fx_for_perp,
+            bundle_fetcher=bundle_fetcher,
+            candle_fetcher=candle_fetcher,
         )
 
     # Step 3: Capture due mandatory slots.
@@ -1508,18 +1790,32 @@ def run_once(
         })
     else:
         bid_map_val = {q.symbol: q for q in bid_list_val}
-        nav_krw, missing_held_assets, insufficient_depth_assets = _try_compute_spot_nav_from_quotes(
+        spot_nav_krw, missing_held_assets, insufficient_depth_assets = _try_compute_spot_nav_from_quotes(
             ledger, bid_map_val
         )
+        missing_perp_assets: list[str] = []
+        if spot_nav_krw is not None:
+            nav_krw, missing_perp_assets, _fx_val = _run_unified_nav_check(
+                spot_nav_krw,
+                ledger,
+                meta,
+                fx_fetcher=_fx_fetch,
+                now_ts=now_ts,
+                bundle_fetcher=bundle_fetcher,
+            )
         if nav_krw is None:
             if missing_held_assets:
                 phase_name = "valuation_partial_held"
                 bad_syms = missing_held_assets
                 valuation_quote_error = f"missing_bid_quotes_for_held_assets:{missing_held_assets}"
-            else:
+            elif insufficient_depth_assets:
                 phase_name = "valuation_insufficient_depth"
                 bad_syms = insufficient_depth_assets
                 valuation_quote_error = f"insufficient_orderbook_depth_10pct_for_held_assets:{insufficient_depth_assets}"
+            else:
+                phase_name = "valuation_perp_missing_quote"
+                bad_syms = missing_perp_assets
+                valuation_quote_error = f"missing_perp_close_quotes_or_fx:{missing_perp_assets}"
             deferred = [s[1] for s in ontime_slots]
             ledger.record_quote_error(
                 phase=phase_name,
@@ -1564,13 +1860,13 @@ def run_once(
     if valuation_quote_error is not None:
         status = (
             "PARTIAL_QUOTE_ERROR"
-            if not (recorded_now or trade_actions or settled_pending or recovered_post_fills)
+            if not (recorded_now or trade_actions or settled_pending or recovered_post_fills or settled_transfers or futures_actions)
             else "RECORDED"
         )
     else:
         status = (
             "RECORDED"
-            if (recorded_now or trade_actions or settled_pending or recovered_post_fills or missed_now)
+            if (recorded_now or trade_actions or settled_pending or recovered_post_fills or settled_transfers or futures_actions or missed_now)
             else "NO_SNAPSHOT_DUE"
         )
 
@@ -1579,6 +1875,7 @@ def run_once(
         "now_kst": now_kst.isoformat(),
         "in_trading_window": is_in_trading_window(now_dt, round_spec=round_spec),
         "recovered_post_fills": recovered_post_fills,
+        "settled_transfers": settled_transfers,
         "settled_pending": settled_pending,
         "trade_actions": trade_actions,
         "futures_active": is_futures_active(now_kst),

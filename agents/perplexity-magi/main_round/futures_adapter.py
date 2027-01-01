@@ -30,7 +30,9 @@ OKX_BOOKS_URL = "https://www.okx.com/api/v5/market/books"
 OKX_INSTRUMENTS_URL = "https://www.okx.com/api/v5/public/instruments"
 OKX_MARK_PRICE_URL = "https://www.okx.com/api/v5/public/mark-price"
 OKX_FUNDING_RATE_URL = "https://www.okx.com/api/v5/public/funding-rate"
+OKX_FUNDING_RATE_HISTORY_URL = "https://www.okx.com/api/v5/public/funding-rate-history"
 OKX_POSITION_TIERS_URL = "https://www.okx.com/api/v5/public/position-tiers"
+MAX_ENTRY_QUOTE_AGE_SECONDS = Decimal("5")
 
 
 def _d(v: Any) -> Decimal:
@@ -75,6 +77,7 @@ class OkxPerpQuote:
     book_version: str
     exchange_ts: Decimal
     received_ts: Decimal
+    levels: tuple[tuple[Decimal, Decimal], ...] = ()
 
 
 @dataclass
@@ -168,7 +171,27 @@ def parse_okx_perp_book(
         book_version=f"{raw_ts}-{digest}",
         exchange_ts=_d(raw_ts) / Decimal("1000"),
         received_ts=received_ts,
+        levels=tuple((_d(lvl[0]), _d(lvl[1])) for lvl in levels),
     )
+
+
+def parse_okx_funding_rate_history(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """Parse OKX funding-rate-history (realizedRate) sorted oldest-first."""
+    if payload.get("code") != "0" or payload.get("data") is None:
+        raise ValueError(f"invalid OKX funding-rate-history response: {payload!r}")
+    out: list[dict[str, Any]] = []
+    for row in payload["data"]:
+        realized = row.get("realizedRate")
+        if realized in (None, ""):
+            continue
+        out.append({
+            "inst_id": str(row["instId"]),
+            "funding_rate": _d(realized),
+            "funding_time_ts": _d(row["fundingTime"]) / Decimal("1000"),
+            "method": str(row.get("method", "current_period")),
+        })
+    out.sort(key=lambda x: x["funding_time_ts"])
+    return out
 
 
 def parse_okx_mark_price(payload: dict[str, Any]) -> tuple[Decimal, Decimal]:
@@ -209,8 +232,9 @@ def open_isolated_perp_position(
     used_book_versions: set[str],
     available_cash_usdt: Decimal,
     max_lever_override: Decimal | None = None,
+    decision_ts: Decimal | None = None,
 ) -> tuple[IsolatedPerpPosition, Decimal, dict[str, Any]]:
-    """Open an isolated linear USDT perpetual position enforcing 10% cap, lot step, and fees."""
+    """Open an isolated linear USDT perpetual position enforcing 5s quote age, 10% cap, lot step, and fees."""
     if trade_exchange not in ("okx_usdt_perp", "binance_usdt_perp"):
         raise ValueError(f"unsupported trade_exchange for OKX quote: {trade_exchange}")
     if direction not in ("long", "short"):
@@ -220,6 +244,30 @@ def open_isolated_perp_position(
         raise ValueError(f"quote side {quote.side} mismatches direction {direction}")
     if quote.book_version in used_book_versions:
         raise ValueError(f"book_version already consumed: {quote.book_version}")
+
+    # Enforce <= 5s quote age on BOTH exchange_ts and received_ts at entry
+    if decision_ts is not None:
+        dec = _d(decision_ts)
+        ex_age = dec - quote.exchange_ts
+        recv_age = dec - quote.received_ts
+        if ex_age > MAX_ENTRY_QUOTE_AGE_SECONDS:
+            raise ValueError(
+                f"entry quote exchange_ts too old: age={ex_age}s > {MAX_ENTRY_QUOTE_AGE_SECONDS}s"
+            )
+        if recv_age > MAX_ENTRY_QUOTE_AGE_SECONDS:
+            raise ValueError(
+                f"entry quote received_ts too old: age={recv_age}s > {MAX_ENTRY_QUOTE_AGE_SECONDS}s"
+            )
+        if ex_age < Decimal("-0.05") or recv_age < Decimal("-0.05"):
+            raise ValueError(
+                f"entry quote timestamp in future relative to decision_ts: ex_age={ex_age}s recv_age={recv_age}s"
+            )
+    else:
+        age = quote.received_ts - quote.exchange_ts
+        if age > MAX_ENTRY_QUOTE_AGE_SECONDS:
+            raise ValueError(
+                f"entry quote exchange_ts older than received_ts by {age}s > {MAX_ENTRY_QUOTE_AGE_SECONDS}s"
+            )
 
     max_lev = min(spec.max_lever, max_lever_override) if max_lever_override is not None else spec.max_lever
     if leverage <= Decimal("0") or leverage > max_lev:
@@ -314,8 +362,9 @@ def evaluate_margin_and_liquidation(
     *,
     mark_price: Decimal,
     tiers: list[OkxPositionTier] | None = None,
+    liquidation_fee_rate: Decimal | None = None,
 ) -> dict[str, Any]:
-    """Check isolated margin equity vs maintenance margin (official OKX tier first, else 2.5% fallback)."""
+    """Check isolated margin equity vs maintenance margin + liquidation fee (official OKX tier first, else 2.5% fallback)."""
     notional = pos.notional_usdt(mark_price)
     tier = select_position_tier(tiers, pos.contracts) if tiers else None
     mm_info = compute_maintenance_margin_usdt(
@@ -324,8 +373,10 @@ def evaluate_margin_and_liquidation(
         official_deduction_usdt=Decimal("0"),
     )
     mm_usdt: Decimal = mm_info["maintenance_margin_usdt"]  # type: ignore[assignment]
+    liq_rate = liquidation_fee_rate if liquidation_fee_rate is not None else TAKER_FEES["okx_usdt_perp"]
+    liq_fee_usdt = notional * liq_rate
     equity = pos.equity_usdt(mark_price)
-    should_liquidate = equity <= mm_usdt
+    should_liquidate = equity <= (mm_usdt + liq_fee_usdt)
     return {
         "inst_id": pos.inst_id,
         "trade_exchange": pos.trade_exchange,
@@ -334,6 +385,8 @@ def evaluate_margin_and_liquidation(
         "notional_usdt": str(notional),
         "equity_usdt": str(equity),
         "maintenance_margin_usdt": str(mm_usdt),
+        "liquidation_fee_rate": str(liq_rate),
+        "liquidation_fee_usdt": str(liq_fee_usdt),
         "mmr": str(mm_info["mmr"]),
         "mmr_source_kind": mm_info["source_kind"],
         "mmr_note": mm_info["note"],
@@ -375,21 +428,67 @@ def liquidate_isolated_position(
     }
 
 
+def walk_perp_liquidation_value_usdt(
+    pos: IsolatedPerpPosition,
+    quote: OkxPerpQuote,
+    *,
+    lot_sz: Decimal = Decimal("0.01"),
+) -> tuple[Decimal | None, Decimal, int, bool]:
+    """Walk orderbook levels (10% cap each) to compute net liquidation equity of pos.
+
+    Returns (net_equity_usdt_or_none, vwap_price, levels_used, fully_covered).
+    Never substitutes entry_price when depth is insufficient or quote is missing.
+    """
+    levels = quote.levels if quote.levels else ((quote.price, quote.available_contracts),)
+    remaining = pos.contracts
+    notional_total = Decimal("0")
+    filled = Decimal("0")
+    levels_used = 0
+    for lvl_price, lvl_qty in levels:
+        if remaining <= Decimal("0"):
+            break
+        if lvl_price <= Decimal("0") or lvl_qty <= Decimal("0"):
+            continue
+        cap = floor_to_step(lvl_qty * Decimal("0.10"), lot_sz)
+        if cap <= Decimal("0"):
+            continue
+        take = floor_to_step(min(remaining, cap), lot_sz)
+        if take <= Decimal("0"):
+            continue
+        notional_total += take * pos.contract_value * pos.contract_multiplier * lvl_price
+        filled += take
+        remaining -= take
+        levels_used += 1
+    if filled <= Decimal("0") or remaining > Decimal("0"):
+        return None, Decimal("0"), levels_used, False
+    vwap = notional_total / (filled * pos.contract_value * pos.contract_multiplier)
+    taker_rate = TAKER_FEES[pos.trade_exchange]
+    close_fee = notional_total * taker_rate
+    close_extra = notional_total * EXTRA_ONE_WAY_COST_RATE
+    price_diff = vwap - pos.entry_price
+    signed_diff = price_diff if pos.direction == "long" else -price_diff
+    gross_pnl = filled * pos.contract_value * pos.contract_multiplier * signed_diff
+    net_equity = max(
+        Decimal("0"),
+        pos.isolated_margin_usdt + pos.realized_funding_usdt + gross_pnl - close_fee - close_extra,
+    )
+    return net_equity, vwap, levels_used, True
+
+
 def close_isolated_perp_position(
     pos: IsolatedPerpPosition,
     *,
     quote: OkxPerpQuote,
     used_book_versions: set[str],
     tiers: list[OkxPositionTier] | None = None,
+    lot_sz: Decimal = Decimal("0.01"),
+    decision_ts: Decimal | None = None,
 ) -> tuple[Decimal, dict[str, Any]]:
-    """Close an isolated linear USDT perpetual position using a real taker quote.
+    """Close (fully or partially) an isolated USDT perp using multi-level 10%-per-level taker quotes.
 
-    Returns (returned_cash_usdt, event). Enforces:
-    - quote side matches closing side (sell/bid for long, buy/ask for short)
-    - book_version not reused
-    - 10% orderbook depth cap check
-    - taker fee + 0.05% extra one-way cost
-    - non-negative returned cash (isolated margin floor at 0)
+    Does NOT reject exits on 5s quote age (records quote_age_seconds instead).
+    If total 10% capacity across levels < pos.contracts, closes the fillable portion and
+    mutates `pos` pro-rata so the remaining contracts stay open for the next quote.
     """
     if pos.liquidated:
         raise ValueError(f"position already liquidated: {pos.inst_id}")
@@ -399,27 +498,64 @@ def close_isolated_perp_position(
     if quote.book_version in used_book_versions:
         raise ValueError(f"book_version already consumed: {quote.book_version}")
 
-    depth_cap = quote.available_contracts * Decimal("0.10")
-    if pos.contracts > depth_cap:
+    levels = quote.levels if quote.levels else ((quote.price, quote.available_contracts),)
+    remaining_to_close = pos.contracts
+    notional_total = Decimal("0")
+    closed_contracts = Decimal("0")
+    levels_used = 0
+    for lvl_price, lvl_qty in levels:
+        if remaining_to_close <= Decimal("0"):
+            break
+        if lvl_price <= Decimal("0") or lvl_qty <= Decimal("0"):
+            continue
+        cap = floor_to_step(lvl_qty * Decimal("0.10"), lot_sz)
+        if cap <= Decimal("0"):
+            continue
+        take = floor_to_step(min(remaining_to_close, cap), lot_sz)
+        if take <= Decimal("0"):
+            continue
+        notional_total += take * pos.contract_value * pos.contract_multiplier * lvl_price
+        closed_contracts += take
+        remaining_to_close -= take
+        levels_used += 1
+
+    if closed_contracts <= Decimal("0"):
         raise ValueError(
-            f"close contracts {pos.contracts} exceed 10% depth cap {depth_cap} on {quote.inst_id}"
+            f"zero fillable close contracts on {quote.inst_id} under 10% multi-level cap"
         )
 
     used_book_versions.add(quote.book_version)
-    notional = pos.contracts * pos.contract_value * pos.contract_multiplier * quote.price
+    frac = closed_contracts / pos.contracts
+    vwap = notional_total / (closed_contracts * pos.contract_value * pos.contract_multiplier)
     taker_rate = TAKER_FEES[pos.trade_exchange]
-    close_fee = notional * taker_rate
-    close_extra = notional * EXTRA_ONE_WAY_COST_RATE
+    close_fee = notional_total * taker_rate
+    close_extra = notional_total * EXTRA_ONE_WAY_COST_RATE
 
-    # Equity at execution price includes isolated margin + realized funding + realized PnL
-    price_diff = quote.price - pos.entry_price
+    # Pro-rata slice of isolated margin, entry fees, and realized funding for the closed portion
+    margin_slice = pos.isolated_margin_usdt * frac
+    entry_fee_slice = pos.entry_fee_usdt * frac
+    entry_extra_slice = pos.entry_extra_cost_usdt * frac
+    funding_slice = pos.realized_funding_usdt * frac
+
+    price_diff = vwap - pos.entry_price
     signed_diff = price_diff if pos.direction == "long" else -price_diff
-    gross_pnl = pos.contracts * pos.contract_value * pos.contract_multiplier * signed_diff
-    raw_return = pos.isolated_margin_usdt + pos.realized_funding_usdt + gross_pnl - close_fee - close_extra
+    gross_pnl = closed_contracts * pos.contract_value * pos.contract_multiplier * signed_diff
+    raw_return = margin_slice + funding_slice + gross_pnl - close_fee - close_extra
     returned_cash = max(Decimal("0"), raw_return)
+    net_pnl = returned_cash - margin_slice - entry_fee_slice - entry_extra_slice
 
-    net_pnl = returned_cash - pos.isolated_margin_usdt - pos.entry_fee_usdt - pos.entry_extra_cost_usdt
-    tier = select_position_tier(tiers, pos.contracts) if tiers else None
+    tier = select_position_tier(tiers, closed_contracts) if tiers else None
+    remaining_contracts = pos.contracts - closed_contracts
+    partial_close = remaining_contracts > Decimal("0")
+    if partial_close:
+        pos.contracts = remaining_contracts
+        pos.isolated_margin_usdt -= margin_slice
+        pos.entry_fee_usdt -= entry_fee_slice
+        pos.entry_extra_cost_usdt -= entry_extra_slice
+        pos.realized_funding_usdt -= funding_slice
+
+    ref_ts = _d(decision_ts) if decision_ts is not None else quote.received_ts
+    quote_age_s = ref_ts - quote.exchange_ts
 
     event = {
         "event_type": "PERP_CLOSE",
@@ -428,12 +564,16 @@ def close_isolated_perp_position(
         "rule_2_2_proxy": pos.trade_exchange != "okx_usdt_perp",
         "inst_id": pos.inst_id,
         "direction": pos.direction,
-        "contracts": str(pos.contracts),
+        "contracts": str(closed_contracts),
+        "closed_contracts": str(closed_contracts),
+        "remaining_contracts": str(remaining_contracts),
+        "partial_close": partial_close,
+        "levels_used": levels_used,
         "entry_price": str(pos.entry_price),
-        "exit_price": str(quote.price),
-        "notional_usdt": str(notional),
+        "exit_price": str(vwap),
+        "notional_usdt": str(notional_total),
         "gross_pnl_usdt": str(gross_pnl),
-        "realized_funding_usdt": str(pos.realized_funding_usdt),
+        "realized_funding_usdt": str(funding_slice),
         "close_fee_rate": str(taker_rate),
         "close_fee_usdt": str(close_fee),
         "close_extra_cost_rate": str(EXTRA_ONE_WAY_COST_RATE),
@@ -444,6 +584,7 @@ def close_isolated_perp_position(
         "book_version": quote.book_version,
         "exchange_ts": str(quote.exchange_ts),
         "received_ts": str(quote.received_ts),
+        "quote_age_seconds": str(quote_age_s),
     }
     return returned_cash, event
 
@@ -455,11 +596,12 @@ def fetch_okx_perp_bundle(
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     http_get: HttpGetJson = default_http_get_json,
 ) -> dict[str, Any]:
-    """Fetch live OKX perpetual spec, position tiers, mark price, funding rate, and top-of-book."""
+    """Fetch live OKX perpetual spec, position tiers, mark price, funding rate + realized history, and 5-level book."""
     spec_p = http_get(f"{OKX_INSTRUMENTS_URL}?{urllib.parse.urlencode({'instType': 'SWAP', 'instId': inst_id})}", timeout)
     tiers_p = http_get(f"{OKX_POSITION_TIERS_URL}?{urllib.parse.urlencode({'instType': 'SWAP', 'tdMode': 'isolated', 'uly': uly})}", timeout)
     mark_p = http_get(f"{OKX_MARK_PRICE_URL}?{urllib.parse.urlencode({'instType': 'SWAP', 'instId': inst_id})}", timeout)
     fund_p = http_get(f"{OKX_FUNDING_RATE_URL}?{urllib.parse.urlencode({'instId': inst_id})}", timeout)
+    fund_hist_p = http_get(f"{OKX_FUNDING_RATE_HISTORY_URL}?{urllib.parse.urlencode({'instId': inst_id, 'limit': '20'})}", timeout)
     book_p = http_get(f"{OKX_BOOKS_URL}?{urllib.parse.urlencode({'instId': inst_id, 'sz': '5'})}", timeout)
     recv = _now_decimal()
     mark_px, mark_ts = parse_okx_mark_price(mark_p)
@@ -469,6 +611,7 @@ def fetch_okx_perp_bundle(
         "mark_price": mark_px,
         "mark_ts": mark_ts,
         "funding": parse_okx_funding_rate(fund_p),
+        "funding_history": parse_okx_funding_rate_history(fund_hist_p),
         "buy_quote": parse_okx_perp_book(book_p, inst_id=inst_id, side="buy", received_ts=recv),
         "sell_quote": parse_okx_perp_book(book_p, inst_id=inst_id, side="sell", received_ts=recv),
     }
