@@ -37,7 +37,7 @@ def tickers(v):
             rows=[(x["contract"],x["last"],x["change_percentage"],x.get("volume_24h_quote") or x.get("volume_24h_usd") or 0) for x in raw]
         for sym,price,ret,vol in rows:
             try:
-                if n(price)>0 and n(vol)>0:out[sym]=dict(last=n(price),move=n(ret),turnover=n(vol))
+                if n(price)>0 and n(vol)>0:out[sym.upper()]=dict(last=n(price),move=n(ret),turnover=n(vol))
             except Exception:pass
         top=sorted(out,key=lambda s:out[s]["turnover"],reverse=True)[:50]
         hot=sorted(top,key=lambda s:abs(out[s]["move"]),reverse=True)[:8]
@@ -53,11 +53,12 @@ for v in dom:
 # Rank broad liquidity-filtered cross-market last-price gaps only as a shortlist.
 candidates=[]
 for s,vs in common.items():
+    if s=="WAVES":continue # publicly confirmed delisting/blocked Upbit deposit; no actual transferable route
     if len(vs)>=2:
         p=[x["last"] for x in vs.values()]
         if sum(x["turnover"]>=D(10000000) for x in vs.values())>=2:candidates.append((max(p)/min(p)-1,s))
 candidates.sort(reverse=True)
-selected={s for _,s in candidates[:8]}
+selected={s for _,s in candidates[:12]}
 # No symbol list or venue bias: include the most volatile among each venue's liquid top 50.
 for v in dom:
     m=allm[v];top=sorted(m,key=lambda s:m[s]["turnover"],reverse=True)[:50];selected.update(sorted(top,key=lambda s:abs(m[s]["move"]),reverse=True)[:2])
@@ -73,7 +74,7 @@ def book(v,s):
         asks=[(n(y["ask_price"]),n(y["ask_size"])) for y in x["orderbook_units"]];bids=[(n(y["bid_price"]),n(y["bid_size"])) for y in x["orderbook_units"]]
     else:
         if v=="DigitalX":assert raw["success"];x=raw["data"]
-        else:assert raw["result"]=="success" and raw["target_currency"]==s;x=raw
+        else:assert raw["result"]=="success" and raw["target_currency"].upper()==s;x=raw
         ts=n(x["timestamp"])/1000;asks=[(n(y["price"]),n(y["qty"])) for y in x["asks"]];bids=[(n(y["price"]),n(y["qty"])) for y in x["bids"]]
     assert asks and bids and asks[0][0]>=bids[0][0] and D(0)<=n(at)-ts<=D(5)
     return dict(v=v,s=s,asks=asks,bids=bids,at=at,ts=ts,hash=h,lat=at-t)

@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Read public spot and derivatives universes and executable depth
+      - name: Rescan all symbols with normalized identifiers and delisting filter
         working-directory: chatgpt_aurora/main_round
         run: python dot_opportunity_universe_research.py
       - uses: actions/upload-artifact@v4
