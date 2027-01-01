@@ -39,7 +39,9 @@ class OKXPortfolio(PortfolioMigration):
         from dot_active_pilot_policy import policy_enabled
         return policy_enabled({"host_activation":self.pilot_activation})
     def _engine(self,b):
-        e=OKXIsolated(b,fixture_mode=self.fixture_mode);e.tracker=Schedule()
+        from dot_active_pilot_policy import risk_profile
+        cap=risk_profile(self.pilot_activation["pilot"]).leverage if self.pilot_enabled else D(2)
+        e=OKXIsolated(b,fixture_mode=self.fixture_mode,self_leverage_cap=cap);e.tracker=Schedule()
         e.pilot=dict(signals={},latest=None,buy=None,transfer=None,arrival=False,opens=[],last_exit=None,exit_pending=None,spot_pos=None,samples=[],observations={})
         return e
     def _after_legacy_prefix(self,e,rows):
@@ -71,8 +73,8 @@ class OKXPortfolio(PortfolioMigration):
     def _extension(self,b,e,pending,final,slots,obligations,uid,cmd,p,at):
         if not self.pilot_enabled:return super()._extension(b,e,pending,final,slots,obligations,uid,cmd,p,at)
         from dot_active_pilot_signal import ID,signal_id,MAX_SIGNAL,read as read_pilot
-        from dot_active_pilot_policy import validate_pilot,baseline_and_limits,spot_exposed,opening_allowed,LEVERAGE,spot_exit_reason,futures_exit_reason
-        a=e.pilot;cfg=self.pilot_activation["pilot"];validate_pilot(cfg,at)
+        from dot_active_pilot_policy import validate_pilot,baseline_and_limits,spot_exposed,opening_allowed,risk_profile,spot_exit_reason,futures_exit_reason
+        a=e.pilot;cfg=self.pilot_activation["pilot"];validate_pilot(cfg,at);profile=risk_profile(cfg)
         require(at>=timestamp(self.pilot_activation["effective_at"]),"pilot before approved effective time")
         if cmd=="portfolio_pilot_signal":
             require(self.window.starts<=at<self.window.ends,"signal outside round")
@@ -85,12 +87,12 @@ class OKXPortfolio(PortfolioMigration):
         # Guard economic pilot operations while preserving risk/funding/FX.
         new_risk=cmd in ("portfolio_buy_usdt","portfolio_transfer","portfolio_open") or (cmd=="portfolio_spot_fill" and p.get("side")=="buy")
         if new_risk:
-            lim=baseline_and_limits(a["samples"],at,self.window.starts)
+            lim=baseline_and_limits(a["samples"],at,self.window.starts,profile)
             require(lim["ready"] and not pending and not obligations and not spot_exposed(state(b)["balances"]),"pilot risk/FX/spot gate")
         if cmd=="portfolio_spot_fill" and p.get("side")=="buy":
             sig=a["latest"];require(a["arrival"] and not a["spot_pos"] and not e.pos and sig and sig["product"]=="spot" and sig["side"]==1
                 and p["reason"]=="pilot-spot:"+sig["id"] and uid=="pilot-spot-open:"+sig["id"],"unapproved or mixed pilot spot entry")
-            require(timestamp(sig["observed"])<=timestamp(p["signal"])<=at<=timestamp(sig["cutoff"])+MAX_SIGNAL and opening_allowed(a["opens"],a["last_exit"],at),"stale pilot spot signal or cooldown")
+            require(timestamp(sig["observed"])<=timestamp(p["signal"])<=at<=timestamp(sig["cutoff"])+MAX_SIGNAL and opening_allowed(a["opens"],a["last_exit"],at,profile),"stale pilot spot signal or cooldown")
             q=spot_book(self.archive,p["book"],timestamp(p["signal"]),at)
             require(q.symbol==sig["symbol"].removeprefix("KRW-")+"/KRW","wrong pilot spot leader")
         if cmd=="portfolio_spot_fill" and p.get("side")=="sell" and a["spot_pos"]:
@@ -98,14 +100,18 @@ class OKXPortfolio(PortfolioMigration):
             q=spot_book(self.archive,p["book"],timestamp(p["signal"]),at)
             require(q.symbol==a["spot_pos"]["market"].removeprefix("KRW-")+"/KRW","wrong pilot spot exit")
             require(dec(p["qty"])<=dec(a["spot_pos"]["qty"]),"pilot spot oversell")
-            lim=baseline_and_limits(a["samples"],at,self.window.starts)
-            expect=spot_exit_reason(a,normalize(a["spot_pos"]),q.bids[0][0],at,self.window.ends,lim,b.balance("upbit","KRW"),e._wallet())
+            lim=baseline_and_limits(a["samples"],at,self.window.starts,profile)
+            expect=spot_exit_reason(a,normalize(a["spot_pos"]),q.bids[0][0],at,self.window.ends,lim,b.balance("upbit","KRW"),e._wallet(),profile)
             require(expect and expect==p["reason"],"pilot spot exit trigger not substantiated")
         if cmd=="portfolio_reduce" and e.pos:
             mp,_=mark(self.archive.read(p["mark"]),M,at)
-            lim=baseline_and_limits(a["samples"],at,self.window.starts)
-            expect=futures_exit_reason(a,normalize(e.pos),mp,at,self.window.ends,lim,b.balance("upbit","KRW"),e._wallet())
+            lim=baseline_and_limits(a["samples"],at,self.window.starts,profile)
+            expect=futures_exit_reason(a,normalize(e.pos),mp,at,self.window.ends,lim,b.balance("upbit","KRW"),e._wallet(),profile)
             require(expect and expect==p["reason"],"pilot futures exit trigger not substantiated")
+        if cmd in ("portfolio_buy_usdt","portfolio_transfer") and profile.id=="target100-v2":
+            from dot_upbit_route_status import read
+            checked=read(self.root/"pilot_candles",p.get("withdrawal_status"),at)
+            if cmd=="portfolio_transfer" and a["buy"]:require(checked["requested"]>=timestamp(normalize(a["buy"]["at"])),"withdrawal proof precedes collateral purchase")
         if cmd=="portfolio_buy_usdt":
             validate_pilot(cfg,at,route_current=True)
             require(uid=="pilot-capital-buy" and a["buy"] is None and not e.pos and not b.pending and b.balance("binance","USDT")==ZERO,"duplicate or mixed collateral purchase")
@@ -118,19 +124,19 @@ class OKXPortfolio(PortfolioMigration):
         if cmd=="portfolio_open":
             sig=a["latest"];require(a["arrival"] and sig and p["reason"]=="pilot:"+sig["id"] and uid=="pilot-open:"+sig["id"],"entry not tied to current pilot signal")
             require(sig["strategy"]==ID and sig["product"]=="linear" and sig["symbol"]==M and sig["side"] in (-1,1) and p["side"]==sig["side"] and timestamp(sig["observed"])<=timestamp(p["signal"])<=at<=timestamp(sig["cutoff"])+MAX_SIGNAL,"stale, opposite, or invalid pilot signal")
-            require(dec(p["leverage"])<=LEVERAGE and opening_allowed(a["opens"],a["last_exit"],at),"pilot leverage/cooldown/daily entry cap")
+            require(dec(p["leverage"])<=profile.leverage and opening_allowed(a["opens"],a["last_exit"],at,profile),"pilot leverage/cooldown/daily entry cap")
         out=super()._extension(b,e,pending,final,slots,obligations,uid,cmd,p,at)
         if cmd=="portfolio_buy_usdt":
-            gross=dec(out["gross_krw"])+dec(out["cost_krw"]);require(gross<=lim["margin_cap"],"pilot collateral exceeds approved 30%/1.5m cap")
+            gross=dec(out["gross_krw"])+dec(out["cost_krw"]);require(gross<=lim["margin_cap"],"pilot collateral exceeds approved profile cap")
             a["buy"]=dict(id=uid,at=at,total_krw=gross)
         elif cmd=="portfolio_transfer":a["transfer"]=dict(id=uid,arrival=out["transfer"]["arrival"])
         elif cmd=="portfolio_arrival":a["arrival"]=True
         elif cmd=="portfolio_open":
             f=out["fill"];notional=max(dec(f["notional"]),dec(f["qty"])*dec(f["mark"]))
-            require(notional*lim["fx"]<=lim["notional_cap"],"pilot exposure exceeds approved 60%/3m cap")
+            require(notional*lim["fx"]<=lim["notional_cap"],"pilot exposure exceeds approved profile cap")
             a["opens"].append(at.isoformat())
         elif cmd=="portfolio_spot_fill" and p["side"]=="buy":
-            gross=dec(out["gross_krw"]);cost=dec(out["cost_krw"]);require(gross+cost<=lim["spot_cap"],"pilot spot allocation exceeds 40%/2m cap")
+            gross=dec(out["gross_krw"]);cost=dec(out["cost_krw"]);require(gross+cost<=lim["spot_cap"],"pilot spot allocation exceeds approved profile cap")
             qty=dec(p["qty"],positive=True)
             a["spot_pos"]=dict(market=a["latest"]["symbol"],qty=qty,entry=gross/qty,opened=at,exit_pending=None)
             a["opens"].append(at.isoformat())
@@ -154,13 +160,13 @@ class OKXPortfolio(PortfolioMigration):
         return out
     def status(self,at):
         if not self.pilot_enabled:return super().status(at)
-        from dot_active_pilot_policy import baseline_and_limits
+        from dot_active_pilot_policy import baseline_and_limits,risk_profile
         with self.lease():
-            b,e,pending,final,ids,rows=self._replay()
+            b,e,pending,final,ids,rows=self._runtime_replay()
             due=[(kind,slot) for kind,slot in self._legacy().due(at) if (kind,slot) not in self._slots]
             return dict(head=rows[-1]["hash"],state=self._state(b,e,pending,final),due=due,
                         obligations=dict(self._obligations),ids=set(ids),slots=set(self._slots),
-                        pilot_limits=baseline_and_limits(e.pilot["samples"],at,self.window.starts))
+                        pilot_limits=baseline_and_limits(e.pilot["samples"],at,self.window.starts,risk_profile(self.pilot_activation["pilot"])))
     def _apply(self,b,e,pending,final,uid,command,p,at):
         # Generic economic/FX/transfer commands share existing, verified cash
         # logic. No branch may fall back to a Binance quote/mark/tier parser.

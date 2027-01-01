@@ -1,0 +1,73 @@
+{
+  "actual_transition_proofs": {
+    "combined_commit": "cf06ba2286125d9c80188d0898ff12d1e91b3858",
+    "combined_run": 53122671707,
+    "fallback_commit": "7c233df93e5fc1ee7738974db6d1ee2a48208ced",
+    "fallback_run": 53122677343,
+    "readback_run": 53129126290
+  },
+  "host_route_only": {
+    "binance_checked_at": "2027-01-01T20:12:00+09:00",
+    "final_approval": false,
+    "host_message": "Sentinel_c09f5c801e108191b51c38e72e2929ba",
+    "route_valid_until": "2027-01-02T10:00:00+09:00"
+  },
+  "official_main_unchanged": true,
+  "parent_review_commit": "d763d99c610495243872a248db3313ecff8695b2",
+  "previous_actual_rehearsal_replayed": {
+    "commit": "a18aa93137b6112150d5b1491ed1f0bad7a18bc1",
+    "files": 789,
+    "head": "307a7bd14a5a78f20db3d9fbeee1db9046b1f80d0239e88f215aa34a7ce83495",
+    "prefix_exact": true,
+    "rows": 35,
+    "run": 53121617006
+  },
+  "proposed_profile": "target100-v2",
+  "status": "STAGED_NOT_APPROVED",
+  "synthetic_saturated_benchmark": {
+    "capture_fixture_latency_s": 0.075,
+    "checkpoint_copy_replay_concurrent": true,
+    "entry_quote_lag_s": 0.095821,
+    "errors": [],
+    "final_rows": 1132,
+    "initial_rows": 1122,
+    "max_pilot_wall_s": 0.46101161199999297,
+    "max_slot_wall_s": 0.43120696200003295,
+    "max_worker_wall_s": 0.6278192620000027,
+    "note": "Fixture network, not actual exchange latency; deadline measured against actual wall-clock and simulated round dates.",
+    "signal_rows": 604,
+    "slot_lag_s": 0.360833,
+    "workers": [
+      "slot",
+      "risk",
+      "fx",
+      "funding",
+      "spot",
+      "pilot"
+    ]
+  },
+  "tests": {
+    "fixture_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90",
+    "self_passed": 483,
+    "self_total": 483,
+    "v4_passed": 15,
+    "v4_total": 15
+  },
+  "upbit_public_route": {
+    "actual_browser_success_run": 53131351146,
+    "failed_direct_row_run": 53131233003,
+    "fresh_before_buy_and_transfer": true,
+    "raw_sha256": "463392bd77f423411de4f4cb3a746ae51f4b7f3e71f58232f1b067961de8cfeb",
+    "row": [
+      "입출금",
+      "USDT",
+      "Tron",
+      "정상",
+      "89375740",
+      "0분전",
+      "-"
+    ],
+    "source": "https://www.upbit.com/service_center/wallet_status",
+    "status_received_kst": "2027-01-01T20:22:15.504912+09:00"
+  }
+}

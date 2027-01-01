@@ -19,8 +19,8 @@ class SpotBridge:
         self.p=p;self.journal=p.j;self.window=p.window;self.archive=p.archive
     def _locked(self):return self.p.lease()
     def _rebuild(self,head=None):
-        b,e,pending,final,ids,rows=self.p._replay(head)
-        return b,ids,set(self.p._slots),pending,rows
+        b,e,pending,final,ids,rows=self.p._runtime_replay(head)
+        return b,ids,set(self.p._slots),pending,list(rows)
     def replay(self,head=None):return self.p.replay(head)
     def fill(self,id,*,execution,books,fx,quantity,side,signal,observed,reason,expected_head=None,valuation_policy=None,risk_reduction=False):
         require(execution in books and fx is None,"same domestic execution/FX invariant")
@@ -55,11 +55,12 @@ class PortfolioSpotStrategy(Strategy):
                 require(r,"holding lacks original spot entry evidence")
                 d=r["data"];pos=dict(market="KRW-"+a,qty=qty,entry=dec(d["gross"])/dec(d["quantity"]),opened=timestamp(r["at"]),buy_sequence=r["sequence"])
             return dict(head=rows[-1]["hash"],pos=pos,cash=b.balance("upbit","KRW"),ids=ids,slots=slots)
-    def verify_intents(self,head):
+    def verify_intents(self,head,*,runtime=False):
         # Original prefix is validated separately by original pinned verifier
         # before migration; the combined economic replay checks each new event.
         with self.r._locked():
-            _,_,_,_,rows=self.r._rebuild(head)
+            if runtime:_,_,_,_,rows=self.r._rebuild(head)
+            else:rows=list(self.r.p._replay(head)[-1])
         states={};buys={};last=None
         for r in rows:
             p=r["body"]["payload"];o=p.get("output",{});cmd=p["command"]
@@ -124,4 +125,5 @@ class PortfolioSpotStrategy(Strategy):
             else:
                 d=exits.get(h);require(k=="durable-exit" and d and i["side"]=="sell" and d["market"]=="KRW-"+e["symbol"].split("/")[0] and timestamp(i["signal"])>=timestamp(d["signal"]) and i.get("risk_reduction"),"spot exit evidence mismatch")
             n+=1
-        self.r.replay(head);return dict(decisions=len(intents),exit_intents=len(exits),fills=n,score_eligible=False)
+        if not runtime:self.r.replay(head)
+        return dict(decisions=len(intents),exit_intents=len(exits),fills=n,score_eligible=False)

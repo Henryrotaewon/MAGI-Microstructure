@@ -240,14 +240,22 @@ class CandidateJournal:
             rows.append(row); previous=row["hash"]; last=at
         return rows
 
-    def append(self, at, kind, payload):
+    def append(self, at, kind, payload, *, verified=None):
         at=aware(at)
         require(kind in ("trade","snapshot","correction","strategy_change","transfer","funding","liquidation"), "invalid event kind")
         require(bool(payload), "missing event evidence")
         with self.file_lock.open("a") as lock:
             fcntl.flock(lock,fcntl.LOCK_EX)
             rows=[];prefix=b""
-            if self.path.exists():
+            if verified is not None:
+                # The portfolio's process-local lease protects the economic
+                # state. Still compare the complete persisted byte prefix
+                # under the journal lock; never trust an external head alone.
+                rows,prefix=verified
+                require(self.path.read_bytes()==prefix,"verified journal prefix changed")
+                tail=json.loads(prefix[prefix.rfind(b"\n",0,-1)+1:])
+                require(tail==rows[-1] and tail["body"]["seq"]==len(rows) and tail["body"]["identity"]==self.identity and tail["hash"]==hash_row(tail["body"]),"verified journal tail mismatch")
+            elif self.path.exists():
                 with self.path.open("r",encoding="utf-8") as f:rows=self._read(f)
                 prefix=self.path.read_bytes()
             require(not rows or at>=aware(datetime.fromisoformat(rows[-1]["body"]["at"])), "journal time reversed")

@@ -22,7 +22,8 @@ def tier_for(rows,n):
     require(False,"contract count outside verified OKX tiers")
 def floor_n(n,lot):return (n/lot).to_integral_value(rounding=ROUND_DOWN)*lot
 class OKXIsolated:
-    def __init__(self,b,*,fixture_mode=False):
+    def __init__(self,b,*,fixture_mode=False,self_leverage_cap=MAX_SELF_LEV):
+        self.self_leverage_cap=dec(self_leverage_cap,positive=True);require(self.self_leverage_cap in (D(2),D(3)),"unknown self leverage cap")
         self.b=b;self.fixture_mode=fixture_mode;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False;self.settlement_review=[];self.settlement_evidence=[]
     def _wallet(self):return self.b.balances.get(WALLET,ZERO)
     def _set_cash(self,n):
@@ -43,7 +44,7 @@ class OKXIsolated:
         require(proof and reason,"missing tier/decision evidence");age(at,mark_at);mark=dec(mark,positive=True);lev=dec(lev,positive=True)
         n=floor_n(dec(contracts,positive=True),ct.lot);require(n>=ct.minimum,"minimum contract")
         t,mm,liqfee=self._threshold(ct,rows,n,mark)
-        require(lev<=min(dec(t["max_leverage"]),MAX_SELF_LEV) and lev>=1 and lev==lev.to_integral_value(),"exchange/self leverage limit")
+        require(lev<=min(dec(t["max_leverage"]),self.self_leverage_cap) and lev>=1 and lev==lev.to_integral_value(),"exchange/self leverage limit")
         plan=self.b.depth.plan(q,"buy" if side==1 else "sell",n*ct.face,at,signal)
         notional=plan[2];entry=notional/(n*ct.face);require(max(notional,n*ct.face*mark)<=MAX_SELF_NOTIONAL,"self notional cap")
         margin=max(notional/lev,notional*dec(t["imr"]));cost=notional*(NORMAL+EXTRA)

@@ -12,25 +12,42 @@ CAPTURE_DIRS=("raw","strategy_candles","strategy_intents","exit_intents","fundin
 def file_hash(p):return sha256(Path(p).read_bytes()).hexdigest()
 def eligible(rel,number):
     return rel.name==META or rel.name==f"aurora-candidate-r{number}.jsonl" or (rel.parts[0] in CAPTURE_DIRS and rel.suffix in (".json",".part",".image"))
-def pack(runner,target,expected):
+def pack(runner,target,expected,*,runtime=False):
     require(isinstance(runner,PortfolioMigration),"isolated portfolio runner required")
     target=Path(target);require(target.name.startswith("portfolio-checkpoint-shadow-") and not target.exists(),"fresh isolated checkpoint")
+    # Freeze the exact journal bytes under lease. Content-addressed raw and
+    # immutable intent files can be copied outside it; never block the clock
+    # worker on the growing evidence directory or a whole history replay.
     with runner.lease():
-        _,_,_,_,_,rows=runner._replay(expected)
+        verify=runner._runtime_replay if runtime else runner._replay
+        _,_,_,_,_,rows=verify(expected)
         require(rows[-1]["hash"]==expected,"expected journal head mismatch")
-        target.mkdir();dest=target/"checkpoint";dest.mkdir()
-        files={}
-        for p in sorted(runner.root.rglob("*")):
-            if not p.is_file():continue
-            rel=p.relative_to(runner.root)
-            if not eligible(rel,runner.window.number):continue
-            require(not p.is_symlink(),"checkpoint symlink")
-            q=dest/rel;q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q);files[str(rel)]=file_hash(q)
-        require(META in files and f"aurora-candidate-r{runner.window.number}.jsonl" in files,"missing prefix evidence")
-        m=dict(schema=1,paper_only=True,score_eligible=False,journal_head=expected,source_prefix=runner.meta["anchor"],files=files)
-        if runner.ENGINE!="binance":m["engine"]=runner.ENGINE
-        (target/"manifest.json").write_text(canonical(m))
-        return m
+        journal=runner.j.path.read_bytes()
+        metadata=(runner.root/META).read_bytes()
+    target.mkdir();dest=target/"checkpoint";dest.mkdir()
+    files={}
+    frozen={META:metadata,runner.j.path.name:journal}
+    for name,data in frozen.items():
+        q=dest/name;q.write_bytes(data);files[name]=file_hash(q)
+    for p in sorted(runner.root.rglob("*")):
+        if not p.is_file():continue
+        rel=p.relative_to(runner.root)
+        if str(rel) in frozen or not eligible(rel,runner.window.number) or any(x.startswith(".parts-") for x in rel.parts):continue
+        require(not p.is_symlink(),"checkpoint symlink")
+        q=dest/rel;q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q);files[str(rel)]=file_hash(q)
+    m=dict(schema=1,paper_only=True,score_eligible=False,journal_head=expected,source_prefix=runner.meta["anchor"],files=files)
+    if runner.ENGINE!="binance":m["engine"]=runner.ENGINE
+    (target/"manifest.json").write_text(canonical(m))
+    # For periodic publishing, prove the frozen checkpoint independently
+    # without holding the active writer's lease. This also checks raw files
+    # modified after their original validation before evidence is published.
+    if runtime:
+        from tempfile import TemporaryDirectory
+        from dot_portfolio_spot_bridge import PortfolioSpotStrategy
+        with TemporaryDirectory() as d:
+            checked,_=restore(target,Path(d)/runner.root.name,runner.window,expected,fixture_mode=runner.fixture_mode)
+            PortfolioSpotStrategy(checked).verify_intents(expected)
+    return m
 def restore(src,dst,window,expected,*,fixture_mode=False):
     src,dst=map(Path,(src,dst))
     require(src.name.startswith("portfolio-checkpoint-shadow-") and dst.name==f"aurora-portfolio-shadow-r{window.number}" and not dst.exists(),"isolated fresh restore required")

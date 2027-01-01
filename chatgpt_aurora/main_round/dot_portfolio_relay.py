@@ -56,7 +56,7 @@ class Relay:
                 if k==old.j.path.name:continue
                 require((self.r.root/k).is_file() and (self.r.root/k).read_bytes()==(dst/k).read_bytes(),
                     "prior published proof changed or missing")
-    def publish(self):
+    def publish(self,*,runtime=False):
         self._check_branch();local=githead(self.co);remote=remotehead(self.co,self.branch)
         require(remote in (local,self.remote),"remote changed independently")
         self._clean()
@@ -65,11 +65,11 @@ class Relay:
             self.remote=self.verify()
         else:self.remote=remote
         self._prefix()
-        snap=self.r.replay();head=snap["head"]
-        PortfolioSpotStrategy(self.r).verify_intents(head)
+        head=self.r.runtime_head() if runtime else self.r.replay()["head"]
+        if not runtime:PortfolioSpotStrategy(self.r).verify_intents(head)
         with TemporaryDirectory() as d:
             p=Path(d)/"portfolio-checkpoint-shadow-state"
-            m=pack(self.r,p,head)
+            m=pack(self.r,p,head,runtime=runtime)
             dest=self.co/p.name
             if json.loads((dest/"manifest.json").read_text())==m:return dict(commit=self.verify(),head=head,changed=False)
             shutil.rmtree(dest);shutil.copytree(p,dest)
@@ -78,6 +78,9 @@ class Relay:
         run(self.co,"push","origin","HEAD:refs/heads/"+self.branch,timeout=40)
         self.remote=self.verify()
         return dict(commit=self.remote,head=head,changed=True)
+
+    def publish_runtime(self):
+        return self.publish(runtime=True)
 
 def restore_head(checkout,dst,window,*,fixture_mode=False,branch=None):
     checkout=Path(checkout)

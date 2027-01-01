@@ -59,7 +59,7 @@ class OfficialPortfolioRelay(Relay):
             m=json.loads((self.co/"portfolio-checkpoint-shadow-state"/"manifest.json").read_text())
             # New entry cannot happen while a previous economic row is still
             # uncheckpointed. Risk exit, FX and assessment remain independent.
-            return self.r.replay()["head"]==m["journal_head"]
+            return self.r.runtime_head()==m["journal_head"]
         except (Blocked,ValueError,OSError,subprocess.SubprocessError):return False
 
 def seed(source,root,co,window,gate,*,handoff,source_remote_commit,old_writer_active,clock=now):
@@ -112,7 +112,7 @@ def run_controller(r,relay,seconds):
     errors=[]
     def checkpoint():
         while not sup.stop.is_set():
-            try:relay.publish()
+            try:getattr(relay,"publish_runtime",relay.publish)()
             except Exception as e:errors.append(type(e).__name__+":"+str(e))
             sup.stop.wait(10)
     workers=[threading.Thread(target=sup._loop,args=(n,f,i),daemon=True) for n,f,i in

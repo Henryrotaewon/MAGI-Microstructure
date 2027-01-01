@@ -11,7 +11,7 @@ from datetime import timedelta,datetime
 from readiness_v2 import common_fee,aware
 from dot_public_capture import book as spot_book
 from durable_spot import state,normalize,timestamp
-from readiness_v2 import CandidateJournal
+from readiness_v2 import CandidateJournal,canonical,hash_row
 from dot_spot_runtime import CapturedSpot
 from dot_binance_shadow_journal import DerivativeShadow,KINDS
 from dot_binance_derivative_ledger import IsolatedBTC
@@ -51,6 +51,9 @@ class PortfolioMigration(DerivativeShadow):
         require(self.meta.get("engine","binance")==self.ENGINE,"wrong derivative engine; venue cannot change within portfolio")
         self.archive=Archive(self.root/"raw")
         self.j=CandidateJournal(self.root/f"aurora-candidate-r{window.number}.jsonl",window)
+        self._runtime_cache=None
+        self.runtime_clock=None
+        self._meta_bytes=(self.root/META).read_bytes()
     def _after_legacy_prefix(self,e,rows):
         pass
     def _engine(self,b):
@@ -118,8 +121,11 @@ class PortfolioMigration(DerivativeShadow):
         require(cmd.startswith("portfolio_") and cmd.removeprefix("portfolio_") in KINDS and cmd!="portfolio_genesis","unsupported extension")
         return KINDS[cmd.removeprefix("portfolio_")]
     def _replay(self,expected=None):
+        self._runtime_cache=None
+        require((self.root/META).read_bytes()==self._meta_bytes,"migration metadata changed")
         rows=self.j.replay(expected_head=expected);n=self.meta["prefix_rows"]
         raw=self.j.path.read_bytes()
+        require(raw==b"".join((canonical(row)+"\n").encode("utf-8") for row in rows),"journal changed during full verification")
         require(len(rows)>=n and sha256(raw[:self.meta["prefix_bytes"]]).hexdigest()==self.meta["prefix_sha256"] and rows[n-1]["hash"]==self.meta["anchor"],"original prefix altered")
         for rel,h in self.meta.get("prefix_files",{}).items():
             path=self.root/rel;require(path.is_file() and sha256(path.read_bytes()).hexdigest()==h,"legacy evidence altered or missing")
@@ -154,28 +160,66 @@ class PortfolioMigration(DerivativeShadow):
                 out=self._extension(b,e,pending,final,slots,obligations,uid,cmd,p["inputs"],at)
             require(normalize(out)==p["output"],"extension replay discrepancy");ids.add(uid)
         self._slots=slots;self._obligations=obligations
-        return b,e,pending,final,ids,rows
+        result=(b,e,pending,final,ids,rows)
+        self._runtime_cache=(raw,result,slots,obligations)
+        return result
+
+    def _runtime_replay(self,expected=None):
+        """Lease held. Cache only an economically verified journal prefix.
+        A different writer's appended tail gets a full independent replay;
+        any rewrite or rollback is rejected. No serialized cache survives restart.
+        Public replay(), restore(), and final audit still verify everything.
+        """
+        require((self.root/META).read_bytes()==self._meta_bytes,"migration metadata changed")
+        c=self._runtime_cache
+        if c is not None:
+            raw=self.j.path.read_bytes()
+            require(raw.startswith(c[0]),"verified journal prefix changed")
+            if raw==c[0]:
+                result=c[1];rows=result[-1]
+                require(expected is None or rows[-1]["hash"]==expected,"journal anchor mismatch")
+                self._slots=c[2];self._obligations=c[3]
+                return result
+        return self._replay(expected)
+
+    def runtime_head(self):
+        with self.lease():
+            return self._runtime_replay()[-1][-1]["hash"]
+
     def submit(self,uid,command,inputs,at,expected=None):
         # CandidateJournal serializes body timestamps in the round timezone.
         # Use the same representation for every output, even if workers use UTC.
         at=aware(at).astimezone(self.window.starts.tzinfo)
         p=normalize(inputs)
         with self.lease():
-            b,e,pending,final,ids,rows=self._replay(expected)
+            b,e,pending,final,ids,rows=self._runtime_replay(expected)
+            prefix=self._runtime_cache[0]
+            # Measure actual order/assessment time after acquiring the
+            # writer lease, not the earlier caller's pre-lock timestamp.
+            if self.runtime_clock is not None:at=max(at,aware(self.runtime_clock()).astimezone(self.window.starts.tzinfo))
             started=len(rows)>self.meta["prefix_rows"]
             require(uid not in ids and (not started)==(command=="portfolio_attach"),"invalid extension")
+            # Mutations may fail after touching economic objects. Drop the
+            # cache before applying; only a durable successful append renews it.
+            self._runtime_cache=None
             if command=="portfolio_attach":
                 require(p=={"source_head":self.meta["anchor"],"mode":"PAPER_CANDIDATE_ONLY"},"invalid source anchor")
                 kind="strategy_change";out=self._state(b,e,pending,final)
             else:
                 kind=self._kind(command);out=self._extension(b,e,pending,final,self._slots,self._obligations,uid,command,p,at)
-            out=normalize(out);h=self.j.append(at,kind,dict(id=uid,command=command,inputs=p,output=out,score_eligible=False))
-            return out,h
+            out=normalize(out);payload=dict(id=uid,command=command,inputs=p,output=out,score_eligible=False)
+            body=dict(seq=len(rows)+1,previous=rows[-1]["hash"],identity=self.j.identity,at=at.isoformat(),kind=kind,payload=payload)
+            row=dict(body=body,hash=hash_row(body))
+            h=self.j.append(at,kind,payload,verified=(rows,prefix))
+            require(h==row["hash"],"cached append identity mismatch")
+            ids.add(uid);rows.append(row)
+            self._runtime_cache=(prefix+(canonical(row)+"\n").encode("utf-8"),(b,e,pending,final,ids,rows),self._slots,self._obligations)
+            return normalize(out),h
 
 
     def status(self,at):
         with self.lease():
-            b,e,pending,final,ids,rows=self._replay()
+            b,e,pending,final,ids,rows=self._runtime_replay()
             due=[(kind,slot) for kind,slot in self._legacy().due(at) if (kind,slot) not in self._slots]
             return dict(head=rows[-1]["hash"],state=self._state(b,e,pending,final),due=due,
                         obligations=dict(self._obligations),ids=set(ids),slots=set(self._slots))
