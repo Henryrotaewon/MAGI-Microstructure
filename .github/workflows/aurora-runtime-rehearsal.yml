@@ -1,5 +1,8 @@
 name: Aurora candidate hosted portfolio PAPER rehearsal
 on:
+  push:
+    branches: [aurora-portfolio-rehearsal-20270101]
+    paths: ['.github/workflows/aurora-runtime-rehearsal.yml']
   workflow_dispatch:
 permissions:
   contents: write
