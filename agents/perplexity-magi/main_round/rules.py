@@ -120,7 +120,81 @@ KNOWN_USDT_TRC20_WITHDRAWAL_FEES: dict[str, Decimal] = {
     "binance": Decimal("2"),
     "okx": Decimal("2"),
 }
+
+# Verified via official exchange web pages on 2027-01-01 09:09 KST
+# (organizer confirmed official web verification counts when API is unavailable).
+OFFICIAL_FEE_CHECKED_AT_KST = "2027-01-01T09:09:00+09:00"
+OFFICIAL_FEE_SOURCE_URLS: dict[str, str] = {
+    "upbit_krw": "https://www.upbit.com/service_center/fees?tab=dtw_fees",
+    "binance": "https://www.binance.com/en/fee/cryptoFee",
+}
+KNOWN_USDT_NETWORK_RULES: dict[tuple[str, str], dict[str, Decimal | str]] = {
+    ("upbit_krw", "TRC20"): {"fee": Decimal("0"), "min_withdraw": Decimal("0.000001"), "min_deposit": Decimal("3.0"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("upbit_krw", "APTOS"): {"fee": Decimal("0.1"), "min_withdraw": Decimal("0.000001"), "min_deposit": Decimal("3.0"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("upbit_krw", "KAIA"): {"fee": Decimal("0.1"), "min_withdraw": Decimal("0.000001"), "min_deposit": Decimal("3.0"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("upbit_krw", "ERC20"): {"fee": Decimal("4.0"), "min_withdraw": Decimal("0.000001"), "min_deposit": Decimal("3.0"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("binance", "TRC20"): {"fee": Decimal("2"), "min_withdraw": Decimal("5"), "min_deposit": Decimal("0.01"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("binance", "KAIA"): {"fee": Decimal("0.02"), "min_withdraw": Decimal("5"), "min_deposit": Decimal("0.000001"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("binance", "APTOS"): {"fee": Decimal("0.1"), "min_withdraw": Decimal("3"), "min_deposit": Decimal("0.00001"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("binance", "ERC20"): {"fee": Decimal("0.7"), "min_withdraw": Decimal("5"), "min_deposit": Decimal("0.001"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+}
+KNOWN_TRX_NETWORK_RULES: dict[tuple[str, str], dict[str, Decimal | str]] = {
+    ("upbit_krw", "TRC20"): {"fee": Decimal("0.9"), "min_withdraw": Decimal("0.9"), "min_deposit": Decimal("50.0"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+    ("binance", "TRC20"): {"fee": Decimal("3"), "min_withdraw": Decimal("20"), "min_deposit": Decimal("0.99"), "checked_at_kst": OFFICIAL_FEE_CHECKED_AT_KST},
+}
 DEFAULT_MAINTENANCE_MARGIN_RATE = Decimal("0.025")  # 2.5% of mark-price notional, no deduction (2026-12-30 16:26 ruling)
+
+
+def _normalize_network(network: str) -> str:
+    n = network.strip().upper().replace("-", "").replace(" ", "")
+    if n in ("TRON", "TRC20", "TRON(TRC20)"):
+        return "TRC20"
+    if n in ("ETHEREUM", "ERC20", "ETHEREUM(ERC20)"):
+        return "ERC20"
+    return n
+
+
+def validate_transfer_route(
+    from_exchange: str,
+    to_exchange: str,
+    asset: str,
+    network: str,
+    amount: Decimal | int | str | float,
+) -> dict[str, object]:
+    """Validate bidirectional network support, min withdraw/deposit, and official fee."""
+    src = from_exchange.lower()
+    dst = to_exchange.lower()
+    sym = asset.upper()
+    net = _normalize_network(network)
+    amt = Decimal(str(amount))
+    table = KNOWN_USDT_NETWORK_RULES if sym == "USDT" else KNOWN_TRX_NETWORK_RULES if sym == "TRX" else {}
+    src_rule = table.get((src, net))
+    dst_rule = table.get((dst, net))
+    if src_rule is None or dst_rule is None:
+        raise ValueError(f"unsupported transfer route: {src}->{dst} {sym} on {net}")
+    fee = Decimal(str(src_rule["fee"]))
+    min_w = Decimal(str(src_rule["min_withdraw"]))
+    min_d = Decimal(str(dst_rule["min_deposit"]))
+    if amt < min_w:
+        raise ValueError(f"amount {amt} below min_withdraw {min_w} for {src} {sym} {net}")
+    net_received = amt - fee
+    if net_received <= Decimal("0"):
+        raise ValueError(f"amount {amt} does not exceed withdrawal fee {fee}")
+    if net_received < min_d:
+        raise ValueError(f"net received {net_received} below min_deposit {min_d} for {dst} {sym} {net}")
+    return {
+        "from_exchange": src,
+        "to_exchange": dst,
+        "asset": sym,
+        "network": net,
+        "sent_amount": amt,
+        "withdrawal_fee": fee,
+        "net_received": net_received,
+        "eta_seconds": STANDARD_TRANSFER_ETA_SECONDS,
+        "source_kind": "official",
+        "source_url": OFFICIAL_FEE_SOURCE_URLS.get(src),
+        "checked_at_kst": str(src_rule["checked_at_kst"]),
+    }
 
 
 def resolve_withdrawal_fee_usdt(
@@ -130,6 +204,7 @@ def resolve_withdrawal_fee_usdt(
     official_fee_usdt: Decimal | int | str | float | None = None,
 ) -> dict[str, object]:
     """Return official withdrawal fee if known, else 2 USDT fallback tagged for the ledger."""
+    net = _normalize_network(network)
     if official_fee_usdt is not None:
         return {
             "fee_usdt": Decimal(str(official_fee_usdt)),
@@ -137,9 +212,21 @@ def resolve_withdrawal_fee_usdt(
             "note": None,
             "exchange": exchange,
             "asset": asset,
-            "network": network,
+            "network": net,
         }
-    if asset.upper() == "USDT" and network.upper() == "TRC20":
+    if asset.upper() == "USDT":
+        verified = KNOWN_USDT_NETWORK_RULES.get((exchange.lower(), net))
+        if verified is not None:
+            return {
+                "fee_usdt": Decimal(str(verified["fee"])),
+                "source_kind": "official",
+                "note": f"official web verified {verified['checked_at_kst']}",
+                "source_url": OFFICIAL_FEE_SOURCE_URLS.get(exchange.lower()),
+                "exchange": exchange,
+                "asset": asset,
+                "network": net,
+            }
+    if asset.upper() == "USDT" and net == "TRC20":
         known = KNOWN_USDT_TRC20_WITHDRAWAL_FEES.get(exchange.lower())
         if known is not None:
             return {
@@ -148,7 +235,7 @@ def resolve_withdrawal_fee_usdt(
                 "note": "2026-12-30 circular reference",
                 "exchange": exchange,
                 "asset": asset,
-                "network": network,
+                "network": net,
             }
     return {
         "fee_usdt": DEFAULT_WITHDRAWAL_FEE_USDT,
@@ -156,7 +243,7 @@ def resolve_withdrawal_fee_usdt(
         "note": FALLBACK_NOTE,
         "exchange": exchange,
         "asset": asset,
-        "network": network,
+        "network": net,
     }
 
 
