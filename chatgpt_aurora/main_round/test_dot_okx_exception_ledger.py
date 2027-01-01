@@ -38,6 +38,19 @@ class OKXTests(unittest.TestCase):
         f=e.settle_funding(due,D(".0001"),D(49331),"settled-mark",z)
         self.assertEqual(f["amount"],D(".002")*D(49331)*D(".0001"))
         with self.assertRaises(Blocked):e.settle_funding(due,D(".0001"),D(49331),"duplicate",z)
+    def test_tier3_reduces_two_levels_then_stops_when_safe(self):
+        b,_,t=funded();e=OKXIsolated(b,fixture_mode=True)
+        # Synthetic large contract-count scenario (not an eligible real
+        # entry). Verifies exchange-specific tier reduction target.
+        e.pos=dict(side=1,contracts=D(6000),qty=D(60),face=C.face,entry=D(100),margin=D(3000),lev=D(2),opened=t,tier_proof="proof")
+        z=t+timedelta(seconds=1)
+        self.assertTrue(e.risk(C,T,D(50),z,z,"proof")["trigger"])
+        q=quote(z,"60","60.1",size="1000",key="tier3")
+        x=e.reduce(C,T,q,D(50),z,z-timedelta(seconds=1),z,"fixture tier-hop","proof",forced=True)
+        self.assertEqual(x["contracts"],D(5000))
+        self.assertEqual(x["remaining_contracts"],D(1000))
+        self.assertFalse(e.liq_pending)
+        self.assertFalse(e.risk(C,T,D(50),z,z,"proof")["trigger"])
     def test_tier_boundary_lot(self):
         self.assertEqual(tier_for(T,D(1000))["tier"],1);self.assertEqual(tier_for(T,D("1000.01"))["tier"],2)
         with self.assertRaises(Blocked):tier_for(T,D("1000.005"))

@@ -43,7 +43,7 @@ class OKXPortfolioTests(MigrationTests):
         q,out=restore(c,dst,self.w,h,fixture_mode=True)
         self.assertIsInstance(q,OKXPortfolio);self.assertEqual(out,p.replay(h))
         with self.assertRaisesRegex(Blocked,"wrong derivative engine"):PortfolioMigration(dst,self.w,fixture_mode=True)
-    def test_okx_pinned_future_and_funding_replay(self):
+    def opened(self):
         p,h=self.new()
         # First finance with actual shared paper route fixtures.
         a,h=self.wire(p,h)
@@ -54,6 +54,9 @@ class OKXPortfolioTests(MigrationTests):
         q=self.ok(p,"swap_book",z,[books(ts=ts)]);m=self.ok(p,"mark",z,[dict(instId=M,instType="SWAP",markPx="48000",ts=ts)])
         x,h=p.submit("open","portfolio_open",dict(instrument=i,tiers=t,schedule=sch,book=q,mark=m,signal=a,side=1,contracts=".2",leverage=2,reason="fixture"),z,expected=h)
         self.assertEqual(x["fill"]["price_venue"],"okx");self.assertEqual(x["fill"]["qty"],"0.002")
+        return p,h,z,i,t,settled
+    def test_okx_pinned_future_and_funding_replay(self):
+        p,h,z,i,t,settled=self.opened()
         # New position, after-fill view with the exact same OKX instrument.
         z2=z+timedelta(seconds=2);ts2=str(int((z2-timedelta(milliseconds=10)).timestamp()*1000));q2=self.ok(p,"swap_book",z2,[books(ts=ts2)])
         _,h=p.submit("postopen","portfolio_postfill",dict(fill_id="open",signal=z,instrument=i,deriv_book=q2),z2,expected=h)
@@ -69,4 +72,35 @@ class OKXPortfolioTests(MigrationTests):
         with self.assertRaises(Blocked):p.submit("fund2","portfolio_funding",dict(settled=settled,raw=hist,settlement_mark=mk),z4,expected=h)
         c=self.base/"portfolio-checkpoint-shadow-okx-fund";pack(p,c,h);dest=self.base/"new"/p.root.name;dest.parent.mkdir()
         p2,out=restore(c,dest,self.w,h,fixture_mode=True);self.assertIsInstance(p2,OKXPortfolio);self.assertEqual(p2.replay(h),p.replay(h))
+    def test_risk_worker_does_not_wait_on_blocked_funding_or_fx(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+        p,h,z,i,t,settled=self.opened()
+        now=settled+timedelta(seconds=5);received=now+timedelta(milliseconds=350);ts=str(int((received-timedelta(milliseconds=10)).timestamp()*1000))
+        seen_f=threading.Event();seen_x=threading.Event();release=threading.Event()
+        def cap(archive,v,k,m,**_):
+            if v=="upbit":
+                seen_x.set();release.wait(2);raise Blocked("FX fixture outage")
+            if k=="funding_history_wide":
+                seen_f.set();release.wait(2);raise Blocked("funding fixture outage")
+            if k=="mark":
+                return self.ok(p,k,received,[dict(instId=M,instType="SWAP",markPx="47000",ts=ts)])
+            if k=="swap_book":
+                return self.ok(p,k,received,[books(ts=ts,bids=[["46999.9","10","0","1"]],asks=[["47000.0","12","0","1"]])])
+            self.fail(k)
+        calls=[0]
+        def clock():
+            calls[0]+=1
+            return now+timedelta(milliseconds=(calls[0] if calls[0]<7 else 450+calls[0]))
+        sup=OKXSupervisor(p,clock=clock,capture=cap)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f=pool.submit(sup.funding_step);x=pool.submit(sup.fx_step)
+            try:
+                self.assertTrue(seen_f.wait(1) and seen_x.wait(1))
+                out=sup.risk_step()
+                self.assertEqual(out["fill"]["price_venue"],"okx")
+                self.assertIsNone(p.replay()["state"]["derivative"]["position"])
+            finally:release.set()
+            with self.assertRaises(Blocked):f.result(2)
+            with self.assertRaises(Blocked):x.result(2)
 if __name__=="__main__":unittest.main()
