@@ -6,6 +6,7 @@
     }
   },
   "used_book_qty": {},
+  "locked_transfers": {},
   "meta": {
     "round": 1,
     "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
@@ -41,7 +42,7 @@
     "positions": {},
     "post_fill_seq": 0,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T18:30:05.316902+09:00"
+    "last_run_kst": "2027-01-01T18:32:54.142658+09:00"
   },
   "mdd_pct": "0",
   "mdd_snapshot_count": 10,
