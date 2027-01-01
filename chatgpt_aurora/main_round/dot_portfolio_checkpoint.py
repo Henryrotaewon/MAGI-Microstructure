@@ -8,7 +8,7 @@ import shutil,json
 from preflight import require
 from readiness_v2 import canonical
 from dot_portfolio_migration import PortfolioMigration,META
-CAPTURE_DIRS=("raw","strategy_candles","strategy_intents","exit_intents","funding_ranges","tier_evidence")
+CAPTURE_DIRS=("raw","strategy_candles","strategy_intents","exit_intents","funding_ranges","tier_evidence","portfolio_spot_intents","portfolio_spot_candles","portfolio_spot_exits")
 def file_hash(p):return sha256(Path(p).read_bytes()).hexdigest()
 def eligible(rel,number):
     return rel.name==META or rel.name==f"aurora-candidate-r{number}.jsonl" or (rel.parts[0] in CAPTURE_DIRS and rel.suffix in (".json",".part",".image"))

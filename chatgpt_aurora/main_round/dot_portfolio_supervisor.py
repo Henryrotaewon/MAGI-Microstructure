@@ -1,6 +1,6 @@
-"""Candidate-only combined scheduler. No official activation / entries.
+"""Candidate-only combined scheduler. No official activation.
 Preserves legacy slot/economic history, independent risk/funding/FX workers,
-late slots and post-fill errors explicitly. Spot adapter remains separate.
+late slots and post-fill errors explicitly. Optional isolated spot worker.
 """
 from datetime import timedelta
 from concurrent.futures import ThreadPoolExecutor
@@ -14,9 +14,21 @@ from dot_binance_shadow_journal import tier_from
 from dot_fx_1251 import cutoff,prior_kind
 from dot_public_capture import FX_MARKET
 class PortfolioSupervisor(ShadowSupervisor):
-    def __init__(self,runner,**kw):
+    def __init__(self,runner,*,spot_rehearsal=False,spot_candles=None,**kw):
         require(isinstance(runner,PortfolioMigration),"isolated portfolio only")
         super().__init__(runner,**kw)
+        self.spot=None
+        if spot_rehearsal:
+            from dot_portfolio_spot_bridge import PortfolioSpotStrategy
+            opts=dict(clock=self.clock,capture=self.capture,allow_entry=self._spot_entry_allowed)
+            if spot_candles is not None:opts["candles"]=spot_candles
+            self.spot=PortfolioSpotStrategy(runner,**opts)
+    def _spot_entry_allowed(self):
+        s=self.j.status(self.clock())
+        return not s["due"] and not s["obligations"]
+    def spot_step(self):
+        require(self.spot is not None,"spot rehearsal not enabled")
+        return self.spot.tick()
     def fx_step(self):
         d=self.j.status(self.clock());items=d["state"]["pending_fx"]
         if not items:return "idle"
@@ -79,8 +91,9 @@ class PortfolioSupervisor(ShadowSupervisor):
         return dict(equity=str(eq),maintenance=str(mm))
     def run(self,seconds):
         require(0<seconds<=3600,"bounded candidate rehearsal")
-        workers=[threading.Thread(target=self._loop,args=(n,f,i),daemon=True) for n,f,i in (
-          ("slot",self.slot_step,.15),("risk",self.risk_step,1),("fx",self.fx_step,2),("funding",self.funding_step,20))]
+        work=[("slot",self.slot_step,.15),("risk",self.risk_step,1),("fx",self.fx_step,2),("funding",self.funding_step,20)]
+        if self.spot is not None:work.append(("spot",self.spot_step,1))
+        workers=[threading.Thread(target=self._loop,args=(n,f,i),daemon=True) for n,f,i in work]
         for t in workers:t.start()
         self.stop.wait(seconds);self.stop.set()
         for t in workers:t.join(30)
