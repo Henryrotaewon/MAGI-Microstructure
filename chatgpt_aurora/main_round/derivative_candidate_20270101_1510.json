@@ -1,0 +1,97 @@
+{
+  "actual_public_sample": {
+    "blocked": {},
+    "market": "BTCUSDT",
+    "parsed": {
+      "funding_history": [
+        [
+          "2026-12-30T16:00:00+00:00",
+          [
+            "0.00009691",
+            "48862.24096124"
+          ]
+        ],
+        [
+          "2026-12-31T00:00:00+00:00",
+          [
+            "0.00006369",
+            "49983.52668992"
+          ]
+        ],
+        [
+          "2026-12-31T08:00:00+00:00",
+          [
+            "0.00010000",
+            "51260.60069767"
+          ]
+        ],
+        [
+          "2026-12-31T16:00:00.001000+00:00",
+          [
+            "0.00010000",
+            "49616.61500775"
+          ]
+        ],
+        [
+          "2027-01-01T00:00:00.001000+00:00",
+          [
+            "-0.00002534",
+            "49362.18230233"
+          ]
+        ]
+      ],
+      "instrument": {
+        "book_step": "0.001",
+        "liquidation_fee": "0.012500",
+        "market": "BTCUSDT",
+        "market_step": "0.001",
+        "max_qty": "120",
+        "min_notional": "50",
+        "min_qty": "0.001",
+        "tick": "0.10"
+      },
+      "mark": [
+        "49160.10000000",
+        "2027-01-01T06:09:40+00:00"
+      ],
+      "swap_book": {
+        "ask": [
+          "49160.20",
+          "6.465"
+        ],
+        "bid": [
+          "49160.10",
+          "2.151"
+        ],
+        "receipt": "2027-01-01T06:09:40.316271+00:00",
+        "venue_at": "2027-01-01T06:09:40.236000+00:00"
+      }
+    },
+    "remaining": [
+      "authenticated notional/leverage brackets or independently reproducible official public tier evidence (no account access)",
+      "all-in liquidation and integrated durable derivative accounting",
+      "common fixture and production approval"
+    ],
+    "score_eligible": false,
+    "status": {
+      "funding_history": 200,
+      "instrument": 200,
+      "mark": 200,
+      "swap_book": 200
+    }
+  },
+  "live_bot_changed": false,
+  "remaining": [
+    "latest BTCUSDT official leverage/tier evidence, checked date and liquidation settlement assumptions",
+    "durable shared portfolio journal and replay (including current official prefix)",
+    "actual USDT route min/fees and funding interval/settlement replay; evaluation and execution FX in same chain",
+    "runtime scheduler/risk-worker and checkpoint handoff integration; isolated actual-data rehearsal",
+    "independent reviewer, common fixture regression, host admission following next-day rule"
+  ],
+  "score_eligible": false,
+  "status": "CANDIDATE_ONLY_NOT_ADMITTED",
+  "synthetic_tests": {
+    "passed": 10,
+    "total": 10
+  }
+}
