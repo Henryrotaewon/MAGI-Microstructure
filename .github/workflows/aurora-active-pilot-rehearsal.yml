@@ -11,12 +11,12 @@ jobs:
     timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
-      - name: Observe unchanged hypotheses with paced public requests and explicit data failures
+      - name: Compare fresh reciprocal inventory pairs including all four trade fees
         working-directory: chatgpt_aurora/main_round
-        run: python dot_flow_forward_research.py
+        run: python dot_cross_inventory_research.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: non-scored-flow-evidence
-          path: chatgpt_aurora/main_round/flow_evidence
+          name: non-scored-cross-inventory-evidence
+          path: chatgpt_aurora/main_round/cross_inventory_evidence
           retention-days: 1
