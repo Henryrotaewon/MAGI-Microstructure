@@ -43,12 +43,17 @@ def copy_prefix(src,dst,window,head):
     return head
 
 class PortfolioMigration(DerivativeShadow):
+    ENGINE="binance"
     def __init__(self,root,window,*,fixture_mode=False):
         self.root=Path(root);self.window=window;self.fixture_mode=fixture_mode
         require(self.root.name==f"aurora-portfolio-shadow-r{window.number}","isolated migration root only")
         self.meta=json.loads((self.root/META).read_text());require(self.meta["score_eligible"] is False,"invalid migration manifest")
+        require(self.meta.get("engine","binance")==self.ENGINE,"wrong derivative engine; venue cannot change within portfolio")
         self.archive=Archive(self.root/"raw")
         self.j=CandidateJournal(self.root/f"aurora-candidate-r{window.number}.jsonl",window)
+    def _engine(self,b):
+        e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker()
+        return e
     def _legacy(self):
         # Reuse the pinned original CapturedSpot logic without opening an
         # official path; do not reinterpret its events or call a trade API.
@@ -110,7 +115,7 @@ class PortfolioMigration(DerivativeShadow):
         require(len(rows)>=n and sha256(raw[:self.meta["prefix_bytes"]]).hexdigest()==self.meta["prefix_sha256"] and rows[n-1]["hash"]==self.meta["anchor"],"original prefix altered")
         for rel,h in self.meta.get("prefix_files",{}).items():
             path=self.root/rel;require(path.is_file() and sha256(path.read_bytes()).hexdigest()==h,"legacy evidence altered or missing")
-        b=PaperLedger();e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker();legacy=self._legacy()
+        b=PaperLedger();e=self._engine(b);legacy=self._legacy()
         ids={"genesis"};slots=set();oldpending={};pending={};final={};obligations={}
         first=rows[0]["body"]
         require(timestamp(first["at"])==self.window.starts and first["kind"]=="snapshot" and first["payload"]==normalize(dict(command="genesis",id="genesis",state=state(b),score_eligible=False)),"legacy genesis mismatch")

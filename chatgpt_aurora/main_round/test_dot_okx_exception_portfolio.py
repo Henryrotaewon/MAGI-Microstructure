@@ -1,0 +1,72 @@
+import unittest,json
+from datetime import timedelta,timezone
+from pathlib import Path
+from preflight import D,Blocked
+from dot_portfolio_checkpoint import pack,restore
+from dot_portfolio_migration import PortfolioMigration
+from dot_okx_exception_portfolio import OKXPortfolio,copy_okx_prefix
+from dot_okx_exception_supervisor import OKXSupervisor
+from dot_public_capture import Capture,url_for
+from test_dot_portfolio_migration import MigrationTests
+from test_dot_okx_public import meta,books,fund
+M="BTC-USDT-SWAP"
+class OKXPortfolioTests(MigrationTests):
+    def new(self):
+        dest=self.base/"aurora-portfolio-shadow-r1";copy_okx_prefix(self.old.journal.path.parent,dest,self.w,self.head)
+        p=OKXPortfolio(dest,self.w,fixture_mode=True)
+        _,h=p.submit("attach","portfolio_attach",dict(source_head=self.head,mode="PAPER_CANDIDATE_ONLY"),self.t+timedelta(seconds=10),expected=self.head)
+        return p,h
+    def ok(self,p,kind,at,data):
+        return p.archive.save(Capture("okx",kind,M,url_for("okx",kind,M),at-timedelta(milliseconds=100),at,200,json.dumps(dict(code="0",data=data)).encode()))
+    def wire(self,p,h):
+        # use the host test route only, synthetic quote; actual shared 15m lock.
+        a=self.t+timedelta(seconds=11)
+        q=self.capture(p.archive,"book","KRW-USDT",a,[dict(market="KRW-USDT",timestamp=int(a.timestamp()*1000),orderbook_units=[dict(bid_price="1352",ask_price="1353",bid_size="5000",ask_size="5000")])])
+        _,h=p.submit("buy","portfolio_buy_usdt",dict(signal=a-timedelta(seconds=1),book=q,qty="100"),a,expected=h)
+        z=a+timedelta(seconds=2);q=self.capture(p.archive,"book","KRW-USDT",z,[dict(market="KRW-USDT",timestamp=int(z.timestamp()*1000),orderbook_units=[dict(bid_price="1352",ask_price="1353",bid_size="5000",ask_size="5000")])])
+        _,h=p.submit("buy-post","portfolio_postfill",dict(fill_id="buy",signal=a,spot_books={"USDT":q}),z,expected=h)
+        f=self.fx(p.archive,z,z+timedelta(seconds=1));_,h=p.submit("buy-fx","portfolio_fx_poll",dict(target="buy-post",primary=f),z+timedelta(seconds=2),expected=h)
+        at=z+timedelta(seconds=3)
+        ev=dict(src="upbit",dest="binance",asset="USDT",network="TRC20",withdrawal_enabled=True,deposit_enabled=True,
+            withdrawal_ref="https://example.com/test-source",deposit_ref="https://example.com/test-dest",fee_ref="https://example.com/test-fee",checked_at=at.isoformat(),minimum_withdrawal="5",minimum_deposit="1",
+            official_withdrawal_fee=dict(official=True,venue="upbit",asset="USDT",network="TRC20",url="https://example.com/fixture",checked_at=at.isoformat(),fixed="2",rate="0"))
+        d=dict(src="upbit",dest="binance",asset="USDT",network="TRC20",qty="100",evidence=ev)
+        _,h=p.submit("wire","portfolio_transfer",d,at,expected=h)
+        arr=at+timedelta(minutes=15)
+        with self.assertRaises(Blocked):p.submit("too-early","portfolio_arrival",dict(transfer_id="wire",evidence="host_common_15min_model_shadow_only"),arr-timedelta(seconds=1),expected=h)
+        _,h=p.submit("arrived","portfolio_arrival",dict(transfer_id="wire",evidence="host_common_15min_model_shadow_only"),arr,expected=h)
+        return arr,h
+    def test_restart_and_venue_mismatch(self):
+        p,h=self.new()
+        c=self.base/"portfolio-checkpoint-shadow-okx";pack(p,c,h)
+        dst=self.base/"restored"/p.root.name;dst.parent.mkdir()
+        q,out=restore(c,dst,self.w,h,fixture_mode=True)
+        self.assertIsInstance(q,OKXPortfolio);self.assertEqual(out,p.replay(h))
+        with self.assertRaisesRegex(Blocked,"wrong derivative engine"):PortfolioMigration(dst,self.w,fixture_mode=True)
+    def test_okx_pinned_future_and_funding_replay(self):
+        p,h=self.new()
+        # First finance with actual shared paper route fixtures.
+        a,h=self.wire(p,h)
+        z=a+timedelta(seconds=1);ts=str(int((z-timedelta(milliseconds=10)).timestamp()*1000))
+        i=self.ok(p,"instrument",z,[meta()]);t=self.ok(p,"tiers",z,[dict(instFamily="BTC-USDT",tier="1",minSz="0",maxSz="1000",mmr="0.004",imr="0.01",maxLever="100")])
+        settled=(z.replace(second=0,microsecond=0)+timedelta(minutes=1))
+        sch=self.ok(p,"funding_schedule",z,[dict(instId=M,instType="SWAP",ts=ts,fundingTime=str(int(settled.timestamp()*1000)),nextFundingTime=str(int((settled+timedelta(hours=8)).timestamp()*1000)))])
+        q=self.ok(p,"swap_book",z,[books(ts=ts)]);m=self.ok(p,"mark",z,[dict(instId=M,instType="SWAP",markPx="48000",ts=ts)])
+        x,h=p.submit("open","portfolio_open",dict(instrument=i,tiers=t,schedule=sch,book=q,mark=m,signal=a,side=1,contracts=".2",leverage=2,reason="fixture"),z,expected=h)
+        self.assertEqual(x["fill"]["price_venue"],"okx");self.assertEqual(x["fill"]["qty"],"0.002")
+        # New position, after-fill view with the exact same OKX instrument.
+        z2=z+timedelta(seconds=2);ts2=str(int((z2-timedelta(milliseconds=10)).timestamp()*1000));q2=self.ok(p,"swap_book",z2,[books(ts=ts2)])
+        _,h=p.submit("postopen","portfolio_postfill",dict(fill_id="open",signal=z,instrument=i,deriv_book=q2),z2,expected=h)
+        z3=settled+timedelta(seconds=1);ts3=str(int((z3-timedelta(milliseconds=10)).timestamp()*1000))
+        q3=self.ok(p,"swap_book",z3,[books(ts=ts3)]);m3=self.ok(p,"mark",z3,[dict(instId=M,instType="SWAP",markPx="48000",ts=ts3)])
+        # Scheduled funding remains unresolved but risk reduction must run.
+        x,h=p.submit("close","portfolio_reduce",dict(instrument=i,tiers=t,book=q3,mark=m3,signal=z3-timedelta(seconds=1),reason="close with funding pending"),z3,expected=h)
+        self.assertFalse(x["state"]["derivative"]["position"])
+        z4=settled+timedelta(minutes=1,seconds=2);hist=self.ok(p,"funding_history_wide",z4,[fund(fundingTime=str(int(settled.timestamp()*1000)),realizedRate=".001")])
+        mk=self.ok(p,"settle_mark_"+str(int(settled.timestamp()*1000)),z4,[[str(int(settled.timestamp()*1000)),"48000","49000","47000","49000","1"]])
+        x,h=p.submit("fund","portfolio_funding",dict(settled=settled,raw=hist,settlement_mark=mk),z4,expected=h)
+        self.assertEqual(D(x["funding"]["amount"]),D("-.096"));self.assertEqual(D(x["funding"]["settlement_mark"]),D(48000))
+        with self.assertRaises(Blocked):p.submit("fund2","portfolio_funding",dict(settled=settled,raw=hist,settlement_mark=mk),z4,expected=h)
+        c=self.base/"portfolio-checkpoint-shadow-okx-fund";pack(p,c,h);dest=self.base/"new"/p.root.name;dest.parent.mkdir()
+        p2,out=restore(c,dest,self.w,h,fixture_mode=True);self.assertIsInstance(p2,OKXPortfolio);self.assertEqual(p2.replay(h),p.replay(h))
+if __name__=="__main__":unittest.main()

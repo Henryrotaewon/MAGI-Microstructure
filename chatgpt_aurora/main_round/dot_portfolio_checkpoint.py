@@ -28,6 +28,7 @@ def pack(runner,target,expected):
             q=dest/rel;q.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,q);files[str(rel)]=file_hash(q)
         require(META in files and f"aurora-candidate-r{runner.window.number}.jsonl" in files,"missing prefix evidence")
         m=dict(schema=1,paper_only=True,score_eligible=False,journal_head=expected,source_prefix=runner.meta["anchor"],files=files)
+        if runner.ENGINE!="binance":m["engine"]=runner.ENGINE
         (target/"manifest.json").write_text(canonical(m))
         return m
 def restore(src,dst,window,expected,*,fixture_mode=False):
@@ -42,7 +43,14 @@ def restore(src,dst,window,expected,*,fixture_mode=False):
         require(eligible(rel,window.number) and not p.is_symlink(),"unexpected file")
         files[str(rel)]=file_hash(p)
     require(files==m["files"],"checkpoint hash mismatch")
-    shutil.copytree(root,dst);r=PortfolioMigration(dst,window,fixture_mode=fixture_mode)
+    engine=m.get("engine","binance")
+    if engine=="okx_exception":
+        from dot_okx_exception_portfolio import OKXPortfolio
+        factory=OKXPortfolio
+    else:
+        require(engine=="binance","unsupported isolated engine")
+        factory=PortfolioMigration
+    shutil.copytree(root,dst);r=factory(dst,window,fixture_mode=fixture_mode)
     require(r.meta["anchor"]==m["source_prefix"],"source prefix anchor changed")
     result=r.replay(expected)
     return r,result
