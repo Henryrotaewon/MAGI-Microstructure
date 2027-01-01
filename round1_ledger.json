@@ -1,0 +1,92 @@
+{
+  "initial_capital_krw": "5000000",
+  "balances": {
+    "upbit_krw": {
+      "KRW": "5000000"
+    }
+  },
+  "used_book_qty": {},
+  "meta": {
+    "round": 1,
+    "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
+    "enabled_symbols": [
+      "KRW-BTC",
+      "KRW-ETH",
+      "KRW-SOL",
+      "KRW-XRP"
+    ],
+    "excluded_scope": [
+      "binance_usdt_perp",
+      "okx_usdt_perp",
+      "gate_btc_usdt_perp",
+      "bithumb_krw_spot",
+      "cross_exchange_transfers"
+    ],
+    "recorded_slots": [
+      "2027-01-01T09:00::START"
+    ],
+    "missed_slots": [],
+    "pending_fx_slots": [],
+    "pending_post_fills": [],
+    "unresolved_post_fills": [],
+    "positions": {},
+    "post_fill_seq": 0,
+    "fx_errors": [],
+    "last_run_kst": "2027-01-01T09:00:05.432664+09:00"
+  },
+  "mdd_pct": "0",
+  "mdd_snapshot_count": 1,
+  "hash_chain_check": {
+    "ok": true,
+    "count": 2,
+    "head_hash": "9349ea299e571aa367832d5884b7f950e442716a5d3a5a1274d042f4b382573f"
+  },
+  "balance_event_check": {
+    "ok": true,
+    "checked_seq": 1,
+    "mismatch": null
+  },
+  "events": [
+    {
+      "seq": 1,
+      "prev_hash": "GENESIS",
+      "type": "INIT_CASH",
+      "exchange": "upbit_krw",
+      "amount_krw": "5000000",
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "5000000"
+        }
+      },
+      "hash": "3a7361ad3282c742fd85d6b126841d494c08d97475118938327ef2b502e40a7f"
+    },
+    {
+      "seq": 2,
+      "prev_hash": "3a7361ad3282c742fd85d6b126841d494c08d97475118938327ef2b502e40a7f",
+      "type": "SNAPSHOT",
+      "kind": "START",
+      "ref_ts": "1798761600.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798761540",
+        "candle_end_ts": "1798761600",
+        "close_krw_per_usdt": "1351.0",
+        "received_ts": "1798761605.753390",
+        "raw_ref": "upbit:KRW-USDT:1m:1798761540:sha256:1b157fb8fa28",
+        "outage_evidence": null
+      },
+      "nav_krw": "5000000",
+      "nav_krw_rounded": "5000000",
+      "peak_krw": "5000000",
+      "drawdown_pct": "0",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "fx_candle_start_ts": "1798761540",
+      "fx_candle_end_ts": "1798761600",
+      "hash": "9349ea299e571aa367832d5884b7f950e442716a5d3a5a1274d042f4b382573f"
+    }
+  ]
+}
