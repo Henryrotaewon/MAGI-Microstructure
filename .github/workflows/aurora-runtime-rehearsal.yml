@@ -1,34 +1,52 @@
-name: Aurora hosted OKX alternative public probe
+name: Aurora hosted non-scored relay and hourly proof
 on:
   push:
     branches: [aurora-portfolio-rehearsal-20270101]
     paths: ['.github/workflows/aurora-runtime-rehearsal.yml']
 permissions:
   contents: write
+concurrency:
+  group: aurora-portfolio-candidate-hourly-only
+  cancel-in-progress: false
 jobs:
-  probe:
+  seed:
     if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
-      - name: Public-only OKX market evidence (non-scored, no trading)
+      - name: Read-only pinned predecessor and remote seed
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_TERMINAL_PROMPT: '0'
+          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
           gh auth setup-git
-          branch="aurora-okx-hosted-proof-$GITHUB_RUN_ID"
-          co="$RUNNER_TEMP/okx-proof"
-          mkdir "$co"
-          git -C "$co" init -b "$branch"
-          git -C "$co" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          git -C "$co" config user.name 'github-actions[bot]'
-          git -C "$co" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python dot_okx_public.py "$co/okx-proof" --capture | tee "$co/result.json"
-          git -C "$co" add .
-          git -C "$co" commit -m "[skip ci] Aurora non-scored OKX public host probe $GITHUB_RUN_ID"
-          git -C "$co" push origin "HEAD:refs/heads/$branch"
-          python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert not x["blocked"] and len(x["parsed"])==5' "$co/result.json"
+          source="$RUNNER_TEMP/aurora-source-readonly"
+          mkdir "$source"
+          git -C "$source" init
+          git -C "$source" remote add origin "$REHEARSAL_ORIGIN"
+          git -C "$source" fetch --depth 1 origin ac203498e7f0c9559e9b38162d55b21398da2101
+          git -C "$source" checkout --detach FETCH_HEAD
+          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
+          python dot_portfolio_hosted_readback.py seed "$RUNNER_TEMP/seed/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/seed-checkout" "$branch" --source "$source"
+  assess:
+    if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
+    needs: seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fresh runner actual 17:00 valuation and third independent readback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
+          python dot_portfolio_hosted_readback.py assess "$RUNNER_TEMP/second/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/second-checkout" "$branch"
