@@ -26,6 +26,26 @@ from typing import Any, Callable
 import strategy as magi_strategy
 
 from .ledger import AppendOnlyLedger, QuoteRecord, compute_ranking_mdd, validate_quote
+from .futures_adapter import (
+    close_isolated_perp_position,
+    fetch_okx_perp_bundle,
+    open_isolated_perp_position,
+)
+from .futures_sleeve import (
+    ENABLED_PERP_INSTRUMENTS,
+    FUNDING_CARRY_LEVERAGE,
+    FUTURES_ENABLED_FROM_KST,
+    MAX_PERP_POSITIONS,
+    SHORT_MOMENTUM_LEVERAGE,
+    SLEEVE_MAX_WEIGHT_PER_POS,
+    FuturesSleevePosition,
+    FuturesSleeveState,
+    evaluate_perp_signal,
+    fetch_okx_hourly_candles,
+    is_futures_active,
+    process_funding_and_liquidation,
+    should_exit_perp,
+)
 from .live_feed import (
     fetch_fx_candidates_with_failover,
     fetch_upbit_hourly_candles,
@@ -1160,6 +1180,159 @@ def _recover_pending_post_fills(
     return recovered
 
 
+def _run_futures_sleeve_cycle(
+    meta: dict[str, Any],
+    *,
+    now_kst: datetime,
+    now_ts: Decimal,
+    round_spec=ACTIVE_ROUND,
+    bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+    candle_fetcher: Callable[[str], list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]]:
+    """Fault-tolerant OKX USDT perpetual futures cycle.
+
+    Strict mid-round safety:
+    - Only trades with explicitly allocated `cash_usdt` inside `meta["futures_sleeve"]`.
+    - Always runs funding deduplication, isolated MMR/liquidation checks, and exits for open positions.
+    - Never crashes or blocks the Upbit KRW spot ledger or mandatory snapshots.
+    """
+    _fetch_bundle = bundle_fetcher or (lambda inst_id, uly: fetch_okx_perp_bundle(inst_id, uly=uly))
+    _fetch_candles = candle_fetcher or (lambda inst_id: fetch_okx_hourly_candles(inst_id, limit=30))
+
+    raw_state = meta.get("futures_sleeve") or {}
+    state = FuturesSleeveState.from_dict(raw_state)
+    actions: list[dict[str, Any]] = []
+    bundles: dict[str, dict[str, Any]] = {}
+    candles_map: dict[str, list[dict[str, Any]]] = {}
+    errors: list[dict[str, str]] = []
+
+    for inst_id, uly in ENABLED_PERP_INSTRUMENTS:
+        try:
+            bundles[inst_id] = _fetch_bundle(inst_id, uly)
+        except Exception as exc:
+            errors.append({"inst_id": inst_id, "stage": "bundle", "error": f"{type(exc).__name__}: {exc}"})
+        try:
+            candles_map[inst_id] = _fetch_candles(inst_id)
+        except Exception as exc:
+            errors.append({"inst_id": inst_id, "stage": "candles", "error": f"{type(exc).__name__}: {exc}"})
+
+    # 1. Exact 8h funding settlement + isolated maintenance margin / forced liquidation
+    if bundles and state.positions:
+        settled = process_funding_and_liquidation(state, bundles)
+        actions.extend(settled)
+
+    # 2. Exits (round-end flatten, hard stop +7%, funding flip negative, max hold 36h)
+    flatten_cutoff = round_spec.end_kst - timedelta(minutes=ROUND_END_FLATTEN_MINUTES)
+    is_flatten = now_kst >= flatten_cutoff
+    for inst_id in list(state.positions.keys()):
+        if inst_id not in bundles:
+            continue
+        sp = state.positions[inst_id]
+        bundle = bundles[inst_id]
+        exit_reason = should_exit_perp(
+            sp,
+            mark_price=bundle["mark_price"],
+            funding_rate=bundle["funding"]["funding_rate"],
+            now_ts=now_ts,
+            round_end_flatten=is_flatten,
+        )
+        if exit_reason is None:
+            continue
+        try:
+            returned, close_ev = close_isolated_perp_position(
+                sp.position,
+                quote=bundle["buy_quote"],
+                used_book_versions=state.used_book_versions,
+                tiers=bundle["tiers"],
+            )
+            close_ev["exit_reason"] = exit_reason
+            state.cash_usdt += returned
+            state.events.append(close_ev)
+            actions.append(close_ev)
+            del state.positions[inst_id]
+        except Exception as exc:
+            errors.append({"inst_id": inst_id, "stage": "close", "error": f"{type(exc).__name__}: {exc}"})
+
+    # 3. Signals & entries (only when active, inside trading window, not flattening, cash > 0)
+    btc_6h_ret: Decimal | None = None
+    btc_c = candles_map.get("BTC-USDT-SWAP") or []
+    if len(btc_c) >= 7 and btc_c[-7]["close"] > Decimal("0"):
+        btc_6h_ret = btc_c[-1]["close"] / btc_c[-7]["close"] - Decimal("1")
+
+    signal_snapshot: dict[str, str | None] = {}
+    for inst_id, _uly in ENABLED_PERP_INSTRUMENTS:
+        if inst_id not in bundles:
+            continue
+        sig = evaluate_perp_signal(
+            candles=candles_map.get(inst_id) or [],
+            funding_rate=bundles[inst_id]["funding"]["funding_rate"],
+            btc_6h_return=btc_6h_ret,
+        )
+        signal_snapshot[inst_id] = sig
+        if (
+            sig is None
+            or inst_id in state.positions
+            or len(state.positions) >= MAX_PERP_POSITIONS
+            or is_flatten
+            or not is_in_trading_window(now_kst.astimezone(timezone.utc), round_spec=round_spec)
+            or state.cash_usdt <= Decimal("0")
+        ):
+            continue
+        bundle = bundles[inst_id]
+        spec = bundle["spec"]
+        sell_q = bundle["sell_quote"]
+        lev = SHORT_MOMENTUM_LEVERAGE if sig == "short_momentum" else FUNDING_CARRY_LEVERAGE
+        target_margin = state.cash_usdt * SLEEVE_MAX_WEIGHT_PER_POS
+        unit_notional = spec.ct_val * spec.ct_mult * sell_q.price
+        if unit_notional <= Decimal("0"):
+            continue
+        req_contracts = (target_margin * lev) / unit_notional
+        try:
+            pos, remaining_cash, open_ev = open_isolated_perp_position(
+                trade_exchange="okx_usdt_perp",
+                spec=spec,
+                quote=sell_q,
+                direction="short",
+                requested_contracts=req_contracts,
+                leverage=lev,
+                used_book_versions=state.used_book_versions,
+                available_cash_usdt=state.cash_usdt,
+            )
+            open_ev["strategy_tag"] = sig
+            state.cash_usdt = remaining_cash
+            state.events.append(open_ev)
+            state.positions[inst_id] = FuturesSleevePosition(
+                position=pos,
+                strategy_tag=sig,
+                opened_ts=now_ts,
+                last_funding_ts=bundle["funding"]["funding_time_ts"],
+                peak_favorable_price=sell_q.price,
+            )
+            actions.append(open_ev)
+        except Exception as exc:
+            errors.append({"inst_id": inst_id, "stage": "open", "error": f"{type(exc).__name__}: {exc}"})
+
+    mark_prices = {inst_id: b["mark_price"] for inst_id, b in bundles.items()}
+    meta["futures_sleeve"] = state.to_dict()
+    meta["futures_last_check"] = {
+        "checked_at_kst": now_kst.isoformat(),
+        "enabled_from_kst": FUTURES_ENABLED_FROM_KST.isoformat(),
+        "active": is_futures_active(now_kst),
+        "cash_usdt": str(state.cash_usdt),
+        "total_equity_usdt": str(state.total_equity_usdt(mark_prices)),
+        "open_positions": sorted(state.positions.keys()),
+        "signals": signal_snapshot,
+        "errors_count": len(errors),
+    }
+    if errors:
+        meta.setdefault("futures_errors", []).extend(
+            [{"at_kst": now_kst.isoformat(), **e} for e in errors]
+        )
+        # Keep error log bounded
+        meta["futures_errors"] = meta["futures_errors"][-50:]
+    return actions
+
+
 def run_once(
     workdir: Path,
     *,
@@ -1231,6 +1404,7 @@ def run_once(
             )
             _save_state(state_path, ledger, meta)
 
+
     # Step 2: Execute strategy trades ONLY inside active trading window
     trade_actions: list[dict[str, Any]] = []
     if is_in_trading_window(now_dt, round_spec=round_spec):
@@ -1244,6 +1418,20 @@ def run_once(
             fx_fetcher=_fx_fetch,
             round_spec=round_spec,
             state_path=state_path,
+        )
+
+    # Step 2b: Run OKX perpetual futures sleeve only when active AND funded/open
+    # (prevents offline tests and unallocated spot-only cycles from making extra HTTP calls).
+    futures_actions: list[dict[str, Any]] = []
+    _fs_meta = meta.get("futures_sleeve") or {}
+    _fs_has_pos = bool(_fs_meta.get("positions"))
+    _fs_has_cash = Decimal(str(_fs_meta.get("cash_usdt", "0"))) > Decimal("0")
+    if _fs_has_pos or (is_futures_active(now_kst) and _fs_has_cash):
+        futures_actions = _run_futures_sleeve_cycle(
+            meta,
+            now_kst=now_kst,
+            now_ts=now_ts,
+            round_spec=round_spec,
         )
 
     # Step 3: Capture due mandatory slots.
@@ -1393,6 +1581,8 @@ def run_once(
         "recovered_post_fills": recovered_post_fills,
         "settled_pending": settled_pending,
         "trade_actions": trade_actions,
+        "futures_active": is_futures_active(now_kst),
+        "futures_actions": futures_actions,
         "recorded_slots": recorded_now,
         "missed_slots": missed_now,
         "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),

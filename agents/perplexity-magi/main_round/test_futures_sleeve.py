@@ -226,6 +226,74 @@ class TestFuturesSleeve(unittest.TestCase):
             "ROUND_END_FLATTEN",
         )
 
+    def test_runner_futures_sleeve_cycle_open_funding_flatten_and_fault_tolerance(self) -> None:
+        from main_round.main_round_runner import _run_futures_sleeve_cycle
+        from main_round.rules import ROUNDS
+
+        # Match live OKX BTC-USDT-SWAP lot step (0.01 contract)
+        spec = OkxContractSpec(
+            inst_id="BTC-USDT-SWAP",
+            ct_val=Decimal("0.01"),
+            ct_mult=Decimal("1"),
+            lot_sz=Decimal("0.01"),
+            min_sz=Decimal("0.01"),
+            max_lever=Decimal("100"),
+            ct_type="linear",
+        )
+        tiers = _sample_tiers()
+        meta: dict = {"futures_sleeve": {"cash_usdt": "1000", "positions": {}, "used_book_versions": [], "events": []}}
+
+        def make_bundle(price: str, bv_suffix: str, f_ts: str, f_rate: str = "0.0002"):
+            px = Decimal(price)
+            return {
+                "spec": spec,
+                "tiers": tiers,
+                "mark_price": px,
+                "funding": {"funding_rate": Decimal(f_rate), "funding_time_ts": Decimal(f_ts)},
+                "sell_quote": OkxPerpQuote("BTC-USDT-SWAP", "sell", px, Decimal("100"), f"sell-{bv_suffix}", Decimal("100"), Decimal("100")),
+                "buy_quote": OkxPerpQuote("BTC-USDT-SWAP", "buy", px, Decimal("100"), f"buy-{bv_suffix}", Decimal("100"), Decimal("100")),
+            }
+
+        drop_candles = [{"close": Decimal("100"), "vol_quote": Decimal("1000")} for _ in range(24)]
+        drop_candles.append({"close": Decimal("95"), "vol_quote": Decimal("2000")})
+
+        # 1. Cycle 1: opens short_momentum on BTC-USDT-SWAP; other symbols simulate network error (must not crash!)
+        def bundle_fetch_1(inst_id: str, _uly: str):
+            if inst_id == "BTC-USDT-SWAP":
+                return make_bundle("50000", "c1", "1798848000", "0.0000")
+            raise RuntimeError("simulated timeout")
+
+        acts1 = _run_futures_sleeve_cycle(
+            meta,
+            now_kst=datetime(2027, 1, 2, 10, 0, tzinfo=KST),
+            now_ts=Decimal("1798851600"),
+            round_spec=ROUNDS[0],
+            bundle_fetcher=bundle_fetch_1,
+            candle_fetcher=lambda _i: drop_candles,
+        )
+        self.assertTrue(any(a["event_type"] == "PERP_OPEN" for a in acts1))
+        self.assertIn("BTC-USDT-SWAP", meta["futures_sleeve"]["positions"])
+        self.assertGreater(meta["futures_last_check"]["errors_count"], 0)
+
+        # 2. Cycle 2: round-end flatten settles funding once and closes cleanly
+        def bundle_fetch_2(inst_id: str, _uly: str):
+            if inst_id == "BTC-USDT-SWAP":
+                return make_bundle("49000", "c2", "1798876800", "0.0002")
+            raise RuntimeError("simulated timeout")
+
+        acts2 = _run_futures_sleeve_cycle(
+            meta,
+            now_kst=datetime(2027, 1, 8, 8, 40, tzinfo=KST),
+            now_ts=Decimal("1799365200"),
+            round_spec=ROUNDS[0],
+            bundle_fetcher=bundle_fetch_2,
+            candle_fetcher=lambda _i: drop_candles,
+        )
+        types2 = [a["event_type"] for a in acts2]
+        self.assertIn("PERP_FUNDING", types2)
+        self.assertIn("PERP_CLOSE", types2)
+        self.assertEqual(meta["futures_sleeve"]["positions"], {})
+
 
 if __name__ == "__main__":
     unittest.main()
