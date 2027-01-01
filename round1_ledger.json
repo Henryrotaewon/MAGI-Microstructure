@@ -25,7 +25,8 @@
     "recorded_slots": [
       "2027-01-01T09:00::START",
       "2027-01-01T10:00::HOURLY",
-      "2027-01-01T11:00::HOURLY"
+      "2027-01-01T11:00::HOURLY",
+      "2027-01-01T12:00::HOURLY"
     ],
     "missed_slots": [],
     "pending_fx_slots": [],
@@ -34,14 +35,14 @@
     "positions": {},
     "post_fill_seq": 0,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T11:45:05.379848+09:00"
+    "last_run_kst": "2027-01-01T12:00:05.839270+09:00"
   },
   "mdd_pct": "0",
-  "mdd_snapshot_count": 3,
+  "mdd_snapshot_count": 4,
   "hash_chain_check": {
     "ok": true,
-    "count": 4,
-    "head_hash": "d13e08583027c12da3e2b4769da5cf5b46a4430d26974fd70e54063c1756fd52"
+    "count": 5,
+    "head_hash": "5e7726b7e889b86b3c1ebefb4036a9db8b6254980690a3775b03a16a38a400ac"
   },
   "balance_event_check": {
     "ok": true,
@@ -145,6 +146,34 @@
       "fx_candle_start_ts": "1798768740",
       "fx_candle_end_ts": "1798768800",
       "hash": "d13e08583027c12da3e2b4769da5cf5b46a4430d26974fd70e54063c1756fd52"
+    },
+    {
+      "seq": 5,
+      "prev_hash": "d13e08583027c12da3e2b4769da5cf5b46a4430d26974fd70e54063c1756fd52",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798772400.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798772340",
+        "candle_end_ts": "1798772400",
+        "close_krw_per_usdt": "1352.0",
+        "received_ts": "1798772407.325015",
+        "raw_ref": "upbit:KRW-USDT:1m:1798772340:sha256:3f542cb9604a",
+        "outage_evidence": null
+      },
+      "nav_krw": "5000000",
+      "nav_krw_rounded": "5000000",
+      "peak_krw": "5000000",
+      "drawdown_pct": "0",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "fx_candle_start_ts": "1798772340",
+      "fx_candle_end_ts": "1798772400",
+      "hash": "5e7726b7e889b86b3c1ebefb4036a9db8b6254980690a3775b03a16a38a400ac"
     }
   ]
 }
