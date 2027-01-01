@@ -28,10 +28,18 @@ def copy_prefix(src,dst,window,head):
     require(journal.is_file() and (src/"raw").is_dir(),"missing old evidence")
     rows=CandidateJournal(journal,window).replay(expected_head=head)
     require(rows and rows[-1]["hash"]==head,"old head not authenticated")
-    dst.mkdir();shutil.copy2(journal,dst/journal.name);shutil.copytree(src/"raw",dst/"raw")
+    dst.mkdir();shutil.copy2(journal,dst/journal.name)
+    initial={}
+    for name in ("raw","strategy_candles","strategy_intents","exit_intents"):
+        if (src/name).is_dir():
+            shutil.copytree(src/name,dst/name)
+            for f in (src/name).rglob("*"):
+                if f.is_file():
+                    require(not f.is_symlink(),"symlink source evidence")
+                    initial[str(f.relative_to(src))]=sha256(f.read_bytes()).hexdigest()
     data=journal.read_bytes()
     (dst/META).write_text(json.dumps(dict(anchor=head,prefix_rows=len(rows),prefix_bytes=len(data),
-        prefix_sha256=sha256(data).hexdigest(),score_eligible=False),sort_keys=True)+"\n")
+        prefix_sha256=sha256(data).hexdigest(),prefix_files=initial,score_eligible=False),sort_keys=True)+"\n")
     return head
 
 class PortfolioMigration(DerivativeShadow):
@@ -98,6 +106,8 @@ class PortfolioMigration(DerivativeShadow):
         rows=self.j.replay(expected_head=expected);n=self.meta["prefix_rows"]
         raw=self.j.path.read_bytes()
         require(len(rows)>=n and sha256(raw[:self.meta["prefix_bytes"]]).hexdigest()==self.meta["prefix_sha256"] and rows[n-1]["hash"]==self.meta["anchor"],"original prefix altered")
+        for rel,h in self.meta.get("prefix_files",{}).items():
+            path=self.root/rel;require(path.is_file() and sha256(path.read_bytes()).hexdigest()==h,"legacy evidence altered or missing")
         b=PaperLedger();e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker();legacy=self._legacy()
         ids={"genesis"};slots=set();oldpending={};pending={};final={};obligations={}
         first=rows[0]["body"]

@@ -1,0 +1,139 @@
+{
+  "actual_15m_lock": "2027-01-01T15:16:58.672348+09:00",
+  "actual_funding_range_recovered": "sha256:c4f01674576794645b998aa2be4effdd1e9c3702cd263b2cb8c66236d2bcf3e1",
+  "actual_prefix_checkpoint": {
+    "balance_krw": "5000000",
+    "files": 37,
+    "new_shadow_head": "f4481402b38412c84085100db306b28e0825dc5aa130c0792520f50ff4354623",
+    "old_evidence_files": 35,
+    "restart": "PASS",
+    "source_commit": "f7546646de8c41a72fe53ed98886c5d6ab2a051b",
+    "source_prefix": "216cc31fe641bd6f89411762dedc6e26226d61ec6de94a0634d04773e39a4254"
+  },
+  "actual_shadow": {
+    "head": "3e160d2f3d11639614d827d895b179ed37759763f7b99ca7d0ab48141b6a7757",
+    "rows": 9,
+    "score_eligible": false,
+    "state": {
+      "derivative": {
+        "binance_usdt": "100",
+        "debt": "0",
+        "funding": [],
+        "history": [],
+        "liquidation_pending": false,
+        "position": null
+      },
+      "final_fx": {
+        "postarrival-mark": {
+          "krw_fields": {
+            "nav_usdt": "135300.00000000"
+          },
+          "nav_krw": "4999864.70000000",
+          "selection": {
+            "candle_close": "2027-01-01T06:32:00+00:00",
+            "candle_open": "2027-01-01T06:31:00+00:00",
+            "evidence": "sha256:434b925eac37413d78b7711e90c6d28ba3aa302c8b8e76dd107c8959c7302c18",
+            "fx_krw_usdt": "1353.00000000",
+            "fx_policy": "henry-2026-12-30-1251-prior-candle",
+            "mode": "valuation",
+            "primary_failure": "",
+            "received": "2027-01-01T06:33:04.389424+00:00",
+            "selected_offset": 0,
+            "selection": "original"
+          },
+          "status": "final",
+          "target": "postarrival-mark"
+        },
+        "wire-test-100usdt": {
+          "krw_fields": {
+            "fee": "0E-8",
+            "net_qty": "135300.00000000"
+          },
+          "nav_krw": null,
+          "selection": {
+            "candle_close": "2027-01-01T06:16:00+00:00",
+            "candle_open": "2027-01-01T06:15:00+00:00",
+            "evidence": "sha256:d3e1656ea84cdd89066d953dff2dca700458081b5fafba9eb0cefdd77524093a",
+            "fx_krw_usdt": "1353.00000000",
+            "fx_policy": "henry-2026-12-30-1251-prior-candle",
+            "mode": "execution",
+            "primary_failure": "",
+            "received": "2027-01-01T06:17:01.107010+00:00",
+            "selected_offset": 0,
+            "selection": "original"
+          },
+          "status": "final",
+          "target": "wire-test-100usdt"
+        }
+      },
+      "pending_fx": {},
+      "score_eligible": false,
+      "spot": {
+        "balances": [
+          [
+            "binance",
+            "USDT",
+            "100"
+          ],
+          [
+            "upbit",
+            "KRW",
+            "4864564.7000"
+          ],
+          [
+            "upbit",
+            "USDT",
+            "0"
+          ]
+        ],
+        "last_row": {
+          "at": "2027-01-01T15:32:11.894963+09:00",
+          "balances_after": [
+            [
+              "binance",
+              "USDT",
+              "100"
+            ],
+            [
+              "upbit",
+              "KRW",
+              "4864564.7000"
+            ],
+            [
+              "upbit",
+              "USDT",
+              "0"
+            ]
+          ],
+          "data": {
+            "actual_duration_s": 913.222615,
+            "arrival_evidence": "host_common_15min_model_shadow_only",
+            "id": "wire-test-100usdt"
+          },
+          "kind": "transfer_arrival",
+          "locked_after": [],
+          "previous_hash": "f80bbc9a1a362a9bf70de16667480ae241baf31b04d18269cd48e25a84d84236",
+          "sequence": 3
+        },
+        "paper_event_count": 3,
+        "pending": []
+      }
+    }
+  },
+  "new_unique_tests": 29,
+  "no_official_derivative_trade": true,
+  "observed_arrival": "2027-01-01T15:32:11.894963+09:00",
+  "official_leverage_status": "CURRENT OFFICIAL SCREEN REQUIRED (Freqtrade snapshot comparison only, never traded)",
+  "old_baseline_tests": 309,
+  "permitted_arrival": "2027-01-01T15:31:58.672348+09:00",
+  "remaining": [
+    "official BTC tier screenshot proof",
+    "strategy independent gate and forward quote validation",
+    "actual isolated liquidation settlement reviewer confirmation",
+    "production gate and integrated relay/scheduler regression, separate host and peer review, prospective product admission"
+  ],
+  "score_eligible": false,
+  "status": "CANDIDATE_ONLY_NOT_ADMITTED",
+  "v4_passed": 15,
+  "v4_sha256": "17a8c85c8df55d98b25d3c40a5b8d898d693c129137f787ac4f11c32cfc87b90"
+}
