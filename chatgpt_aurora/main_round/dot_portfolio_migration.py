@@ -6,7 +6,10 @@ is chained to exact old head and requires separate product admission.
 from pathlib import Path
 import json,shutil
 from hashlib import sha256
-from preflight import PaperLedger,require
+from preflight import PaperLedger,require,D,ZERO,dec,EXTRA
+from datetime import timedelta
+from readiness_v2 import common_fee,aware
+from dot_public_capture import book as spot_book
 from durable_spot import state,normalize,timestamp
 from readiness_v2 import CandidateJournal
 from dot_spot_runtime import CapturedSpot
@@ -44,12 +47,59 @@ class PortfolioMigration(DerivativeShadow):
         runner=CapturedSpot.__new__(CapturedSpot)
         runner.window=self.window;runner.archive=self.archive;runner.gate=None
         return runner
+    @staticmethod
+    def _fill_commands():
+        return {"portfolio_buy_usdt","portfolio_open","portfolio_reduce","portfolio_forced","portfolio_spot_fill"}
+    def _extension(self,b,e,pending,final,slots,obligations,uid,cmd,p,at):
+        legacy=self._legacy()
+        due=set(legacy.due(at))
+        if cmd=="portfolio_snapshot":
+            slot=timestamp(p["slot"]);k=(p["kind"],slot)
+            require(k in due and k not in slots and timedelta(0)<=at-slot<=timedelta(seconds=5),"late/duplicate scheduled mark")
+            require(set(legacy.due(slot))-{k}<=slots,"preceding scheduled mark missing")
+            for ref in list(p.get("spot_books",{}).values())+[p[x] for x in ("spot_book","deriv_book") if p.get(x)]:
+                require(self.archive.read(ref).requested>=slot,"pre-slot evidence")
+            out=self._apply(b,e,pending,final,uid,"mark",dict(p,reference=slot.isoformat()),at)
+            slots.add(k);return dict(out,kind=p["kind"],slot=slot,observed=at)
+        if cmd=="portfolio_missed":
+            slot=timestamp(p["slot"]);k=(p["kind"],slot)
+            require(k in due and k not in slots and at>slot+timedelta(seconds=5) and p["reason"],"invalid missed slot")
+            require(set(legacy.due(slot))-{k}<=slots,"prior slot missing")
+            slots.add(k);return dict(kind=p["kind"],slot=slot,observed=at,nav_krw=None,reason=p["reason"])
+        if cmd=="portfolio_postfill":
+            target=p["fill_id"];require(target in obligations,"missing/duplicate post-fill target")
+            t=obligations[target];require(t<=at<=t+timedelta(seconds=5),"post-fill mark outside observed window")
+            require(timestamp(p["signal"])>=t,"pre-fill valuation signal")
+            out=self._apply(b,e,pending,final,uid,"mark",p,at);del obligations[target]
+            return dict(out,kind="post_fill",fill_id=target,observed=at)
+        if cmd=="portfolio_postfill_missed":
+            target=p["fill_id"];require(target in obligations and at>obligations[target]+timedelta(seconds=5) and p["reason"],"invalid post-fill gap")
+            t=obligations.pop(target);return dict(kind="post_fill",fill_id=target,reference=t,observed=at,nav_krw=None,reason=p["reason"])
+        if cmd in ("portfolio_open","portfolio_buy_usdt","portfolio_spot_fill"):
+            require(due<=slots and not obligations,"scheduled/post-fill evaluation outstanding; new risk blocked")
+        if cmd=="portfolio_spot_fill":
+            signal=timestamp(p["signal"]);q=spot_book(self.archive,p["book"],signal,at)
+            require(q.venue=="upbit" and q.product=="spot" and q.symbol.endswith("/KRW") and q.symbol!="USDT/KRW","wrong domestic spot instrument")
+            qty=dec(p["qty"],positive=True);require(b.depth.plan(q,p["side"],qty,at,signal)[2]>=D(5000),"below minimum spot order")
+            gross,cost=b.spot(q,p["side"],qty,common_fee("upbit","spot","KRW"),at,signal,reason=p["reason"])
+            out=dict(gross_krw=gross,cost_krw=cost,state=self._state(b,e,pending,final))
+        else:
+            require(cmd.startswith("portfolio_") and cmd.removeprefix("portfolio_") in KINDS and cmd!="portfolio_genesis","unsupported extension")
+            out=self._apply(b,e,pending,final,uid,cmd.removeprefix("portfolio_"),p,at)
+        if cmd in self._fill_commands():obligations[uid]=at
+        return out
+    def _kind(self,cmd):
+        if cmd=="portfolio_attach":return "strategy_change"
+        if cmd in ("portfolio_snapshot","portfolio_missed","portfolio_postfill","portfolio_postfill_missed"):return "snapshot"
+        if cmd=="portfolio_spot_fill":return "trade"
+        require(cmd.startswith("portfolio_") and cmd.removeprefix("portfolio_") in KINDS and cmd!="portfolio_genesis","unsupported extension")
+        return KINDS[cmd.removeprefix("portfolio_")]
     def _replay(self,expected=None):
         rows=self.j.replay(expected_head=expected);n=self.meta["prefix_rows"]
         raw=self.j.path.read_bytes()
         require(len(rows)>=n and sha256(raw[:self.meta["prefix_bytes"]]).hexdigest()==self.meta["prefix_sha256"] and rows[n-1]["hash"]==self.meta["anchor"],"original prefix altered")
         b=PaperLedger();e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker();legacy=self._legacy()
-        ids={"genesis"};slots=set();oldpending={};pending={};final={}
+        ids={"genesis"};slots=set();oldpending={};pending={};final={};obligations={}
         first=rows[0]["body"]
         require(timestamp(first["at"])==self.window.starts and first["kind"]=="snapshot" and first["payload"]==normalize(dict(command="genesis",id="genesis",state=state(b),score_eligible=False)),"legacy genesis mismatch")
         for row in rows[1:n]:
@@ -66,9 +116,10 @@ class PortfolioMigration(DerivativeShadow):
                 require(body["kind"]=="strategy_change" and p["inputs"]=={"source_head":self.meta["anchor"],"mode":"PAPER_CANDIDATE_ONLY"},"invalid attach")
                 out=self._state(b,e,pending,final)
             else:
-                require(cmd.startswith("portfolio_") and KINDS[cmd.removeprefix("portfolio_")]==body["kind"],"invalid extension command")
-                out=self._apply(b,e,pending,final,uid,cmd.removeprefix("portfolio_"),p["inputs"],at)
+                require(self._kind(cmd)==body["kind"],"invalid extension command")
+                out=self._extension(b,e,pending,final,slots,obligations,uid,cmd,p["inputs"],at)
             require(normalize(out)==p["output"],"extension replay discrepancy");ids.add(uid)
+        self._slots=slots;self._obligations=obligations
         return b,e,pending,final,ids,rows
     def submit(self,uid,command,inputs,at,expected=None):
         p=normalize(inputs)
@@ -80,7 +131,46 @@ class PortfolioMigration(DerivativeShadow):
                 require(p=={"source_head":self.meta["anchor"],"mode":"PAPER_CANDIDATE_ONLY"},"invalid source anchor")
                 kind="strategy_change";out=self._state(b,e,pending,final)
             else:
-                require(command in {"portfolio_"+x for x in KINDS if x!="genesis"},"unsupported extension")
-                cmd=command.removeprefix("portfolio_");kind=KINDS[cmd];out=self._apply(b,e,pending,final,uid,cmd,p,at)
+                kind=self._kind(command);out=self._extension(b,e,pending,final,self._slots,self._obligations,uid,command,p,at)
             out=normalize(out);h=self.j.append(at,kind,dict(id=uid,command=command,inputs=p,output=out,score_eligible=False))
             return out,h
+
+
+    def report(self,expected=None):
+        """Read-only combined history, include both provisional and final
+        observed amounts, never fill gaps or certify score."""
+        with self.lease():
+            b,e,pending,final,ids,rows=self._replay(expected)
+            samples=[];missing=[];resolved_old={}
+            for row in rows[:self.meta["prefix_rows"]]:
+                p=row["body"]["payload"];o=p.get("output",{})
+                if p["command"] in ("valuation_fx_poll","fx_settle") and o.get("fx_status","final")=="final":
+                    resolved_old[o["target"]]=o["fx_krw_usdt"]
+            for row in rows[1:]:
+                p=row["body"]["payload"];o=p["output"];cmd=p["command"];id=p["id"]
+                if row["body"]["seq"]<=self.meta["prefix_rows"]:
+                    if cmd=="missed_slot":missing.append(id)
+                    if cmd=="snapshot" or cmd=="fill":
+                        x=o if cmd=="snapshot" else o["post_fill"]
+                        if x["nav_krw"] is None:missing.append(id);continue
+                        samples.append(dict(id=id,at=x["slot"] if cmd=="snapshot" else x["observed"],nav_krw=dec(x["nav_krw"]),provisional=False,
+                                            fx=x.get("fx_krw_usdt") or resolved_old.get(id)))
+                    continue
+                if cmd in ("portfolio_missed","portfolio_postfill_missed"):missing.append(id);continue
+                if cmd not in ("portfolio_snapshot","portfolio_postfill"):continue
+                t=o.get("slot",o["observed"])
+                if o.get("provisional"):samples.append(dict(id=id,at=t,nav_krw=dec(o["provisional"]["nav_krw"]),provisional=True,fx=o["provisional"]["source"]["fx_krw_usdt"]))
+                if id in final:
+                    v=final[id];samples.append(dict(id=id,at=t,nav_krw=dec(v["nav_krw"]),provisional=False,fx=v["selection"]["fx_krw_usdt"]))
+                elif not o.get("provisional"):missing.append(id)
+                if o.get("funding_pending"):missing.append(id+":funding_pending_review")
+            samples.sort(key=lambda x:timestamp(x["at"]))
+            high=None;worst=ZERO
+            for x in samples:
+                nav=x["nav_krw"];require(nav>=0,"negative NAV")
+                high=nav if high is None else max(high,nav)
+                dd=(high-nav)/high*100 if high else ZERO;worst=max(worst,dd)
+                x.update(peak_krw=high,drawdown_pct=dd)
+            return normalize(dict(samples=samples,observed_mdd_pct=worst,
+                missing=missing,pending_fx=list(pending),pending_postfill=list(self._obligations),
+                pending_funding=e.tracker.state(),score_eligible=False,head=rows[-1]["hash"]))

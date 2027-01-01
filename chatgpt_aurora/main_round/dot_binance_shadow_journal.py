@@ -156,8 +156,13 @@ class DerivativeShadow:
             q=book(self.archive.read(p["deriv_book"]),ct,signal,at)
             usdt=e.executable_usdt(ct,q,at,signal)+sum((t["amount"] for t in b.pending.values()),ZERO)
         require(e.debt==0 and not e.liq_pending,"unresolved liability")
-        pending[uid]=normalize(dict(reference=at,mode="valuation",krw=krw,usdt_fields={"nav_usdt":usdt}))
-        return normalize(dict(nav_krw_component=krw,nav_usdt_component=usdt,fx_status="pending",funding_pending=bool(e.tracker.pending(at)),state=self._state(b,e,pending,final)))
+        reference=timestamp(p["reference"]) if p.get("reference") else at
+        require(timedelta(0)<=at-reference<=timedelta(seconds=5),"valuation reference out of observed window")
+        pending[uid]=normalize(dict(reference=reference,mode="valuation",krw=krw,usdt_fields={"nav_usdt":usdt}))
+        previous=[x["selection"] for x in final.values() if "selection" in x and timestamp(x["selection"]["candle_close"])<=reference and timestamp(x["selection"]["received"])<=reference]
+        prior=max(previous,key=lambda x:timestamp(x["candle_close"])) if previous else None
+        provisional=None if prior is None else dict(nav_krw=krw+usdt*dec(prior["fx_krw_usdt"]),source=prior,status="provisional_not_final")
+        return normalize(dict(nav_krw_component=krw,nav_usdt_component=usdt,fx_status="pending",provisional=provisional,funding_pending=bool(e.tracker.pending(at)),state=self._state(b,e,pending,final)))
     def _replay(self,expected=None):
         rows=self.j.replay(expected_head=expected) if self.j.path.exists() else []
         require(expected is None or bool(rows),"missing anchor")
