@@ -63,7 +63,7 @@ ENABLED_PERP_INSTRUMENTS: tuple[tuple[str, str], ...] = (
 # Strategy thresholds (Decimal) - v7-max-attack-r1-2027-01-01 (2027-01-01 18:47 KST)
 # Max-attack profile inside finalized arena rules; execution/cost/NAV/gate untouched.
 SHORT_MOMENTUM_6H_MAX_RETURN = Decimal("-0.005")  # -0.5% over 6 closed 1h bars
-SHORT_MOMENTUM_MIN_VOL_RATIO = Decimal("1.00")    # 1.0x 20-bar average volume
+SHORT_MOMENTUM_MIN_VOL_RATIO = Decimal("0.0")    # remove hard volume block during thin holiday sessions
 FUNDING_CARRY_MIN_RATE = Decimal("0.00003")       # +0.003% per 8h (~3.29% APR; passes fee filter & test)
 SHORT_MOMENTUM_LEVERAGE = Decimal("10")           # 10x isolated short (strictly capped by OKX official tier)
 FUNDING_CARRY_LEVERAGE = Decimal("3")             # 3x isolated carry
