@@ -1,4 +1,4 @@
-name: Aurora Digital X public depth comparison (read only)
+name: Aurora opportunity-first universe scan (read only)
 on:
   push:
     branches: [aurora-active-pilot-rehearsal-20270101]
@@ -6,17 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  digitalx-depth:
+  public-universe:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Sample public actual quotes only
+      - name: Read public spot and derivatives universes and executable depth
         working-directory: chatgpt_aurora/main_round
-        run: python dot_digitalx_public_research.py
+        run: python dot_opportunity_universe_research.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: digitalx-readonly-evidence
-          path: chatgpt_aurora/main_round/digitalx_probe_evidence
+          name: opportunity-readonly-evidence
+          path: chatgpt_aurora/main_round/opportunity_evidence
           retention-days: 1
