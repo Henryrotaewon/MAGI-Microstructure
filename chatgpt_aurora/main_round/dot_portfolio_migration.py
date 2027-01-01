@@ -83,8 +83,10 @@ class PortfolioMigration(DerivativeShadow):
         if cmd=="portfolio_postfill_missed":
             target=p["fill_id"];require(target in obligations and at>obligations[target]+timedelta(seconds=5) and p["reason"],"invalid post-fill gap")
             t=obligations.pop(target);return dict(kind="post_fill",fill_id=target,reference=t,observed=at,nav_krw=None,reason=p["reason"])
-        if cmd in ("portfolio_open","portfolio_buy_usdt","portfolio_spot_fill"):
+        if cmd in ("portfolio_open","portfolio_buy_usdt") or (cmd=="portfolio_spot_fill" and not p.get("risk_reduction",False)):
             require(due<=slots and not obligations,"scheduled/post-fill evaluation outstanding; new risk blocked")
+        if cmd=="portfolio_spot_fill" and p.get("risk_reduction",False):
+            require(p["side"]=="sell","risk reduction only sell")
         if cmd=="portfolio_spot_fill":
             signal=timestamp(p["signal"]);q=spot_book(self.archive,p["book"],signal,at)
             require(q.venue=="upbit" and q.product=="spot" and q.symbol.endswith("/KRW") and q.symbol!="USDT/KRW","wrong domestic spot instrument")
@@ -145,6 +147,13 @@ class PortfolioMigration(DerivativeShadow):
             out=normalize(out);h=self.j.append(at,kind,dict(id=uid,command=command,inputs=p,output=out,score_eligible=False))
             return out,h
 
+
+    def status(self,at):
+        with self.lease():
+            b,e,pending,final,ids,rows=self._replay()
+            due=[(kind,slot) for kind,slot in self._legacy().due(at) if (kind,slot) not in self._slots]
+            return dict(head=rows[-1]["hash"],state=self._state(b,e,pending,final),due=due,
+                        obligations=dict(self._obligations),ids=set(ids),slots=set(self._slots))
 
     def report(self,expected=None):
         """Read-only combined history, include both provisional and final
