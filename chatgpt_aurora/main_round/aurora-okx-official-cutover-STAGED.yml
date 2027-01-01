@@ -153,4 +153,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OLD_JOB: ${{ needs.config.outputs.old_job }}
-        run: gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$OLD_JOB"
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$OLD_JOB" && exit 0
+            if [ "$i" != 3 ]; then sleep 15; fi
+          done
+          echo "::error::Combined successor dispatch failed three times; preserve evidence."
+          exit 1
+  recover-old:
+    needs: [config,combined]
+    if: always() && github.ref == 'refs/heads/main' && !github.event.repository.fork && (needs.config.result == 'failure' || needs.combined.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: After initial cutover failure request verified old fallback directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json,sys,subprocess,time,hashlib,re
+          from datetime import datetime,timezone
+          from pathlib import Path
+          sys.path.insert(0,"chatgpt_aurora/main_round")
+          from dot_cutover_routing import recover_old_after_failed_cutover
+          p=Path("chatgpt_aurora/main_round/official_okx_activation.json")
+          if not p.is_file():sys.exit(0)
+          a=json.loads(p.read_text())
+          assert re.fullmatch("[0-9a-f]{40}",a["code_commit"])
+          assert hashlib.sha256(Path(".github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==a["old_routing_guard_sha256"]
+          def target_exists():
+              q=subprocess.run(["git","ls-remote","--exit-code","--heads","origin","refs/heads/aurora-paper-runtime-portfolio-state-round1"],capture_output=True,text=True)
+              if q.returncode==2:return False
+              assert q.returncode==0,"target ref could not be verified"
+              assert len(q.stdout.splitlines())==1 and re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/aurora-paper-runtime-portfolio-state-round1",q.stdout.strip()),"unexpected target ref response"
+              return True
+          def dispatch():
+              return subprocess.run(["gh","workflow","run","aurora-official-paper.yml","--repo",os.environ["GITHUB_REPOSITORY"],"--ref","main","-f","round=1"]).returncode==0
+          result=recover_old_after_failed_cutover(a,clock=lambda:datetime.now(timezone.utc),remote_target=target_exists,dispatch=dispatch,sleep=time.sleep)
+          print(result)
+          PY

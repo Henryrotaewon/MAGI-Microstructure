@@ -284,10 +284,17 @@ jobs:
           CUTOVER: ${{ needs.gated-paper.outputs.cutover }}
         run: |
           set -euo pipefail
+          retry_dispatch() {
+            for i in 1 2 3; do
+              "$@" && return 0
+              if [ "$i" != 3 ]; then sleep 15; fi
+            done
+            return 1
+          }
           if [ "$CUTOVER" = 1 ]; then
             old_job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name=="Old spot writer" and .conclusion=="success") | .id')
             test -n "$old_job"
-            gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$old_job"
+            retry_dispatch gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$old_job"
           else
-            gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref main -f round="$ROUND"
+            retry_dispatch gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref main -f round="$ROUND"
           fi

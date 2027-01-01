@@ -2,7 +2,7 @@
 Used by staged workflows; no activation, cancellation or exchange operation.
 """
 import argparse,json,subprocess
-from datetime import timedelta
+from datetime import timedelta,datetime,timezone
 from hashlib import sha256
 from pathlib import Path
 from preflight import require
@@ -71,6 +71,35 @@ def fresh_approval_after_defer(record,approval,*,target_exists):
             isinstance(record.get("source_checkpoint_commit"),str) and len(record["source_checkpoint_commit"])==40 and
             isinstance(record.get("source_journal_head"),str) and len(record["source_journal_head"])==64)
     except (KeyError,TypeError,ValueError):return False
+def recover_old_after_failed_cutover(approval,*,clock,remote_target,dispatch,sleep):
+    """Dispatch only a request to the existing old gate, never a writer.
+    Probe the exact target ref before/during the deadline and before every
+    dispatch attempt. The separately locked old worker must independently
+    verify the old prefix, prior writer evidence and absence of target again.
+    Unknown ref/network state raises and cannot be treated as absence.
+    """
+    require(approval.get("approved") is True and approval.get("mode")=="PAPER_ONLY" and
+            approval.get("scope")==["upbit_krw_spot","binance_usdt_perp_okx_btcusdt"] and approval.get("round")==1 and
+            approval.get("source_state_branch")=="aurora-paper-runtime-state-round1" and
+            approval.get("target_state_branch")=="aurora-paper-runtime-portfolio-state-round1","invalid fallback approval")
+    effective=timestamp(approval["effective_at"])
+    require(effective.hour==9 and effective.minute==effective.second==effective.microsecond==0 and datetime(2027,1,1,0,tzinfo=timezone.utc)<effective<datetime(2027,1,8,0,tzinfo=timezone.utc),"wrong fallback effective clock")
+    now=clock()
+    if now<effective:return "not_due"
+    if now>=datetime(2027,1,8,0,tzinfo=timezone.utc):return "round_ended"
+    require(timestamp(approval["approved_at"])<=effective,"fallback approval postdates effective")
+    deadline=effective+timedelta(minutes=8)
+    while True:
+        if remote_target():return "target_exists"
+        now=clock()
+        if now>=deadline:break
+        sleep(min(15,(deadline-now).total_seconds()))
+    for attempt in range(3):
+        if remote_target():return "target_exists"
+        if clock()>=datetime(2027,1,8,0,tzinfo=timezone.utc):return "round_ended"
+        if dispatch():return "old_dispatch_accepted"
+        if attempt<2:sleep(15)
+    require(False,"old fallback dispatch failed three times")
 def main():
     p=argparse.ArgumentParser();p.add_argument("command",choices=["active-old","active-new","prior-old","prior-new"]);p.add_argument("--repo",required=True);p.add_argument("--current",type=int,default=0);a=p.parse_args()
     old=a.command.endswith("old");wf="aurora-official-paper.yml" if old else "aurora-okx-official-cutover.yml";names=OLD_NAMES if old else NEW_NAMES

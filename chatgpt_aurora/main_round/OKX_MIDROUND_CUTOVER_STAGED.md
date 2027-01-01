@@ -107,6 +107,35 @@ No successful dual-workflow result may be claimed before all jobs and
 the exact remote state independently verify.
 
 Installation, if explicitly approved later: copy the two reviewed
-staged templates to their target main workflow paths and include the
-reviewed routing helper in main; verify the exact workflow hash in the
-static approval. The current main official runner remains unchanged.
+staged templates to their target main workflow paths and install **all
+four** reviewed Python files below in `main:chatgpt_aurora/main_round/`:
+- `dot_cutover_routing.py`
+- `preflight.py`
+- `durable_spot.py`
+- `readiness_v2.py`
+
+The four files must come from the exact reviewed candidate commit;
+include both workflow files and the explicit host-approved activation
+manifests only when authorized. Verify the exact old routing workflow
+hash in the static expanded approval. The economic writer continues to
+check out the exact approved candidate separately. The test
+`test_cutover_installation_and_dispatch.py` executes both unchanged
+embedded preflight scripts in a temporary main-shaped checkout that
+has only these four Python files and the installed workflow/fixture
+manifests; no full candidate imports, live API or actual approvals.
+
+## 18:11 review corrections
+
+- Both direct successor dispatch jobs retry three times, 15 seconds
+  apart; success stops retries, persistent failure stays visible.
+- A separate non-writer recovery job runs on expanded config/writer
+  failure. After 09:08 KST, if and only if the target ref is positively
+  verified absent, it directly requests the existing old workflow
+  (three attempts, checking absence before every attempt). It waits
+  outside the writer lock and stops on an existing target, unknown
+  ref, invalid approval, or end of round. It never writes a journal
+  or fabricates approval. The old route and locked old runtime still
+  verify old remote prefix, failure evidence, target absence and
+  writer exclusion before safe continuation. Cron remains a backup.
+- The present main official runner, state branch, and the already
+  running isolated 19/20:00 rehearsals are unchanged.
