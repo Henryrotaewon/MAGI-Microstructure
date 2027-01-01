@@ -27,14 +27,14 @@ on:
 permissions:
   contents: write
   actions: write
-concurrency:
-  group: aurora-official-paper-single-writer
-  cancel-in-progress: false
 jobs:
-  gated-paper:
+  route:
     if: github.ref == 'refs/heads/main' && !github.event.repository.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+      round: ${{ steps.config.outputs.round }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,10 +43,12 @@ jobs:
         id: config
         env:
           REQUESTED_ROUND: ${{ inputs.round }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           python - <<'PY'
-          import json,os,re
+          import json,os,re,subprocess,sys
           from pathlib import Path
           from datetime import datetime,timezone,timedelta
           p=Path("host-config/chatgpt_aurora/main_round/official_activation.json")
@@ -74,9 +76,111 @@ jobs:
               import hashlib
               assert hashlib.sha256(Path("host-config/.github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==e["old_routing_guard_sha256"]
               effective=datetime.fromisoformat(e["effective_at"])
-              if now>=effective-timedelta(minutes=10):
-                  print("Old route yields to final-hour combined orchestrator; no old entry")
+              sys.path.insert(0,"host-config/chatgpt_aurora/main_round")
+              from dot_cutover_routing import query_runs,query_jobs,active_writers,OLD_NAMES,NEW_NAMES,deferred_matches,route_old
+              repo=os.environ["GITHUB_REPOSITORY"];cur=int(os.environ["GITHUB_RUN_ID"])
+              jobs=lambda rid:query_jobs(repo,rid)
+              old_runs=[r for r in query_runs(repo,"aurora-official-paper.yml") if r["databaseId"]!=cur]
+              chain_busy=bool(active_writers(old_runs,jobs,OLD_NAMES) or any(r["event"]=="workflow_dispatch" and r["status"]!="completed" for r in old_runs))
+              def ref(branch):
+                  q=subprocess.run(["git","-C","host-config","ls-remote","--exit-code","--heads","origin","refs/heads/"+branch],capture_output=True,text=True)
+                  assert q.returncode in (0,2),"cannot verify remote routing"
+                  return q.stdout.split()[0] if q.returncode==0 else None
+              target=ref(e["target_state_branch"])
+              source=ref(e["source_state_branch"])
+              assert source,"old checkpoint missing"
+              subprocess.run(["git","-C","host-config","fetch","--depth","1","origin",source],check=True,capture_output=True)
+              q=subprocess.run(["git","-C","host-config","show","FETCH_HEAD:cutover_deference.json"],capture_output=True,text=True)
+              deferred=q.returncode==0 and deferred_matches(json.loads(q.stdout),e)
+              route=route_old(now,effective,target_exists=bool(target),deferred=deferred,event=os.environ["EVENT"],chain_busy=chain_busy)
+              if route=="await_cutover":
+                  if now<effective+timedelta(minutes=8) or active_writers(query_runs(repo,"aurora-okx-official-cutover.yml"),jobs,NEW_NAMES):
+                      route="stop"
+                  else:route="fallback"
+              if route=="stop":
                   emit("ready","false");exit(0)
+              emit("route_mode","deferred" if route=="spot" else route)
+              emit("bridge","true");emit("ready","true");emit("round",r);emit("commit",e["code_commit"]);exit(0)
+          emit("bridge","false");emit("ready","true");emit("round",r);emit("commit",d["code_commit"])
+          PY
+  gated-paper:
+    name: Old spot writer
+    needs: route
+    concurrency:
+      group: aurora-official-paper-single-writer
+      cancel-in-progress: false
+    outputs:
+      again: ${{ steps.runtime.outputs.again }}
+      cutover: ${{ steps.runtime.outputs.cutover }}
+      round: ${{ steps.config.outputs.round }}
+    if: needs.route.outputs.ready == 'true' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: host-config
+      - name: Check host-approved pinned PAPER activation and round clock
+        id: config
+        env:
+          REQUESTED_ROUND: ${{ inputs.round }}
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,re,subprocess,sys
+          from pathlib import Path
+          from datetime import datetime,timezone,timedelta
+          p=Path("host-config/chatgpt_aurora/main_round/official_activation.json")
+          def emit(k,v):
+              with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write(f"{k}={v}\n")
+          if not p.exists():
+              print("STAGED ONLY: no host-approved activation; no official state or orders.")
+              emit("ready","false");exit(0)
+          d=json.loads(p.read_text())
+          assert d.get("approved") is True and d.get("mode")=="PAPER_ONLY"
+          assert d.get("scope")==["upbit_krw_spot"] and re.fullmatch("[0-9a-f]{40}",d["code_commit"])
+          now=datetime.now(timezone.utc)
+          starts=[datetime.fromisoformat(f"2027-01-{i:02d}T09:00:00+09:00") for i in (1,11,19)]
+          req=os.environ.get("REQUESTED_ROUND","")
+          r=int(req) if req else next((i for i,s in enumerate(starts,1) if s-timedelta(hours=6)<=now<s+timedelta(days=7,hours=6)),0)
+          if r not in (1,2,3) or r not in d["rounds"] or now<starts[r-1]-timedelta(hours=6):
+              print("Outside approved pre-open / live / close interval.")
+              emit("ready","false");exit(0)
+          expanded=Path("host-config/chatgpt_aurora/main_round/official_okx_activation.json")
+          if r==1 and expanded.is_file():
+              e=json.loads(expanded.read_text())
+              assert e.get("approved") is True and e["mode"]=="PAPER_ONLY" and e["round"]==1
+              assert e["scope"]==["upbit_krw_spot","binance_usdt_perp_okx_btcusdt"]
+              assert re.fullmatch("[0-9a-f]{40}",e["code_commit"])
+              import hashlib
+              assert hashlib.sha256(Path("host-config/.github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==e["old_routing_guard_sha256"]
+              effective=datetime.fromisoformat(e["effective_at"])
+              sys.path.insert(0,"host-config/chatgpt_aurora/main_round")
+              from dot_cutover_routing import query_runs,query_jobs,active_writers,OLD_NAMES,NEW_NAMES,deferred_matches,route_old
+              repo=os.environ["GITHUB_REPOSITORY"];cur=int(os.environ["GITHUB_RUN_ID"])
+              jobs=lambda rid:query_jobs(repo,rid)
+              old_runs=[r for r in query_runs(repo,"aurora-official-paper.yml") if r["databaseId"]!=cur]
+              chain_busy=bool(active_writers(old_runs,jobs,OLD_NAMES) or any(r["event"]=="workflow_dispatch" and r["status"]!="completed" for r in old_runs))
+              def ref(branch):
+                  q=subprocess.run(["git","-C","host-config","ls-remote","--exit-code","--heads","origin","refs/heads/"+branch],capture_output=True,text=True)
+                  assert q.returncode in (0,2),"cannot verify remote routing"
+                  return q.stdout.split()[0] if q.returncode==0 else None
+              target=ref(e["target_state_branch"])
+              source=ref(e["source_state_branch"])
+              assert source,"old checkpoint missing"
+              subprocess.run(["git","-C","host-config","fetch","--depth","1","origin",source],check=True,capture_output=True)
+              q=subprocess.run(["git","-C","host-config","show","FETCH_HEAD:cutover_deference.json"],capture_output=True,text=True)
+              deferred=q.returncode==0 and deferred_matches(json.loads(q.stdout),e)
+              route=route_old(now,effective,target_exists=bool(target),deferred=deferred,event=os.environ["EVENT"],chain_busy=chain_busy)
+              if route=="await_cutover":
+                  if now<effective+timedelta(minutes=8) or active_writers(query_runs(repo,"aurora-okx-official-cutover.yml"),jobs,NEW_NAMES):
+                      route="stop"
+                  else:route="fallback"
+              if route=="stop":
+                  emit("ready","false");exit(0)
+              emit("route_mode","deferred" if route=="spot" else route)
               emit("bridge","true");emit("ready","true");emit("round",r);emit("commit",e["code_commit"]);exit(0)
           emit("bridge","false");emit("ready","true");emit("round",r);emit("commit",d["code_commit"])
           PY
@@ -87,9 +191,9 @@ jobs:
           RECONCILED_RUN_ID: ${{ inputs.reconciled_run_id }}
         run: |
           set -euo pipefail
-          prior=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow aurora-official-paper.yml --limit 25 --json databaseId,status,conclusion | jq -c --argjson current "$GITHUB_RUN_ID" '[.[]|select(.databaseId!=$current and .status=="completed")]|.[0] // {}')
+          prior=$(python host-config/chatgpt_aurora/main_round/dot_cutover_routing.py prior-old --repo "$GITHUB_REPOSITORY" --current "$GITHUB_RUN_ID")
           result=$(jq -r '.conclusion // ""' <<< "$prior")
-          prior_id=$(jq -r '.databaseId // ""' <<< "$prior")
+          prior_id=$(jq -r '.run_id // ""' <<< "$prior")
           if [ -n "$result" ] && [ "$result" != success ]; then
             # Explicit, host-approved reconciliation only. The state branch
             # commit still must match the remotely verified checkpoint.
@@ -107,7 +211,7 @@ jobs:
         with:
           ref: ${{ steps.config.outputs.commit }}
           path: aurora-code
-      - name: Checkpoint checkout and gated PAPER runtime
+      - name: Old PAPER writer execution
         if: steps.config.outputs.ready == 'true'
         id: runtime
         env:
@@ -115,6 +219,7 @@ jobs:
           ROUND: ${{ steps.config.outputs.round }}
           APPROVED_COMMIT: ${{ steps.config.outputs.commit }}
           BRIDGE: ${{ steps.config.outputs.bridge }}
+          ROUTE_MODE: ${{ steps.config.outputs.route_mode }}
           GIT_TERMINAL_PROMPT: '0'
         working-directory: aurora-code/chatgpt_aurora/main_round
         run: |
@@ -140,11 +245,14 @@ jobs:
           git -C "$co" config user.name "github-actions[bot]"
           git -C "$co" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if [ "$BRIDGE" = true ]; then
-            python dot_old_spot_cutover.py --mode bridge --old-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --new-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_okx_activation.json" --checkout "$co" --parent "$parent" --report "$RUNNER_TEMP/aurora-official-report.json"
-            if [ ! -f "$RUNNER_TEMP/aurora-official-report.json" ] || [ "$(jq -r .yield_to_final "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then
-              echo "again=0" >> "$GITHUB_OUTPUT"; exit 0
+            python dot_old_spot_cutover.py --mode "$ROUTE_MODE" --old-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --new-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_okx_activation.json" --checkout "$co" --parent "$parent" --report "$RUNNER_TEMP/aurora-official-report.json"
+            test -f "$RUNNER_TEMP/aurora-official-report.json"
+            if [ "$(jq -r .yield_to_final "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then
+              test "$(jq -r .old_worker_stopped "$RUNNER_TEMP/aurora-official-report.json")" = true
+              echo "cutover=1" >> "$GITHUB_OUTPUT"; echo "again=0" >> "$GITHUB_OUTPUT"; exit 0
             fi
-            echo "again=1" >> "$GITHUB_OUTPUT"; exit 0
+            if [ "$(jq -r .operational_finished "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then echo "again=0" >> "$GITHUB_OUTPUT"; else echo "again=1" >> "$GITHUB_OUTPUT"; fi
+            exit 0
           fi
           python dot_official_runner.py --approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --code-commit "$APPROVED_COMMIT" --round "$ROUND" --state-parent "$parent" --state-checkout "$co" --state-branch "$branch" --report "$RUNNER_TEMP/aurora-official-report.json"
           if [ "$(jq -r .operational_finished "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then
@@ -163,16 +271,23 @@ jobs:
             ${{ runner.temp }}/aurora-official-checkout/checkpoint_manifest.json
           if-no-files-found: ignore
           retention-days: 2
-      - name: Dispatch only after verified handoff success
-        if: success() && steps.runtime.outputs.again == '1'
+  dispatch:
+    needs: gated-paper
+    if: needs.gated-paper.result == 'success' && (needs.gated-paper.outputs.again == '1' || needs.gated-paper.outputs.cutover == '1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Direct verified successor outside writer lock
         env:
           GH_TOKEN: ${{ github.token }}
-          ROUND: ${{ steps.config.outputs.round }}
+          ROUND: ${{ needs.gated-paper.outputs.round }}
+          CUTOVER: ${{ needs.gated-paper.outputs.cutover }}
         run: |
           set -euo pipefail
-          for i in 1 2 3; do
-            gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref main -f round="$ROUND" && exit 0
-            sleep 15
-          done
-          echo "::error::Successor dispatch failed; do not restart automatically without verification."
-          exit 1
+          if [ "$CUTOVER" = 1 ]; then
+            old_job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" --jq '.jobs[] | select(.name=="Old spot writer" and .conclusion=="success") | .id')
+            test -n "$old_job"
+            gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$old_job"
+          else
+            gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref main -f round="$ROUND"
+          fi

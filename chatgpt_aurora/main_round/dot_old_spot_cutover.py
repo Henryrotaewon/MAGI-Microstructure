@@ -10,7 +10,7 @@ from durable_spot import timestamp
 from readiness_v2 import schedule,canonical
 from host_runtime_gate import load_gate
 from host_okx_midround_gate import CutoverGate
-from dot_official_runner import init_or_restore
+from dot_official_runner import init_or_restore,summarize
 from dot_integrated_shadow import Controller
 from dot_cutover_handoff import inspect_final
 from dot_remote_checkpoint import githead,remotehead
@@ -50,23 +50,48 @@ def final_old_worker(controller,effective,*,clock=now,sleep=time.sleep):
     return dict(checkpoint=checkpoint,head=head,proof=proof,old_worker_stopped=True,mode="PAPER_ONLY")
 
 def main():
-    a=argparse.ArgumentParser();a.add_argument("--mode",choices=["bridge","final"],default="final");a.add_argument("--old-approval",type=Path,required=True);a.add_argument("--new-approval",type=Path,required=True);a.add_argument("--checkout",type=Path,required=True);a.add_argument("--parent",type=Path,required=True);a.add_argument("--report",type=Path,required=True);x=a.parse_args()
+    a=argparse.ArgumentParser();a.add_argument("--mode",choices=["bridge","final","fallback","deferred"],default="final");a.add_argument("--old-approval",type=Path,required=True);a.add_argument("--new-approval",type=Path,required=True);a.add_argument("--checkout",type=Path,required=True);a.add_argument("--parent",type=Path,required=True);a.add_argument("--report",type=Path,required=True);x=a.parse_args()
     w=schedule()[0];d=json.loads(x.new_approval.read_text());g=CutoverGate(d["code_commit"],d);g.validate_approval(w,now())
     require(subprocess.check_output(["git","rev-parse","HEAD"],text=True).strip()==g.candidate_commit,"wrong approved candidate wrapper")
     old=json.loads(x.old_approval.read_text());og=load_gate(x.old_approval,old["code_commit"],w)
     effective=timestamp(d["effective_at"]);branch=d["source_state_branch"]
     require(remotehead(x.checkout,d["target_state_branch"]) is None,"new portfolio already exists; never restart predecessor")
+    if x.mode in ("fallback","deferred"):
+        from dot_cutover_fallback import write_deference,verified_old_prefix,CONTROL
+        from dot_cutover_routing import query_runs,query_jobs,active_writers,unsafe_prior,OLD_NAMES,NEW_NAMES,deferred_matches
+        import os
+        repo="Henryrotaewon/MAGI-Microstructure";cur=int(os.environ["GITHUB_RUN_ID"])
+        jobs=lambda rid:query_jobs(repo,rid)
+        oldruns=[r for r in query_runs(repo,"aurora-official-paper.yml") if r["databaseId"]!=cur]
+        active=active_writers(query_runs(repo,"aurora-okx-official-cutover.yml"),jobs,NEW_NAMES)
+        require(not active and not unsafe_prior(oldruns,jobs,OLD_NAMES),"unsafe old or active new writer")
+        if x.mode=="fallback":write_deference(x.checkout,w,d,now(),active=active,unsafe_old=False)
+        else:
+            verified_old_prefix(x.checkout,w,branch)
+            require(deferred_matches(json.loads((x.checkout/CONTROL).read_text()),d),"current approval not deferred")
+        r,h=init_or_restore(x.parent,x.checkout,branch,w,og)
+        c=Controller(r.journal.path.parent,w,h,checkout=x.checkout,branch=branch,gate=og)
+        from dot_official_runner import duration_to_handoff
+        result=c.run(duration_to_handoff(now(),w))
+        result["yield_to_final"]=False;result["cutover_deferred"]=True
+        result["operational_finished"]=summarize(r,result["head"],og)["operational_finished"]
+        x.report.write_text(canonical(result));print(canonical(result));return
     if x.mode=="bridge":
         from dot_official_runner import duration_to_handoff
-        cut=effective-timedelta(minutes=10)
-        if now()>=cut:
-            print(canonical(dict(mode="PAPER_ONLY",yield_to_final=True)));return
+        require(now()<effective+timedelta(minutes=8),"cutover missed; use clean fallback")
         r,h=init_or_restore(x.parent,x.checkout,branch,w,og)
         c=Controller(r.journal.path.parent,w,h,checkout=x.checkout,branch=branch,gate=og)
         cutoff_entry(c,effective)
-        duration=min(duration_to_handoff(now(),w),max(1,(cut-now()).total_seconds()))
-        result=c.run(duration)
-        result["yield_to_final"]=now()>=cut-timedelta(seconds=2)
+        duration=duration_to_handoff(now(),w)
+        if now()+timedelta(seconds=duration)>=effective-timedelta(minutes=10):
+            # The already-running predecessor owns the boundary. No
+            # 08:50 stop or dependence on a new runner provisioning by 09.
+            result=final_old_worker(c,effective)
+            result["yield_to_final"]=True
+        else:
+            result=c.run(duration)
+            result["yield_to_final"]=False
+            result["operational_finished"]=summarize(r,result["head"],og)["operational_finished"]
         x.report.write_text(canonical(result));print(canonical(result));return
     require(0<=(effective-now()).total_seconds()<=1800 or effective<=now()<effective+timedelta(minutes=8),"final worker time wrong")
     r,h=init_or_restore(x.parent,x.checkout,branch,w,og)

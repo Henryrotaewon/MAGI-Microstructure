@@ -131,12 +131,13 @@ def verify_old_disabled(old_approval,round_number,*,active_runs,routing_disabled
     a=json.loads(Path(old_approval).read_text())
     require(a.get("approved") is True and a.get("mode")=="PAPER_ONLY" and a.get("scope")==["upbit_krw_spot"] and isinstance(a.get("rounds"),list),"invalid old scope manifest")
     require(round_number not in a["rounds"] or routing_disabled is True,"old spot scope still admits round; no cutover")
-    require(not active_runs,"existing OLD workflow run queued or active; no cutover")
+    require(not active_runs,"existing OLD economic writer active; no cutover")
     return True
 
 def old_workflow_active_runs():
-    raw=subprocess.check_output(["gh","run","list","--repo","Henryrotaewon/MAGI-Microstructure","--workflow","aurora-official-paper.yml","--limit","50","--json","databaseId,status,conclusion,updatedAt"],text=True)
-    return [x for x in json.loads(raw) if x["status"]!="completed"]
+    from dot_cutover_routing import query_runs,query_jobs,active_writers,OLD_NAMES
+    repo="Henryrotaewon/MAGI-Microstructure"
+    return active_writers(query_runs(repo,"aurora-official-paper.yml"),lambda rid:query_jobs(repo,rid),OLD_NAMES)
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
@@ -154,10 +155,21 @@ def main():
     active=old_workflow_active_runs()
     routing_disabled=sha256(a.old_workflow.read_bytes()).hexdigest()==manifest.get("old_routing_guard_sha256")
     verify_old_disabled(a.old_approval,a.round,active_runs=active,routing_disabled=routing_disabled)
+    from dot_cutover_fallback import CONTROL
+    from dot_cutover_routing import deferred_matches,fresh_approval_after_defer,query_runs,query_jobs,unsafe_prior,NEW_NAMES
+    deference=a.source_checkout/CONTROL
+    dr=json.loads(deference.read_text()) if deference.exists() else None
+    require(not deferred_matches(dr,manifest),"this dated cutover was deferred; new host approval required")
+    import os
+    repo="Henryrotaewon/MAGI-Microstructure";cur=int(os.environ["GITHUB_RUN_ID"])
+    prior=unsafe_prior([r for r in query_runs(repo,"aurora-okx-official-cutover.yml") if r["databaseId"]!=cur],lambda rid:query_jobs(repo,rid),NEW_NAMES)
+    require(not prior or fresh_approval_after_defer(dr,manifest,target_exists=a.target_checkout.exists()),"prior actual combined writer failed; reconcile")
     source_sha=githead(a.source_checkout)
     m=json.loads((a.source_checkout/"checkpoint_manifest.json").read_text());source_head=m["journal_head"]
     remote_sha=remotehead(a.source_checkout,f"aurora-paper-runtime-state-round{w.number}")
     require(source_sha==remote_sha,"predecessor checkout is stale")
+    if not a.target_checkout.exists():
+        require(now()<timestamp(manifest["effective_at"])+timedelta(minutes=8),"initial handoff deadline expired; defer to safe old spot")
     if a.handoff.exists():
         handoff=json.loads(a.handoff.read_text())
     elif a.target_checkout.exists():
@@ -168,7 +180,9 @@ def main():
     else:
         from dot_cutover_handoff import make_handoff
         job=json.loads(subprocess.check_output(["gh","api",f"repos/Henryrotaewon/MAGI-Microstructure/actions/jobs/{a.old_job_id}"],text=True))
-        require(job["name"]=="Old spot final evaluation and checkpoint", "unexpected predecessor job")
+        require(job["name"] in ("Old spot writer","Old spot final evaluation and checkpoint"),"unexpected predecessor job")
+        from dot_cutover_routing import writing_started
+        require(writing_started(job),"predecessor writer step never started")
         old_run=dict(databaseId=job["id"],status=job["status"],conclusion=job["conclusion"],updatedAt=job["completed_at"])
         handoff=make_handoff(a.source_checkout,w,CutoverGate(actual,manifest),now(),old_run=old_run,active_runs=active)
         a.handoff.write_text(canonical(handoff))

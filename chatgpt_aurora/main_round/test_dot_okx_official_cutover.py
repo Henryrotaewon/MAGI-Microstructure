@@ -71,6 +71,26 @@ class OfficialCutoverTests(unittest.TestCase):
         self.assertEqual(state["balances"],[["upbit","KRW","5000000"]])
         self.assertTrue(r.journal.path.read_bytes().startswith((oldsrc/r.journal.path.name).read_bytes()))
         self.assertEqual(githead(self.src),self.sha)
+    def test_actual_git_defer_marker_preserves_old_and_blocks_new_date(self):
+        from dot_cutover_fallback import write_deference,CONTROL,verified_old_prefix
+        from dot_cutover_routing import deferred_matches
+        from dot_remote_checkpoint import remotehead
+        before=(self.src/"checkpoint"/"aurora-paper-r1"/self.f.old.journal.path.name).read_bytes()
+        at=self.eff+timedelta(minutes=9)
+        with self.assertRaises(Blocked):write_deference(self.src,self.w,self.gate.m,at,active=[4],unsafe_old=False)
+        with self.assertRaises(Blocked):write_deference(self.src,self.w,self.gate.m,at,active=[],unsafe_old=True)
+        rec=write_deference(self.src,self.w,self.gate.m,at,active=[],unsafe_old=False)
+        self.assertTrue(deferred_matches(rec,self.gate.m))
+        self.assertEqual((self.src/"checkpoint"/"aurora-paper-r1"/self.f.old.journal.path.name).read_bytes(),before)
+        new,h=verified_old_prefix(self.src,self.w,self.gate.m["source_state_branch"])
+        self.assertEqual(h,self.f.head)
+        self.assertEqual(githead(self.src),new)
+        self.assertNotEqual(new,self.sha)
+        self.assertIsNone(remotehead(self.src,self.gate.m["target_state_branch"]))
+        self.assertEqual(write_deference(self.src,self.w,self.gate.m,at,active=[],unsafe_old=False),rec)
+        self.assertEqual(githead(self.src),new)
+        run(self.src,"push","origin","HEAD:refs/heads/"+self.gate.m["target_state_branch"])
+        with self.assertRaises(Blocked):write_deference(self.src,self.w,self.gate.m,at,active=[],unsafe_old=False)
     def test_relay_restart_and_source_changed(self):
         src,head=self.verify()
         root=self.base/"aurora-portfolio-shadow-r1";copy_okx_prefix(src,root,self.w,head);r=OKXPortfolio(root,self.w)
