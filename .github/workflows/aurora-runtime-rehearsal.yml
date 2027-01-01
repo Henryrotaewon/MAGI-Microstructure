@@ -1,4 +1,4 @@
-name: Aurora OKX exception isolated three-runner PAPER rehearsal
+name: Aurora isolated actual-clock old-to-combined rehearsal
 on:
   push:
     branches: [aurora-portfolio-rehearsal-20270101]
@@ -6,68 +6,45 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: aurora-okx-exception-hosted-e2e
+  group: aurora-clock-cutover-rehearsal
   cancel-in-progress: false
 jobs:
-  first:
+  old-hour:
     if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
-      - name: Full candidate regression
-        working-directory: chatgpt_aurora/main_round
-        run: python -m unittest discover -q
-      - name: Exact read-only prefix and strict fresh-quote candidate paper transfer
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: host-readonly
+      - name: Old actual slot, FX and final remote checkpoint (isolated)
         env:
           GH_TOKEN: ${{ github.token }}
-          GIT_TERMINAL_PROMPT: '0'
-          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
           gh auth setup-git
-          source="$RUNNER_TEMP/aurora-source-readonly"
+          source="$RUNNER_TEMP/source"
           mkdir "$source"
           git -C "$source" init
-          git -C "$source" remote add origin "$REHEARSAL_ORIGIN"
-          git -C "$source" fetch --depth 1 origin ab337ed33297539328d788d344406f6d7300959d
+          git -C "$source" remote add origin "https://github.com/Henryrotaewon/MAGI-Microstructure.git"
+          git -C "$source" fetch --depth 1 origin 462d84d8e722cd9db8722636e65ec8cf6de2e367
           git -C "$source" checkout --detach FETCH_HEAD
-          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
-          python dot_okx_hosted_rehearsal.py attach "$RUNNER_TEMP/first/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/first-checkout" "$branch" --source "$source"
-  enter:
+          python dot_cutover_clock_rehearsal.py first "$RUNNER_TEMP/isolated-first" --source "$source" --approval "$GITHUB_WORKSPACE/host-readonly/chatgpt_aurora/main_round/official_activation.json"
+  combined-hour:
+    needs: old-hour
     if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
-    needs: first
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
-      - name: Restore transfer, real 15-minute lock/arrival, paper OKX entry and position checkpoint
+      - name: Restore old final prefix, restart combined copy and next real hourly mark
         env:
           GH_TOKEN: ${{ github.token }}
-          GIT_TERMINAL_PROMPT: '0'
-          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
           gh auth setup-git
-          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
-          python dot_okx_hosted_rehearsal.py resume "$RUNNER_TEMP/second/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/second-checkout" "$branch"
-  exit:
-    if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
-    needs: enter
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Fresh runner position restore, risk check, full paper exit and independent readback
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GIT_TERMINAL_PROMPT: '0'
-          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
-        working-directory: chatgpt_aurora/main_round
-        run: |
-          set -euo pipefail
-          gh auth setup-git
-          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
-          python dot_okx_hosted_rehearsal.py close "$RUNNER_TEMP/third/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/third-checkout" "$branch"
+          python dot_cutover_clock_rehearsal.py second "$RUNNER_TEMP/isolated-second"
