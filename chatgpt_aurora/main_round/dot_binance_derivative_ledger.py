@@ -6,6 +6,7 @@ to authenticated public raw evidence and persist/replay every accepted command.
 from dataclasses import dataclass
 from datetime import timedelta
 from decimal import ROUND_DOWN
+import re
 from preflight import D, ZERO, EXTRA, dec, require, age, funding
 from durable_spot import normalize
 from dot_binance_public import Contract
@@ -33,6 +34,7 @@ class TierTable:
     evidence:str
     tiers:tuple
     mmr_fallback:bool=False
+    source_kind:str='unverified'
     def __post_init__(self):
         require(self.market==MARKET and self.source.startswith("https://") and self.evidence and self.tiers,"missing tier source")
         lower=ZERO
@@ -52,12 +54,17 @@ class TierTable:
     def maintenance(self,notional):
         t=self.at(notional)
         return dec(notional)*t.mmr-t.deduction
+    def assert_official(self,fixture_mode=False):
+        if fixture_mode and self.source_kind=="fixture":return
+        require(self.source_kind=="official_screen" and self.source.startswith("https://www.binance.com/") and
+                bool(re.fullmatch(r"sha256:[0-9a-f]{64}",self.evidence)),
+                "official product-specific leverage-limit evidence required; comparison/fallback cannot authorize leverage")
     def assert_fresh(self,at):
         require(timedelta(0)<=at-self.checked_at<=timedelta(days=1),"tier evidence stale")
 
 class IsolatedBTC:
-    def __init__(self,book):
-        self.b=book;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False
+    def __init__(self,book,*,fixture_mode=False):
+        self.fixture_mode=fixture_mode;self.b=book;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False
     def _wallet(self):
         return self.b.balances.get(WALLET,ZERO)
     def _set_cash(self,v):
@@ -76,7 +83,7 @@ class IsolatedBTC:
         self.b._check_time(at);self._identity(c,q);self._side(side)
         require(self.pos is None and not self.liq_pending and self.debt==0,"existing position or unresolved liability")
         require(isinstance(reason,str) and reason,"strategy reason required")
-        table.assert_fresh(at);age(at,mark_at);m=dec(mark,positive=True);lev=dec(leverage,positive=True)
+        table.assert_official(self.fixture_mode);table.assert_fresh(at);age(at,mark_at);m=dec(mark,positive=True);lev=dec(leverage,positive=True)
         qty=self._amount(c,desired,m)
         plan=self.b.depth.plan(q,"buy" if side==1 else "sell",qty,at,signal)
         n=plan[2];entry=n/qty;t=table.at(max(n,qty*m))
@@ -85,7 +92,7 @@ class IsolatedBTC:
         require(margin+side*qty*(m-entry)>table.maintenance(qty*m),"immediate maintenance breach")
         require(self._wallet()>=margin+cost,"insufficient arrived USDT collateral")
         self._set_cash(self._wallet()-margin-cost);self.b.depth.commit(plan)
-        self.pos=dict(side=side,qty=qty,entry=entry,margin=margin,lev=lev,opened=at)
+        self.pos=dict(side=side,qty=qty,entry=entry,margin=margin,lev=lev,opened=at,tier_evidence=table.evidence,tier_source=table.source)
         self.history.append((at,side,qty))
         result=dict(kind="open",qty=qty,vwap=entry,notional=n,initial_margin=margin,
                     taker=n*TAKER,extra=n*EXTRA,levels=plan[3],mark=m,mark_at=mark_at,tier=t.__dict__,source=table.source,
@@ -93,7 +100,7 @@ class IsolatedBTC:
                     mmr_fallback=table.mmr_fallback,quote_id=q.update_id,quote_at=q.venue_at,received=q.receipt,signal=signal,at=at,reason=reason)
         self.b._record("derivative_open",at,**{k:v for k,v in result.items() if k not in ("at","kind")});return result
     def risk(self,table,mark,mark_at,at):
-        p=self._position();age(at,mark_at);mark=dec(mark,positive=True)
+        p=self._position();table.assert_official(self.fixture_mode);require((p["tier_evidence"],p["tier_source"])==(table.evidence,table.source),"position tier evidence changed");age(at,mark_at);mark=dec(mark,positive=True)
         equity=p["margin"]+p["side"]*p["qty"]*(mark-p["entry"])
         mm=table.maintenance(p["qty"]*mark)
         return dict(equity=equity,maintenance=mm,trigger=equity<=mm,

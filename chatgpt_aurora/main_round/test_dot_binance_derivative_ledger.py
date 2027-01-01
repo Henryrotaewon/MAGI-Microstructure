@@ -12,7 +12,7 @@ def q(at,bid="49999.9",ask="50000.0",size="1",uid="1",venue="binance",symbol="BT
         ((D(bid),D(size)),),((D(ask),D(size)),))
 def table(at=T):
     return TierTable("BTCUSDT",at,"https://example.com/synthetic", "FIXTURE_NOT_OFFICIAL",
-       (Tier(D(0),D("300000"),D(150),D(".004"),D(0)),))
+       (Tier(D(0),D("300000"),D(150),D(".004"),D(0)),),source_kind="fixture")
 def seed():
     b=PaperLedger();a=T;u=q(a,"1352","1353","5000","u","upbit","USDT/KRW","spot")
     b.spot(u,"buy",D(200),common_fee("upbit","spot","KRW"),a,a-timedelta(seconds=1))
@@ -21,13 +21,13 @@ def seed():
     return b
 def funded():
     b=seed();at=T+timedelta(minutes=15);b.arrive("route",at,evidence="synthetic-arrival")
-    return b,IsolatedBTC(b),at
+    return b,IsolatedBTC(b,fixture_mode=True),at
 def opened(side=1):
     b,e,at=funded();r=e.open(CT,table(),q(at),side,D(".002"),D(2),D("50000"),at,at-timedelta(seconds=1),at,"fixture")
     return b,e,at,r
 class TestBinancePaper(unittest.TestCase):
     def test_single_capital_transfer_lock(self):
-        b=seed();e=IsolatedBTC(b);self.assertEqual(b.balance("binance","USDT"),0)
+        b=seed();e=IsolatedBTC(b,fixture_mode=True);self.assertEqual(b.balance("binance","USDT"),0)
         self.assertEqual(b.inventory("USDT"),D(198))
         with self.assertRaises(Blocked):b.arrive("route",T+timedelta(minutes=14),evidence="no")
         with self.assertRaises(Blocked):e.open(CT,table(),q(T),1,D(".002"),D(2),D(50000),T,T-timedelta(seconds=1),T,"fixture")
@@ -77,6 +77,12 @@ class TestBinancePaper(unittest.TestCase):
         self.assertEqual(z["vwap"],D("24999.9"));self.assertEqual(z["remaining"],D(".001"));self.assertTrue(e.liq_pending)
         self.assertTrue(z["requires_review"]);self.assertGreater(z["clearance_fee"],0)
         with self.assertRaises(Blocked):e.executable_usdt(CT,Q,later,later-timedelta(seconds=1))
+    def test_unverified_comparison_blocks_entry(self):
+        b,_,at=funded();e=IsolatedBTC(b)
+        comp=TierTable("BTCUSDT",at,"https://github.com/freqtrade/freqtrade","comparison",(Tier(D(0),D(300000),D(150),D(".004"),D(0)),))
+        with self.assertRaisesRegex(Blocked,"official product-specific"):
+            e.open(CT,comp,q(at),1,D(".002"),2,D(50000),at,at-timedelta(seconds=1),at,"comparison")
+        self.assertEqual(b.balance("binance","USDT"),198)
     def test_tier_and_self_limit(self):
         b,e,at=funded()
         with self.assertRaises(Blocked):e.open(CT,table(),q(at),1,D(".002"),4,D(50000),at,at-timedelta(seconds=1),at,"too aggressive")

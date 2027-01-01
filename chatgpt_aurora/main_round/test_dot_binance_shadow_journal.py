@@ -12,7 +12,7 @@ def millis(t):return int(t.timestamp()*1000)
 class ShadowTests(unittest.TestCase):
     def setUp(self):
         self.tmp=TemporaryDirectory();self.root=Path(self.tmp.name)/"aurora-derivative-shadow-r1";self.w=schedule()[0]
-        self.j=DerivativeShadow(self.root,self.w);_,self.h=self.j.submit("genesis","genesis",{},T)
+        self.j=DerivativeShadow(self.root,self.w,fixture_mode=True);_,self.h=self.j.submit("genesis","genesis",{},T)
     def tearDown(self):self.tmp.cleanup()
     def cap(self,venue,kind,market,at,x):
         return self.j.archive.save(Capture(venue,kind,market,url_for(venue,kind,market),at-timedelta(milliseconds=500),at-timedelta(milliseconds=100),200,json.dumps(x).encode()))
@@ -37,7 +37,7 @@ class ShadowTests(unittest.TestCase):
             dict(filterType="MARKET_LOT_SIZE",stepSize="0.001",minQty="0.001",maxQty="120"),dict(filterType="MIN_NOTIONAL",notional="50")])]})
         book=self.cap("binance","swap_book",M,at,dict(lastUpdateId=uid,E=ts,T=ts,bids=[[str(p-D(".1")),size]],asks=[[str(p),size]]))
         m=self.cap("binance","mark",M,at,dict(symbol=M,markPrice=price,time=ts))
-        return dict(instrument=c,book=book,mark=m,signal=at-timedelta(seconds=1),tiers=dict(market=M,checked_at=at,source="https://example.com/fixture",evidence="FIXTURE_ONLY",tiers=[dict(lower="0",upper="300000",max_leverage="150",mmr=".004",deduction="0")]))
+        return dict(instrument=c,book=book,mark=m,signal=at-timedelta(seconds=1),tiers=dict(market=M,checked_at=at,source="https://example.com/fixture",evidence="FIXTURE_ONLY",source_kind="fixture",tiers=[dict(lower="0",upper="300000",max_leverage="150",mmr=".004",deduction="0")]))
     def opened(self):
         t=self.arrived()+timedelta(seconds=2);d=self.deriv(t)
         out,self.h=self.j.submit("enter","open",dict(d,side=-1,qty=".002",leverage="2",reason="fixture"),t,expected=self.h)
@@ -48,7 +48,7 @@ class ShadowTests(unittest.TestCase):
         return self.cap("upbit",kind,"KRW-USDT",at,[dict(market="KRW-USDT",candle_date_time_utc=start.strftime("%Y-%m-%dT%H:%M:%S"),trade_price="1350",timestamp=millis(start+timedelta(seconds=59)))])
     def test_restart_and_no_duplicate_after_close(self):
         t=self.opened();due=t+timedelta(seconds=5);a=t+timedelta(seconds=10)
-        new=DerivativeShadow(self.root,self.w);self.assertEqual(new.replay(self.h)["rows"],5)
+        new=DerivativeShadow(self.root,self.w,fixture_mode=True);self.assertEqual(new.replay(self.h)["rows"],5)
         out,h=new.submit("exit","reduce",dict(self.deriv(a,"49000",uid=2),reason="fixture"),a,expected=self.h)
         self.assertIsNone(out["state"]["derivative"]["position"])
         receipt=a+timedelta(seconds=2);raw=self.cap("binance","funding_history",M,receipt,[dict(symbol=M,fundingTime=millis(due),fundingRate=".0001",markPrice="50000")])
@@ -72,6 +72,15 @@ class ShadowTests(unittest.TestCase):
         a=t+timedelta(seconds=1);v,h=self.j.submit("mark-fx","fx_poll",dict(target="mark",primary=self.fx(t,a,"fx_eval")),a,expected=h)
         self.assertEqual(D(v["nav_krw"]),D(out["nav_krw_component"])+D(out["nav_usdt_component"])*1350)
         self.assertEqual(self.j.replay(h)["rows"],7)
+    def test_actual_shadow_rejects_fixture_and_forged_proof(self):
+        t=self.arrived()+timedelta(seconds=2);d=self.deriv(t)
+        j=DerivativeShadow(self.root,self.w)
+        with self.assertRaisesRegex(Blocked,"official tier proof"):
+            j.submit("fake","open",dict(d,side=1,qty=".002",leverage="2",reason="fixture"),t,expected=self.h)
+        d["tiers"].update(source_kind="official_screen",source="https://www.binance.com/en/futures/trading-rules/perpetual/leverage-margin",evidence="sha256:"+"a"*64)
+        with self.assertRaisesRegex(Blocked,"tier proof absent"):
+            j.submit("fake2","open",dict(d,side=1,qty=".002",leverage="2",reason="fixture"),t,expected=self.h)
+        self.assertEqual(j.replay(self.h)["rows"],4)
     def test_bad_raw_and_anchor_no_mutation(self):
         t=self.arrived()+timedelta(seconds=2);d=self.deriv(t)
         with self.assertRaises(Blocked):self.j.submit("wrong-anchor","open",dict(d,side=1,qty=".002",leverage="2",reason="fixture"),t,expected="0"*64)

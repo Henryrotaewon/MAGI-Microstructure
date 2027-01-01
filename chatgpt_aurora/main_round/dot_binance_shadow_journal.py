@@ -3,6 +3,8 @@ Applies only raw public captures and explicit test/candidate route/tier evidence
 Never accepts official runtime state paths or trades. No real account API.
 """
 import fcntl,json
+from hashlib import sha256
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from datetime import timedelta
@@ -21,11 +23,11 @@ KINDS=dict(genesis="snapshot",buy_usdt="trade",transfer="transfer",arrival="tran
 def tier_from(d):
     return TierTable(d["market"],timestamp(d["checked_at"]),d["source"],d["evidence"],
          tuple(Tier(*(dec(t[k]) for k in ("lower","upper","max_leverage","mmr","deduction"))) for t in d["tiers"]),
-         bool(d.get("mmr_fallback",False)))
+         bool(d.get("mmr_fallback",False)),d.get("source_kind","unverified"))
 
 class DerivativeShadow:
-    def __init__(self,root,window):
-        self.root=Path(root);self.window=window
+    def __init__(self,root,window,*,fixture_mode=False):
+        self.root=Path(root);self.window=window;self.fixture_mode=fixture_mode
         require(self.root.name==f"aurora-derivative-shadow-r{window.number}", "isolated derivative shadow directory")
         self.root.mkdir(parents=True,exist_ok=True);self.archive=Archive(self.root/"raw")
         self.j=CandidateJournal(self.root/f"aurora-candidate-r{window.number}.jsonl",window)
@@ -33,8 +35,24 @@ class DerivativeShadow:
     def lease(self):
         with (self.root/"lease").open("a") as f:
             fcntl.flock(f,fcntl.LOCK_EX);yield
+    def _verify_tier(self,d):
+        if self.fixture_mode and d.get("source_kind")=="fixture":return tier_from(d)
+        # Production is not authorized by these files; in this shadow, reject
+        # asserted screenshots without immutable raw evidence AND explicit
+        # extraction. Freqtrade/reference announcements can never pass this gate.
+        ref=d.get("evidence","")
+        require(d.get("source_kind")=="official_screen" and bool(re.fullmatch(r"sha256:[0-9a-f]{64}",ref)),"official tier proof not registered")
+        p=self.root/"tier_evidence"/(ref[7:]+".json")
+        require(p.is_file(),"tier proof absent");raw=p.read_bytes();require(sha256(raw).hexdigest()==ref[7:],"tier proof altered")
+        v=json.loads(raw);screen=v.get("screen_sha256","")
+        require(bool(re.fullmatch(r"[0-9a-f]{64}",screen)),"missing screenshot hash")
+        screen_path=self.root/"tier_evidence"/(screen+".image")
+        require(screen_path.is_file() and sha256(screen_path.read_bytes()).hexdigest()==screen,"raw official screenshot missing/altered")
+        require(v.get("table")=={k:z for k,z in d.items() if k!="evidence"},"tier row extraction mismatch")
+        require(v.get("source_kind")=="official_screen" and v.get("checked_by") and v.get("checked_at")==d["checked_at"],"tier verification metadata missing")
+        return tier_from(d)
     def _fresh(self):
-        b=PaperLedger();return b,IsolatedBTC(b),{},{}
+        b=PaperLedger();return b,IsolatedBTC(b,fixture_mode=self.fixture_mode),{},{}
     def _state(self,b,e,pending,final):
         return normalize(dict(spot=state(b),derivative=e.snapshot(),pending_fx=pending,final_fx=final,score_eligible=False))
     def _apply(self,b,e,pending,final,uid,command,p,at):
@@ -78,7 +96,7 @@ class DerivativeShadow:
             signal=timestamp(p["signal"]);ct=instrument(self.archive.read(p["instrument"]),MARKET,at)
             q=book(self.archive.read(p["book"]),ct,signal,at);m,t=mark(self.archive.read(p["mark"]),MARKET,at)
             require(self.archive.read(p["mark"]).requested>signal,"mark request before signal")
-            tiers=tier_from(p["tiers"])
+            tiers=self._verify_tier(p["tiers"])
             if command=="open":
                 # Unresolved funding/transfer FX does not block mark or risk
                 # reduction; new risk is blocked if a funding liability exists.
