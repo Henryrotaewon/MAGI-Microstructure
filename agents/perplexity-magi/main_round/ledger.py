@@ -806,9 +806,13 @@ class AppendOnlyLedger:
         at_ts: Decimal | int | float | str,
         attempts: int = 1,
         deferred_slots: list[str] | None = None,
+        organizer_escalation_required: bool = False,
+        escalation_reason: str | None = None,
+        web_fallback_attempted: bool = False,
+        web_fallback_error: str | None = None,
     ) -> dict[str, Any]:
-        """Append an audit event when a batch quote request fails after retries."""
-        return self._append("QUOTE_FETCH_ERROR", {
+        """Append an audit event when a quote request fails after retries."""
+        payload: dict[str, Any] = {
             "phase": phase,
             "symbols": list(symbols),
             "side": side,
@@ -816,7 +820,15 @@ class AppendOnlyLedger:
             "attempts": attempts,
             "at_ts": str(_d(at_ts)),
             "deferred_slots": list(deferred_slots or []),
-        })
+        }
+        if organizer_escalation_required:
+            payload["organizer_escalation_required"] = True
+            payload["escalation_reason"] = escalation_reason or "quote_unavailable_after_retries_and_web_fallback"
+        if web_fallback_attempted:
+            payload["web_fallback_attempted"] = True
+            if web_fallback_error:
+                payload["web_fallback_error"] = web_fallback_error
+        return self._append("QUOTE_FETCH_ERROR", payload)
 
     def record_missed_snapshot(
         self,

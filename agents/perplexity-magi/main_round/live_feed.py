@@ -22,6 +22,9 @@ from .ledger import FxCandleRecord, QuoteRecord
 from .rules import FX_FAILOVER_SOURCE, FX_PRIMARY_SOURCE, floor_minute_ts
 
 UPBIT_ORDERBOOK_URL = "https://api.upbit.com/v1/orderbook"
+UPBIT_WEB_EXCHANGE_URL = "https://upbit.com/exchange"
+UPBIT_WEB_CRIX_ORDERBOOK_URL = "https://crix-api-endpoint.upbit.com/v1/crix/orderbook"
+RULE_2_7_WEB_FALLBACK_NOTE = "웹 화면 시세·발행 시각 없음"
 DIGITALX_ORDERBOOK_URL = "https://api.korbit.co.kr/v2/orderbook"
 UPBIT_CANDLES_1M_URL = "https://api.upbit.com/v1/candles/minutes/1"
 BITHUMB_CANDLES_1M_URL = "https://api.bithumb.com/public/candlestick/USDT_KRW/1m"
@@ -82,11 +85,16 @@ def parse_upbit_orderbook(
         size_key = "ask_size" if side == "buy" else "bid_size"
         price = Decimal(str(top[price_key]))
         qty = Decimal(str(top[size_key]))
+        if price <= Decimal("0") or qty <= Decimal("0"):
+            # Never emit a fake 0-KRW quote when the orderbook contains invalid values.
+            continue
         parsed_levels = tuple(
             (Decimal(str(u[price_key])), Decimal(str(u[size_key])))
             for u in units
             if Decimal(str(u[price_key])) > 0 and Decimal(str(u[size_key])) > 0
         )
+        if not parsed_levels:
+            continue
         ver_digest = _sha256_prefix({
             "market": market,
             "timestamp": item["timestamp"],
@@ -126,6 +134,110 @@ def fetch_upbit_orderbook(
     if not isinstance(payload, list):
         raise ValueError(f"unexpected Upbit orderbook payload type: {type(payload).__name__}")
     return parse_upbit_orderbook(payload, side=side, received_ts=received_ts)
+
+
+def parse_upbit_web_crix_orderbook(
+    payload: list[dict[str, Any]],
+    *,
+    side: str,
+    received_ts: Decimal,
+) -> tuple[list[QuoteRecord], bool]:
+    """Parse Upbit official web CRIX orderbook JSON into QuoteRecord items.
+
+    Returns `(records, used_received_ts_fallback)` where the boolean is True if any
+    record lacked an exchange timestamp and used `received_ts` per Rule 2-7.
+    """
+    if side not in ("buy", "sell"):
+        raise ValueError(f"invalid side: {side}")
+    records: list[QuoteRecord] = []
+    used_received_ts_fallback = False
+    for item in payload:
+        units = item.get("orderbookUnits") or item.get("orderbook_units") or []
+        if not units:
+            continue
+        raw_code = str(item.get("code") or item.get("market") or "")
+        market = raw_code.replace("CRIX.UPBIT.", "")
+        if not market:
+            continue
+        raw_ts = item.get("timestamp")
+        if raw_ts is None:
+            ex_ts = received_ts
+            used_received_ts_fallback = True
+            ts_tag = f"web-{int(received_ts * 1000)}"
+        else:
+            ex_ts = Decimal(str(raw_ts)) / Decimal("1000")
+            ts_tag = str(raw_ts)
+        price_key_camel = "askPrice" if side == "buy" else "bidPrice"
+        size_key_camel = "askSize" if side == "buy" else "bidSize"
+        price_key_snake = "ask_price" if side == "buy" else "bid_price"
+        size_key_snake = "ask_size" if side == "buy" else "bid_size"
+
+        def _extract_level(unit: dict[str, Any]) -> tuple[Decimal, Decimal]:
+            p_raw = unit.get(price_key_camel, unit.get(price_key_snake))
+            q_raw = unit.get(size_key_camel, unit.get(size_key_snake))
+            if p_raw is None or q_raw is None:
+                return Decimal("0"), Decimal("0")
+            return Decimal(str(p_raw)), Decimal(str(q_raw))
+
+        top_price, top_qty = _extract_level(units[0])
+        if top_price <= Decimal("0") or top_qty <= Decimal("0"):
+            continue
+        parsed_levels = tuple(
+            (p, q)
+            for p, q in (_extract_level(u) for u in units)
+            if p > Decimal("0") and q > Decimal("0")
+        )
+        if not parsed_levels:
+            continue
+        ver_digest = _sha256_prefix({
+            "source": "upbit_web_crix",
+            "market": market,
+            "timestamp": ts_tag,
+            "price": str(top_price),
+            "qty": str(top_qty),
+        }, length=12)
+        records.append(QuoteRecord(
+            exchange="upbit_krw",
+            symbol=market,
+            book_version=f"web-{ts_tag}-{ver_digest}",
+            side=side,
+            price=top_price,
+            available_qty=top_qty,
+            exchange_ts=ex_ts,
+            received_ts=received_ts,
+            levels=parsed_levels,
+        ))
+    return records, used_received_ts_fallback
+
+
+def fetch_upbit_web_orderbook_fallback(
+    markets: list[str],
+    *,
+    side: str,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    http_get: HttpGetJson = default_http_get_json,
+) -> tuple[list[QuoteRecord], str | None]:
+    """Rule 2-7 fallback: fetch Upbit official web CRIX orderbook when REST API fails.
+
+    Returns `(records, rule_2_7_note)`.
+    Never fabricates a 0-KRW price or substitutes last-trade price.
+    """
+    if not markets:
+        return [], None
+    codes = ",".join(f"CRIX.UPBIT.{m}" for m in markets)
+    qs = urllib.parse.urlencode({"codes": codes})
+    url = f"{UPBIT_WEB_CRIX_ORDERBOOK_URL}?{qs}"
+    payload = http_get(url, timeout)
+    received_ts = _now_decimal()
+    if not isinstance(payload, list):
+        raise ValueError(f"unexpected Upbit web orderbook payload type: {type(payload).__name__}")
+    records, missing_ex_ts = parse_upbit_web_crix_orderbook(
+        payload,
+        side=side,
+        received_ts=received_ts,
+    )
+    note = RULE_2_7_WEB_FALLBACK_NOTE if missing_ex_ts else "웹 화면 시세 대체 경로(발행 시각 확인)"
+    return records, note
 
 
 def parse_digitalx_orderbook(

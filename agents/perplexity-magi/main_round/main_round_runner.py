@@ -64,6 +64,7 @@ from .live_feed import (
     fetch_fx_candidates_with_failover,
     fetch_upbit_hourly_candles,
     fetch_upbit_orderbook,
+    fetch_upbit_web_orderbook_fallback,
     verify_ledger_hash_chain,
 )
 from .rules import (
@@ -86,7 +87,8 @@ ROUND_END_FLATTEN_MINUTES = 35  # Flatten open spot positions from 08:25/08:30 K
 LATE_CAPTURE_THRESHOLD_SECONDS = 300  # Legacy reference constant
 ONTIME_EVAL_GRACE_SECONDS = 30  # Real-time HTTP fetch tolerance for +5s slot boundary; >30s records MISSED_SNAPSHOT
 MAX_CLOCK_SKEW_RETRIES = 2  # Re-fetch quote if exchange_ts > decision_ts (total attempts = 3)
-MAX_QUOTE_FETCH_RETRIES = 2  # Re-fetch quote on timeout/network errors (total attempts = 3)
+MAX_QUOTE_FETCH_RETRIES = 4  # Re-fetch quote on timeout/network errors (total attempts = 5)
+QUOTE_RETRY_BACKOFF_SECONDS: tuple[float, ...] = (0.25, 0.5, 1.0, 2.0)
 QTY_STEP = Decimal("0.00000001")
 
 
@@ -353,7 +355,7 @@ def _try_compute_spot_nav_from_quotes(
             continue
         sym = f"KRW-{asset}"
         q = bid_map.get(sym)
-        if q is None:
+        if q is None or q.price <= Decimal("0") or q.available_qty <= Decimal("0"):
             missing.append(sym)
             continue
         net_val, _levels_used, ok = _walk_orderbook_liquidation_value(
@@ -380,7 +382,7 @@ def _try_compute_spot_nav_krw(
         if asset == "KRW" or qty <= Decimal("0"):
             continue
         sym = f"KRW-{asset}"
-        if sym not in bid_prices:
+        if sym not in bid_prices or bid_prices[sym] <= Decimal("0"):
             missing.append(sym)
             continue
         nav += qty * bid_prices[sym] * (Decimal("1") - TAKER_FEES["upbit_krw"] - EXTRA_ONE_WAY_COST_RATE)
@@ -653,12 +655,18 @@ def _fetch_batch_quotes_with_retry(
     *,
     orderbook_fetcher: OrderbookFetcher,
     max_retries: int = MAX_QUOTE_FETCH_RETRIES,
+    backoff_seconds: tuple[float, ...] = QUOTE_RETRY_BACKOFF_SECONDS,
+    sleep_fn: Callable[[float], None] | None = None,
 ) -> tuple[list[QuoteRecord] | None, int, str | None]:
-    """Fetch batch orderbook quotes with retry on timeout/network errors or empty responses."""
+    """Fetch batch orderbook quotes with retry and backoff on errors or empty responses."""
     last_error: str | None = None
     attempts = 0
     for attempt in range(max_retries + 1):
         attempts = attempt + 1
+        if attempt > 0 and backoff_seconds and sleep_fn is not None:
+            delay = backoff_seconds[min(attempt - 1, len(backoff_seconds) - 1)]
+            if delay > 0:
+                sleep_fn(delay)
         try:
             quotes = orderbook_fetcher(symbols, side)
             if not quotes:
@@ -668,6 +676,98 @@ def _fetch_batch_quotes_with_retry(
         except Exception as exc:
             last_error = f"{type(exc).__name__}:{str(exc)[:180]}"
     return None, attempts, last_error
+
+
+WebFallbackFetcher = Callable[[list[str], str], tuple[list[QuoteRecord], str | None]]
+
+
+def _held_spot_symbols(ledger: AppendOnlyLedger) -> list[str]:
+    """Return sorted `KRW-<ASSET>` symbols currently held with positive balance."""
+    upbit_bal = ledger.balances.get("upbit_krw", {})
+    return sorted(
+        f"KRW-{asset}"
+        for asset, qty in upbit_bal.items()
+        if asset != "KRW" and qty > Decimal("0")
+    )
+
+
+def _fetch_valuation_quotes_with_recovery(
+    ledger: AppendOnlyLedger,
+    symbols: list[str],
+    side: str,
+    *,
+    orderbook_fetcher: OrderbookFetcher,
+    web_fallback_fetcher: WebFallbackFetcher | None = None,
+    max_retries: int = MAX_QUOTE_FETCH_RETRIES,
+    backoff_seconds: tuple[float, ...] = QUOTE_RETRY_BACKOFF_SECONDS,
+    sleep_fn: Callable[[float], None] | None = None,
+) -> tuple[dict[str, QuoteRecord], list[str], int, str | None, dict[str, Any]]:
+    """Fetch valuation quotes with multi-retry, per-symbol retry, and Rule 2-7 web fallback.
+
+    Never emits or accepts non-positive (0 KRW) quotes as valid valuations.
+    Returns `(bid_map, missing_held_symbols, total_attempts, last_error, web_fallback_meta)`.
+    """
+    held_symbols = _held_spot_symbols(ledger)
+    bid_map: dict[str, QuoteRecord] = {}
+    batch_quotes, total_attempts, last_error = _fetch_batch_quotes_with_retry(
+        symbols,
+        side,
+        orderbook_fetcher=orderbook_fetcher,
+        max_retries=max_retries,
+        backoff_seconds=backoff_seconds,
+        sleep_fn=sleep_fn,
+    )
+    if batch_quotes:
+        for q in batch_quotes:
+            if q.price > Decimal("0") and q.available_qty > Decimal("0"):
+                bid_map[q.symbol] = q
+
+    missing_held = [s for s in held_symbols if s not in bid_map]
+    # Step 2: targeted per-symbol retries for any held symbol still missing a valid positive quote
+    if missing_held:
+        for sym in list(missing_held):
+            sym_quotes, sym_attempts, sym_err = _fetch_batch_quotes_with_retry(
+                [sym],
+                side,
+                orderbook_fetcher=orderbook_fetcher,
+                max_retries=max_retries,
+                backoff_seconds=backoff_seconds,
+                sleep_fn=sleep_fn,
+            )
+            total_attempts += sym_attempts
+            if sym_quotes:
+                for q in sym_quotes:
+                    if q.symbol == sym and q.price > Decimal("0") and q.available_qty > Decimal("0"):
+                        bid_map[sym] = q
+                        break
+            if sym not in bid_map and sym_err:
+                last_error = sym_err
+        missing_held = [s for s in held_symbols if s not in bid_map]
+
+    # Step 3: Rule 2-7 official web screen fallback when REST API still leaves held symbols missing
+    web_meta: dict[str, Any] = {
+        "attempted": False,
+        "recovered_symbols": [],
+        "note": None,
+        "error": None,
+    }
+    if missing_held and web_fallback_fetcher is not None:
+        web_meta["attempted"] = True
+        try:
+            web_quotes, web_note = web_fallback_fetcher(missing_held, side)
+            web_meta["note"] = web_note
+            recovered: list[str] = []
+            for q in web_quotes or []:
+                if q.symbol in missing_held and q.price > Decimal("0") and q.available_qty > Decimal("0"):
+                    bid_map[q.symbol] = q
+                    recovered.append(q.symbol)
+            web_meta["recovered_symbols"] = sorted(recovered)
+        except Exception as exc:
+            web_meta["error"] = f"{type(exc).__name__}:{str(exc)[:180]}"
+            last_error = web_meta["error"]
+        missing_held = [s for s in held_symbols if s not in bid_map]
+
+    return bid_map, missing_held, total_attempts, last_error, web_meta
 
 
 def _fetch_and_validate_quote_with_skew_retry(
@@ -2477,12 +2577,69 @@ def run_once(
     valuation_quote_error: str | None = None
     missing_held_assets: list[str] = []
     insufficient_depth_assets: list[str] = []
-    bid_list_val, val_attempts, val_err = _fetch_batch_quotes_with_retry(
-        list(ENABLED_SPOT_SYMBOLS),
-        "sell",
-        orderbook_fetcher=_ob_fetch,
+    organizer_escalation_required = False
+    default_web_fallback: WebFallbackFetcher | None = (
+        (lambda syms, s: fetch_upbit_web_orderbook_fallback(syms, side=s))
+        if orderbook_fetcher is None
+        else None
     )
-    if bid_list_val is None:
+    bid_map_val, missing_held_after_recovery, val_attempts, val_err, web_meta = (
+        _fetch_valuation_quotes_with_recovery(
+            ledger,
+            list(ENABLED_SPOT_SYMBOLS),
+            "sell",
+            orderbook_fetcher=_ob_fetch,
+            web_fallback_fetcher=default_web_fallback,
+        )
+    )
+    if web_meta.get("attempted") and web_meta.get("recovered_symbols"):
+        meta.setdefault("web_fallback_recoveries", []).append({
+            "at_kst": now_kst.isoformat(),
+            "symbols": web_meta["recovered_symbols"],
+            "note": web_meta.get("note"),
+        })
+    if not bid_map_val and missing_held_after_recovery:
+        valuation_quote_error = val_err or f"missing_bid_quotes_for_held_assets:{missing_held_after_recovery}"
+        missing_held_assets = list(missing_held_after_recovery)
+        organizer_escalation_required = True
+        escalation_reason = (
+            f"held_spot_quotes_unavailable_after_retries_and_web_fallback:{missing_held_assets}"
+        )
+        deferred = [s[1] for s in ontime_slots]
+        ledger.record_quote_error(
+            phase="valuation",
+            symbols=missing_held_assets,
+            side="sell",
+            error=valuation_quote_error,
+            at_ts=now_ts,
+            attempts=val_attempts,
+            deferred_slots=deferred,
+            organizer_escalation_required=True,
+            escalation_reason=escalation_reason,
+            web_fallback_attempted=bool(web_meta.get("attempted")),
+            web_fallback_error=web_meta.get("error"),
+        )
+        meta.setdefault("quote_errors", []).append({
+            "phase": "valuation",
+            "symbols": missing_held_assets,
+            "side": "sell",
+            "error": valuation_quote_error,
+            "attempts": val_attempts,
+            "deferred_slots": deferred,
+            "organizer_escalation_required": True,
+            "escalation_reason": escalation_reason,
+            "web_fallback_attempted": bool(web_meta.get("attempted")),
+            "web_fallback_error": web_meta.get("error"),
+            "at_ts": str(now_ts),
+        })
+        meta.setdefault("organizer_escalations", []).append({
+            "at_kst": now_kst.isoformat(),
+            "phase": "valuation",
+            "symbols": missing_held_assets,
+            "reason": escalation_reason,
+            "status": "pending_organizer_reply",
+        })
+    elif not bid_map_val:
         valuation_quote_error = val_err or "empty_valuation_bid_list"
         deferred = [s[1] for s in ontime_slots]
         ledger.record_quote_error(
@@ -2504,7 +2661,6 @@ def run_once(
             "at_ts": str(now_ts),
         })
     else:
-        bid_map_val = {q.symbol: q for q in bid_list_val}
         spot_nav_krw, missing_held_assets, insufficient_depth_assets = _try_compute_spot_nav_from_quotes(
             ledger, bid_map_val
         )
@@ -2526,6 +2682,7 @@ def run_once(
                 phase_name = "valuation_partial_held"
                 bad_syms = missing_held_assets
                 valuation_quote_error = f"missing_bid_quotes_for_held_assets:{missing_held_assets}"
+                organizer_escalation_required = True
             elif insufficient_depth_assets:
                 phase_name = "valuation_insufficient_depth"
                 bad_syms = insufficient_depth_assets
@@ -2534,6 +2691,8 @@ def run_once(
                 phase_name = "valuation_perp_missing_quote"
                 bad_syms = missing_perp_assets
                 valuation_quote_error = f"missing_perp_close_quotes_or_fx:{missing_perp_assets}"
+                if missing_perp_assets:
+                    organizer_escalation_required = True
             deferred = [s[1] for s in ontime_slots]
             ledger.record_quote_error(
                 phase=phase_name,
@@ -2543,6 +2702,10 @@ def run_once(
                 at_ts=now_ts,
                 attempts=val_attempts,
                 deferred_slots=deferred,
+                organizer_escalation_required=organizer_escalation_required,
+                escalation_reason=valuation_quote_error if organizer_escalation_required else None,
+                web_fallback_attempted=bool(web_meta.get("attempted")),
+                web_fallback_error=web_meta.get("error"),
             )
             meta.setdefault("quote_errors", []).append({
                 "phase": phase_name,
@@ -2551,8 +2714,17 @@ def run_once(
                 "error": valuation_quote_error,
                 "attempts": val_attempts,
                 "deferred_slots": deferred,
+                "organizer_escalation_required": organizer_escalation_required,
                 "at_ts": str(now_ts),
             })
+            if organizer_escalation_required:
+                meta.setdefault("organizer_escalations", []).append({
+                    "at_kst": now_kst.isoformat(),
+                    "phase": phase_name,
+                    "symbols": bad_syms,
+                    "reason": valuation_quote_error,
+                    "status": "pending_organizer_reply",
+                })
         elif ontime_slots:
             for kind, slot_key, scheduled_kst, delay_s in ontime_slots:
                 is_late = delay_s > ONTIME_EVAL_GRACE_SECONDS
@@ -2605,6 +2777,7 @@ def run_once(
         "missed_slots": missed_now,
         "pending_fx_slots_count": len(meta.get("pending_fx_slots", [])),
         "valuation_quote_error": valuation_quote_error,
+        "organizer_escalation_required": organizer_escalation_required,
         "missing_held_assets": missing_held_assets,
         "nav_krw_rounded": str(round_krw(nav_krw)) if nav_krw is not None else None,
         "events_count": len(ledger.events),
