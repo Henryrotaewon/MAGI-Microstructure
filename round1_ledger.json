@@ -24,7 +24,8 @@
     ],
     "recorded_slots": [
       "2027-01-01T09:00::START",
-      "2027-01-01T10:00::HOURLY"
+      "2027-01-01T10:00::HOURLY",
+      "2027-01-01T11:00::HOURLY"
     ],
     "missed_slots": [],
     "pending_fx_slots": [],
@@ -33,14 +34,14 @@
     "positions": {},
     "post_fill_seq": 0,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T10:45:05.807148+09:00"
+    "last_run_kst": "2027-01-01T11:00:05.405524+09:00"
   },
   "mdd_pct": "0",
-  "mdd_snapshot_count": 2,
+  "mdd_snapshot_count": 3,
   "hash_chain_check": {
     "ok": true,
-    "count": 3,
-    "head_hash": "87fbc6bf3fbd5c673ae7b780ed531ac75f748d3c7ff51a2c0b37091aabe718da"
+    "count": 4,
+    "head_hash": "d13e08583027c12da3e2b4769da5cf5b46a4430d26974fd70e54063c1756fd52"
   },
   "balance_event_check": {
     "ok": true,
@@ -116,6 +117,34 @@
       "fx_candle_start_ts": "1798765140",
       "fx_candle_end_ts": "1798765200",
       "hash": "87fbc6bf3fbd5c673ae7b780ed531ac75f748d3c7ff51a2c0b37091aabe718da"
+    },
+    {
+      "seq": 4,
+      "prev_hash": "87fbc6bf3fbd5c673ae7b780ed531ac75f748d3c7ff51a2c0b37091aabe718da",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798768800.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798768740",
+        "candle_end_ts": "1798768800",
+        "close_krw_per_usdt": "1352.0",
+        "received_ts": "1798768806.831321",
+        "raw_ref": "upbit:KRW-USDT:1m:1798768740:sha256:d9b1ff3d1732",
+        "outage_evidence": null
+      },
+      "nav_krw": "5000000",
+      "nav_krw_rounded": "5000000",
+      "peak_krw": "5000000",
+      "drawdown_pct": "0",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "fx_candle_start_ts": "1798768740",
+      "fx_candle_end_ts": "1798768800",
+      "hash": "d13e08583027c12da3e2b4769da5cf5b46a4430d26974fd70e54063c1756fd52"
     }
   ]
 }
