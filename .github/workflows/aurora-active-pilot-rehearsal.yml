@@ -1,4 +1,4 @@
-name: Aurora opportunity-first universe scan (read only)
+name: Aurora dynamic product admission evidence (read only)
 on:
   push:
     branches: [aurora-active-pilot-rehearsal-20270101]
@@ -6,17 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  public-universe:
+  product-preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: Rescan all symbols with normalized identifiers and delisting filter
+      - name: Official dynamic product tiers, funding, contracts and public currency networks
         working-directory: chatgpt_aurora/main_round
-        run: python dot_opportunity_universe_research.py
+        run: python dot_dynamic_product_preflight_research.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: opportunity-readonly-evidence
-          path: chatgpt_aurora/main_round/opportunity_evidence
+          name: dynamic-product-readonly-evidence
+          path: chatgpt_aurora/main_round/product_preflight_evidence
           retention-days: 1
