@@ -1,4 +1,4 @@
-name: Aurora dynamic product admission evidence (read only)
+name: Aurora flow and liquidity forward research (read only)
 on:
   push:
     branches: [aurora-active-pilot-rehearsal-20270101]
@@ -6,17 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  product-preflight:
+  flow-forward:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Official dynamic product tiers, funding, contracts and public currency networks
+      - name: Observe public directional signals, fresh books and later executable quotes
         working-directory: chatgpt_aurora/main_round
-        run: python dot_dynamic_product_preflight_research.py
+        run: python dot_flow_forward_research.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: dynamic-product-readonly-evidence
-          path: chatgpt_aurora/main_round/product_preflight_evidence
+          name: non-scored-flow-evidence
+          path: chatgpt_aurora/main_round/flow_evidence
           retention-days: 1
