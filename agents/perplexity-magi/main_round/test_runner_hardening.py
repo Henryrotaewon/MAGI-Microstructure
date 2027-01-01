@@ -198,6 +198,8 @@ class TestRunnerHardening(unittest.TestCase):
         def ob_fetcher(syms: list[str], side: str) -> list[QuoteRecord]:
             out = []
             for sym in syms:
+                if sym not in prices:
+                    continue
                 px, qty = prices[sym]
                 # Make the second entry (KRW-ETH) 5.1s old at decision_ts (rec_offset=0.01 => dec=now+0.011)
                 # age = (now_ts + 0.011) - ex_ts = 5.1 -> ex_ts = now_ts - 5.089
@@ -458,7 +460,7 @@ class TestRunnerHardening(unittest.TestCase):
             if side == "buy" and syms == ["KRW-ETH"]:
                 eth_buy_calls += 1
                 raise TimeoutError("upbit orderbook timeout")
-            return [self._quote(sym, side, prices[sym][0], prices[sym][1], now_ts, age_s=Decimal("1.0")) for sym in syms]
+            return [self._quote(sym, side, prices[sym][0], prices[sym][1], now_ts, age_s=Decimal("1.0")) for sym in syms if sym in prices]
 
         with tempfile.TemporaryDirectory() as td:
             wd = Path(td)

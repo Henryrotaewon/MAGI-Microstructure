@@ -58,6 +58,14 @@ ENABLED_PERP_INSTRUMENTS: tuple[tuple[str, str], ...] = (
     ("ETH-USDT-SWAP", "ETH-USDT"),
     ("SOL-USDT-SWAP", "SOL-USDT"),
     ("XRP-USDT-SWAP", "XRP-USDT"),
+    ("DOGE-USDT-SWAP", "DOGE-USDT"),
+    ("SUI-USDT-SWAP", "SUI-USDT"),
+    ("ADA-USDT-SWAP", "ADA-USDT"),
+    ("AVAX-USDT-SWAP", "AVAX-USDT"),
+    ("LINK-USDT-SWAP", "LINK-USDT"),
+    ("NEAR-USDT-SWAP", "NEAR-USDT"),
+    ("WLD-USDT-SWAP", "WLD-USDT"),
+    ("ONDO-USDT-SWAP", "ONDO-USDT"),
 )
 
 # Strategy thresholds (Decimal) - v7-max-attack-r1-2027-01-01 (2027-01-01 18:47 KST)

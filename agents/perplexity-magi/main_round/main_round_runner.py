@@ -94,7 +94,20 @@ def get_round_spec(round_number: int):
 def _state_filename_for_round(round_number: int) -> str:
     return f"round{round_number}_ledger.json"
 
-ENABLED_SPOT_SYMBOLS: tuple[str, ...] = ("KRW-BTC", "KRW-ETH", "KRW-SOL", "KRW-XRP")
+ENABLED_SPOT_SYMBOLS: tuple[str, ...] = (
+    "KRW-BTC",
+    "KRW-ETH",
+    "KRW-SOL",
+    "KRW-XRP",
+    "KRW-DOGE",
+    "KRW-SUI",
+    "KRW-ADA",
+    "KRW-AVAX",
+    "KRW-LINK",
+    "KRW-NEAR",
+    "KRW-WLD",
+    "KRW-ONDO",
+)
 EXCLUDED_SCOPE: tuple[str, ...] = (
     "binance_usdt_perp",
     "okx_usdt_perp",
