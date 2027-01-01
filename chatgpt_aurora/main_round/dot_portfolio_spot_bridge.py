@@ -110,7 +110,12 @@ class PortfolioSpotStrategy(Strategy):
         for r in rows:
             p=r["body"]["payload"]
             if p["command"]!="portfolio_spot_fill":continue
-            i=p["inputs"];e=p["output"]["state"]["spot"]["last_row"]["data"];k,h=i["reason"].split(":",1)
+            i=p["inputs"];e=p["output"]["state"]["spot"]["last_row"]["data"]
+            if getattr(self.r.p,"pilot_enabled",False) and i["reason"].startswith(("pilot-spot:","pilot-spot-exit:")):
+                # OKXPortfolio._extension independently replays the fixed
+                # pilot decision, market/size/quote and matching position.
+                n+=1;continue
+            k,h=i["reason"].split(":",1)
             if k=="trend-intent":
                 d=intents.get(h);require(d and d["action"]=="entry" and p["id"]=="entry:"+h and e["side"]=="buy" and d["market"]=="KRW-"+e["symbol"].split("/")[0] and timestamp(d["signal"])==timestamp(i["signal"]),"spot entry intent mismatch")
                 q=public_book(self.r.archive,i["book"],timestamp(i["signal"]),timestamp(r["body"]["at"]))

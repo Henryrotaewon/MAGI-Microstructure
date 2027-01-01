@@ -51,6 +51,8 @@ class PortfolioMigration(DerivativeShadow):
         require(self.meta.get("engine","binance")==self.ENGINE,"wrong derivative engine; venue cannot change within portfolio")
         self.archive=Archive(self.root/"raw")
         self.j=CandidateJournal(self.root/f"aurora-candidate-r{window.number}.jsonl",window)
+    def _after_legacy_prefix(self,e,rows):
+        pass
     def _engine(self,b):
         e=IsolatedBTC(b,fixture_mode=self.fixture_mode);e.tracker=FundingTracker()
         return e
@@ -132,6 +134,7 @@ class PortfolioMigration(DerivativeShadow):
             require(out==p["output"],"exact legacy economic replay discrepancy")
             ids.add(uid)
         require(not oldpending,"settle existing legacy FX before migration")
+        self._after_legacy_prefix(e,rows[:n])
         for i,row in enumerate(rows[n:]):
             body=row["body"];p=body["payload"];uid=p["id"];at=timestamp(body["at"]);cmd=p["command"]
             require(uid not in ids and (i==0)==(cmd=="portfolio_attach"),"extension sequence/duplicate")

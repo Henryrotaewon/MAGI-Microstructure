@@ -70,6 +70,7 @@ def seed(source,root,co,window,gate,*,handoff,source_remote_commit,old_writer_ac
     copy_okx_prefix(src,root,window,head)
     meta=root/"migration_anchor.json";a=json.loads(meta.read_text())
     a["host_activation"]=dict(code_commit=gate.candidate_commit,approval_ref=gate.m["host_approval_ref"],effective_at=gate.m["effective_at"],source_checkpoint_commit=source_remote_commit,handoff=handoff)
+    if gate.m.get("pilot") is not None:a["host_activation"]["pilot"]=gate.m["pilot"]
     meta.write_text(json.dumps(a,sort_keys=True)+"\n")
     r=OKXPortfolio(root,window)
     # Preserve original starting 5M, exact original economic records and evidence.
@@ -98,12 +99,16 @@ def resume(root,co,window,gate,*,handoff,source_remote_commit,source_head,old_wr
     require(m["source_prefix"]==source_head and m.get("engine")=="okx_exception","wrong preserved source")
     root.parent.mkdir(parents=True,exist_ok=True)
     r,state=restore(co/"portfolio-checkpoint-shadow-state",root,window,m["journal_head"])
+    require(r.meta.get("host_activation",{}).get("pilot")==gate.m.get("pilot"),"active strategy approval/immutable target mismatch")
     PortfolioSpotStrategy(r).verify_intents(state["head"])
     relay=OfficialPortfolioRelay(co,r,gate,handoff=handoff,old_writer_active=old_writer_active,source_remote_commit=source_remote_commit,source_head=source_head,clock=clock)
     return r,relay
 def run_controller(r,relay,seconds):
     require(0<seconds<=20000,"bounded relay duration")
-    sup=OKXSupervisor(r,spot_rehearsal=True,remote_entry_guard=relay.entry_allowed)
+    if r.pilot_enabled:
+        from dot_active_pilot_supervisor import ActivePilotSupervisor
+        sup=ActivePilotSupervisor(r,spot_rehearsal=True,remote_entry_guard=relay.entry_allowed)
+    else:sup=OKXSupervisor(r,spot_rehearsal=True,remote_entry_guard=relay.entry_allowed)
     errors=[]
     def checkpoint():
         while not sup.stop.is_set():
@@ -112,6 +117,7 @@ def run_controller(r,relay,seconds):
             sup.stop.wait(10)
     workers=[threading.Thread(target=sup._loop,args=(n,f,i),daemon=True) for n,f,i in
              (("slot",sup.slot_step,.15),("risk",sup.risk_step,1),("fx",sup.fx_step,2),("funding",sup.funding_step,20),("spot",sup.spot_step,1))]
+    if r.pilot_enabled:workers.append(threading.Thread(target=sup._loop,args=("pilot",sup.pilot_step,1),daemon=True))
     workers.append(threading.Thread(target=checkpoint,daemon=True))
     for t in workers:t.start()
     try:sup.stop.wait(seconds)
@@ -122,8 +128,8 @@ def run_controller(r,relay,seconds):
     final=relay.publish();rep=r.report();x=r.replay()
     d=r.status(now());due=[z for z in d["due"] if z[1]<=r.window.ends]
     pending_fund=[f for f in d["state"].get("funding_schedule",{}).get("expected",[]) if timestamp(f["at"])<=r.window.ends]
-    finished=now()>=r.window.ends and not due and not rep["pending_fx"] and not rep["pending_postfill"] and not d["state"]["derivative"]["position"] and not d["state"]["spot"]["pending"] and not pending_fund
-    return dict(mode="official_gated_PAPER",derivative_strategy="cash_no_entry_initial",round=r.window.number,head=x["head"],remote=final,
+    finished=now()>=r.window.ends and not due and not rep["pending_fx"] and not rep["pending_postfill"] and not d["state"]["derivative"]["position"] and not d["state"]["spot"]["pending"] and not pending_fund and not (r.pilot_enabled and d["state"]["pilot"].get("spot_pos"))
+    return dict(mode="official_gated_PAPER",derivative_strategy=r.meta["host_activation"]["pilot"]["strategy_id"] if r.pilot_enabled else "cash_no_entry_initial",round=r.window.number,head=x["head"],remote=final,
                 state=x["state"],rank=rep,checkpoint_errors=errors,operational_finished=finished,
                 score_eligible=False,requires_host_review=bool(rep["missing"] or (now()>=r.window.ends and not finished)))
 

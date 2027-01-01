@@ -32,6 +32,9 @@ class CutoverGate:
                 a.get("target_state_branch")==f"aurora-paper-runtime-portfolio-state-round{window.number}","source and target must be separate scoped branches")
         require(h256(a.get("old_routing_guard_sha256")),"reviewed old workflow routing guard required")
         require(a.get("preserve_seed_krw")=="5000000" and a.get("engine")=="okx_exception","no reseed or exchange change")
+        if a.get("pilot") is not None:
+            from dot_active_pilot_policy import validate_pilot
+            validate_pilot(a["pilot"],now)
         return True
     def validate(self,window,now,*,handoff,source_remote_commit,source_head,old_writer_active):
         self.validate_approval(window,now)

@@ -18,6 +18,9 @@ class OKXSupervisor(PortfolioSupervisor):
         p=d["state"]["derivative"]["position"]
         if p:args.update(instrument=p["instrument_ref"],deriv_book=self.capture(self.j.archive,"okx","swap_book",M))
         return args
+    def ordinary_exit_reason(self,d,p,mp,at):
+        adverse=p["side"]*(mp-D(p["entry"]))/D(p["entry"])
+        return "candidate protective mark stop" if adverse<=D("-.01") else None
     def risk_step(self):
         d=self.j.status(self.clock());p=d["state"]["derivative"]["position"]
         if not p:return "flat"
@@ -36,9 +39,9 @@ class OKXSupervisor(PortfolioSupervisor):
             return self.j.submit(self._id("okx-forced"),"portfolio_forced",dict(base,reason="OKX maintenance liquidation"),at,expected=d["head"])[0]
         # Protective reduction uses the same venue; deterministic candidate
         # cap, not a return-seeking entry strategy.
-        adverse=p["side"]*(mp-D(p["entry"]))/D(p["entry"])
-        if adverse<=D("-.01"):
-            return self.j.submit(self._id("okx-stop"),"portfolio_reduce",dict(base,reason="candidate protective mark stop"),at,expected=d["head"])[0]
+        reason=self.ordinary_exit_reason(d,p,mp,at)
+        if reason:
+            return self.j.submit(self._id("okx-stop"),"portfolio_reduce",dict(base,reason=reason),at,expected=d["head"])[0]
         return dict(equity=str(eq),maintenance_and_liq_fee=str(thresh))
     def funding_step(self):
         d=self.j.status(self.clock());at=self.clock();p=d["state"]["derivative"]["position"]
