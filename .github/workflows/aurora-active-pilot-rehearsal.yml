@@ -1,4 +1,4 @@
-name: Aurora public Upbit route status probe (read only)
+name: Aurora Digital X public depth comparison (read only)
 on:
   push:
     branches: [aurora-active-pilot-rehearsal-20270101]
@@ -6,23 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  public-route:
+  digitalx-depth:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
-      - name: Verify official USDT Tron displayed withdrawal status without credentials (actual Chrome fallback)
+      - name: Sample public actual quotes only
         working-directory: chatgpt_aurora/main_round
-        run: |
-          python - <<'PY'
-          from dot_upbit_route_status import capture,read
-          from datetime import datetime,timezone
-          from tempfile import TemporaryDirectory
-          import json,pathlib
-          with TemporaryDirectory() as d:
-              ref=capture(d)
-              v=json.load(open(pathlib.Path(d)/(ref+".json")))
-              print("PUBLIC_ROUTE_RECEIPT",json.dumps({k:v[k] for k in ("url","requested","received","status","raw_sha256","error","transport")},ensure_ascii=False))
-              result=read(d,ref,datetime.now(timezone.utc))
-              print("PUBLIC_ROUTE_ROW",result["row"])
-          PY
+        run: python dot_digitalx_public_research.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: digitalx-readonly-evidence
+          path: chatgpt_aurora/main_round/digitalx_probe_evidence
+          retention-days: 1
