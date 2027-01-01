@@ -99,21 +99,24 @@ def funding(c,market):
         result[t]=dec(x.get("realizedRate"))
     return sorted(result.items())
 
-def tiers(c,market):
+def tiers(c,market,contract):
+    require(contract.market==market and contract.lot>0,"tier contract identity missing")
     family=market.removesuffix("-SWAP")
     result=[]
     for x in rows(c,"tiers",market):
         require(x.get("instFamily")==family or (not x.get("instFamily") and x.get("uly")==family),"wrong tier family")
         try:
-            lo,hi,mmr,imr=(dec(x[k]) for k in ("minSz","maxSz","mmr","imr"))
-            require(0<=lo<hi and 0<mmr<=imr<=1,"invalid margin tier")
-            result.append(dict(tier=int(x["tier"]),min_contracts=lo,max_contracts=hi,mmr=mmr,imr=imr))
+            lo,hi,mmr,imr,lev=(dec(x[k]) for k in ("minSz","maxSz","mmr","imr","maxLever"))
+            require(0<=lo<hi and lo%contract.lot==hi%contract.lot==0 and 0<mmr<=imr<=1 and lev>=1,"invalid margin tier")
+            result.append(dict(tier=int(x["tier"]),min_contracts=lo,max_contracts=hi,mmr=mmr,imr=imr,max_leverage=lev))
         except (KeyError,TypeError,ValueError) as e:raise Blocked("tier fields unavailable") from e
     result.sort(key=lambda x:x["tier"])
     require([x["tier"] for x in result]==list(range(1,len(result)+1)) and
             result[0]["min_contracts"]==0 and
-            all(a["max_contracts"]==b["min_contracts"] for a,b in zip(result,result[1:])),
-            "non-contiguous tiers")
+            all(b["min_contracts"]-a["max_contracts"] in (0,contract.lot)
+                and a["mmr"]<=b["mmr"] and a["max_leverage"]>=b["max_leverage"]
+                for a,b in zip(result,result[1:])),
+            "non-contiguous or invalid tiers")
     return result
 
 def inspect(a,manifest):
@@ -132,7 +135,9 @@ def inspect(a,manifest):
                     venue_at=q.venue_at,receipt=q.receipt)
             elif kind=="mark":val=mark(cap[kind],market,observed[kind])
             elif kind=="funding_history":val=funding(cap[kind],market)
-            else:val=tiers(cap[kind],market)[:1]
+            else:
+                ct=instrument(cap["instrument"],market,observed[kind])
+                val=tiers(cap[kind],market,ct)
             out["parsed"][kind]=val
         except (Blocked,KeyError,TypeError,ValueError,OverflowError) as exc:out["blocked"][kind]=str(exc)
     out["remaining"]=["settlement-time mark evidence","isolated liquidation execution and all-in charges",

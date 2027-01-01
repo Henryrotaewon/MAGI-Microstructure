@@ -184,7 +184,11 @@ def capture_public(archive,venue,kind,market,timeout=4):
     raw=b"";status=0;error=""
     limit=body_limit(venue,kind)
     try:
-        with build_opener(NoRedirect).open(Request(url,headers={"Accept":"application/json"}),timeout=timeout) as r:
+        # Restore the existing honest public API application identity from
+        # research/autonomous.py. Do not impersonate a browser or change egress.
+        headers={"Accept":"application/json"}
+        if venue=="okx":headers["User-Agent"]="MAGI-AURORA-PublicDataProbe/1.0"
+        with build_opener(NoRedirect).open(Request(url,headers=headers),timeout=timeout) as r:
             status=r.status;raw=r.read(limit+1)
             if status!=200:error="HTTP "+str(status)
     except HTTPError as exc:
