@@ -18,7 +18,7 @@ jobs:
       - name: Full candidate regression
         working-directory: chatgpt_aurora/main_round
         run: python -m unittest discover -q
-      - name: Exact official read-only prefix and isolated paper transfer
+      - name: Exact read-only prefix and strict fresh-quote candidate paper transfer
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_TERMINAL_PROMPT: '0'
