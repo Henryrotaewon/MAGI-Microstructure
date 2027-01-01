@@ -699,6 +699,299 @@ class TestFuturesSleeve(unittest.TestCase):
             self.assertIsNone(res_missing_q["nav_krw_rounded"])
             self.assertIsNotNone(res_missing_q["valuation_quote_error"])
 
+    def test_required_auto_fund_lock_settle_open_via_run_once_only(self) -> None:
+        """Repeated run_once() ONLY (no direct fund_futures_sleeve_via_upbit_trc20 call):
+        auto-buys KRW-USDT -> 15m TRC-20 lock -> restart-safe no double-send -> arrives -> PERP_OPEN + POST_FILL snapshot.
+        """
+        round1 = ROUNDS[0]
+        spec = _sample_spec(lot_sz="0.01", min_sz="0.01")
+        tiers = _sample_tiers()
+        flat_spot_candles = [{"close": Decimal("100"), "vol": Decimal("10")} for _ in range(25)]
+        drop_perp_candles = [{"close": Decimal("100"), "vol_quote": Decimal("1000")} for _ in range(24)] + [
+            {"close": Decimal("95"), "vol_quote": Decimal("2000")}
+        ]
+
+        def fx_fetch(ref_ts: Decimal):
+            return [FxCandleRecord("upbit", ref_ts - Decimal("60"), ref_ts, Decimal("1400"), ref_ts, "test-fx")], None
+
+        def make_ob_fetch(clock_holder: list[Decimal]):
+            def ob_fetch(syms, side):
+                ts = clock_holder[0]
+                out = []
+                for s in syms:
+                    px = Decimal("1400") if s == "KRW-USDT" else Decimal("100000000")
+                    out.append(
+                        QuoteRecord(
+                            exchange="upbit_krw",
+                            symbol=s,
+                            side=side,
+                            price=px,
+                            available_qty=Decimal("100000"),
+                            book_version=f"{s}-{side}-{ts}",
+                            exchange_ts=ts,
+                            received_ts=ts,
+                        )
+                    )
+                return out
+            return ob_fetch
+
+        def make_bundle_fetch(clock_holder: list[Decimal]):
+            def bundle_fetch(inst_id: str, _uly: str):
+                ts = clock_holder[0]
+                px = Decimal("95000")
+                return {
+                    "spec": spec,
+                    "tiers": tiers,
+                    "mark_price": px,
+                    "funding": {"funding_rate": Decimal("0.0001"), "funding_time_ts": ts + Decimal("3600")},
+                    "funding_history": [],
+                    "sell_quote": OkxPerpQuote(inst_id, "sell", px, Decimal("100"), f"s-{inst_id}-{ts}", ts, ts),
+                    "buy_quote": OkxPerpQuote(inst_id, "buy", px, Decimal("100"), f"b-{inst_id}-{ts}", ts, ts),
+                }
+            return bundle_fetch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            clock = [Decimal("0")]
+
+            # 1) 2027-01-02 09:00 KST: auto-fund triggers once (KRW-USDT buy + 900s TRC-20 lock)
+            t1 = datetime(2027, 1, 2, 9, 0, tzinfo=KST).astimezone(timezone.utc)
+            clock[0] = Decimal(f"{t1.timestamp():.6f}")
+            res1 = run_once(
+                workdir,
+                now_utc=t1,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=make_ob_fetch(clock),
+                hourly_fetcher=lambda _s: flat_spot_candles,
+                bundle_fetcher=make_bundle_fetch(clock),
+                candle_fetcher=lambda _i: drop_perp_candles,
+                round_spec=round1,
+            )
+            self.assertIsNotNone(res1["auto_funded_transfer"])
+            self.assertEqual(res1["futures_actions"], [])
+
+            # 2) 2027-01-02 09:05 KST (restart from disk): MUST NOT double-send
+            t2 = datetime(2027, 1, 2, 9, 5, tzinfo=KST).astimezone(timezone.utc)
+            clock[0] = Decimal(f"{t2.timestamp():.6f}")
+            res2 = run_once(
+                workdir,
+                now_utc=t2,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=make_ob_fetch(clock),
+                hourly_fetcher=lambda _s: flat_spot_candles,
+                bundle_fetcher=make_bundle_fetch(clock),
+                candle_fetcher=lambda _i: drop_perp_candles,
+                round_spec=round1,
+            )
+            self.assertIsNone(res2["auto_funded_transfer"])
+            self.assertEqual(res2["settled_transfers"], [])
+
+            # 3) 2027-01-02 09:16 KST: transfer settles -> PERP_OPEN -> POST_FILL SNAPSHOT recorded
+            t3 = datetime(2027, 1, 2, 9, 16, tzinfo=KST).astimezone(timezone.utc)
+            clock[0] = Decimal(f"{t3.timestamp():.6f}")
+            res3 = run_once(
+                workdir,
+                now_utc=t3,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=make_ob_fetch(clock),
+                hourly_fetcher=lambda _s: flat_spot_candles,
+                bundle_fetcher=make_bundle_fetch(clock),
+                candle_fetcher=lambda _i: drop_perp_candles,
+                round_spec=round1,
+            )
+            self.assertIsNone(res3["auto_funded_transfer"])
+            self.assertEqual(len(res3["settled_transfers"]), 1)
+            self.assertTrue(any(a["event_type"] == "PERP_OPEN" for a in res3["futures_actions"]))
+
+            ledger, meta_final = _load_state(workdir / "round1_ledger.json", round_spec=round1)
+            transfer_inits = [e for e in ledger.events if e.get("type") == "TRANSFER_LOCK"]
+            self.assertEqual(len(transfer_inits), 1)
+            perp_opens = [e for e in ledger.events if e.get("type") == "PERP_OPEN"]
+            self.assertGreaterEqual(len(perp_opens), 1)
+            recorded = set(meta_final.get("recorded_slots", [])) | {
+                p["slot_key"] for p in meta_final.get("pending_fx_slots", [])
+            }
+            for po in perp_opens:
+                self.assertIn(f"POST_FILL::fill_{po['seq']}", recorded)
+            pf_snaps = [
+                e for e in ledger.events
+                if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"
+            ]
+            self.assertGreaterEqual(len(pf_snaps), len(perp_opens))
+            for snap in pf_snaps:
+                self.assertGreater(Decimal(snap["nav_krw"]), Decimal("4900000"))
+            self.assertTrue(verify_ledger_hash_chain(ledger.events))
+
+    def test_required_quote_received_1_to_3s_after_cycle_start_enters(self) -> None:
+        """Quote arriving 2.2s AFTER run_once() start MUST NOT be rejected as 'in future',
+        and the target instrument quote MUST be re-fetched immediately before entry.
+        """
+        round1 = ROUNDS[0]
+        spec = _sample_spec(lot_sz="0.01", min_sz="0.01")
+        tiers = _sample_tiers()
+        flat_spot_candles = [{"close": Decimal("100"), "vol": Decimal("10")} for _ in range(25)]
+        drop_perp_candles = [{"close": Decimal("100"), "vol_quote": Decimal("1000")} for _ in range(24)] + [
+            {"close": Decimal("95"), "vol_quote": Decimal("2000")}
+        ]
+
+        t0 = datetime(2027, 1, 2, 10, 0, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+        fetch_counts: dict[str, int] = {}
+
+        def fx_fetch(ref_ts: Decimal):
+            return [FxCandleRecord("upbit", ref_ts - Decimal("60"), ref_ts, Decimal("1400"), ref_ts, "test-fx")], None
+
+        def ob_fetch(syms, side):
+            return [
+                QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol=s,
+                    side=side,
+                    price=Decimal("100000000"),
+                    available_qty=Decimal("100000"),
+                    book_version=f"{s}-{side}-{t0_ts}",
+                    exchange_ts=t0_ts,
+                    received_ts=t0_ts,
+                )
+                for s in syms
+            ]
+
+        def delayed_bundle_fetch(inst_id: str, _uly: str):
+            fetch_counts[inst_id] = fetch_counts.get(inst_id, 0) + 1
+            # Simulate network latency: quote arrives 2.2s AFTER run_once started
+            q_ts = t0_ts + Decimal("2.2")
+            px = Decimal("95000")
+            return {
+                "spec": spec,
+                "tiers": tiers,
+                "mark_price": px,
+                "funding": {"funding_rate": Decimal("0.0001"), "funding_time_ts": q_ts + Decimal("3600")},
+                "funding_history": [],
+                "sell_quote": OkxPerpQuote(inst_id, "sell", px, Decimal("100"), f"s-{inst_id}-{fetch_counts[inst_id]}", q_ts, q_ts),
+                "buy_quote": OkxPerpQuote(inst_id, "buy", px, Decimal("100"), f"b-{inst_id}-{fetch_counts[inst_id]}", q_ts, q_ts),
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            from main_round.main_round_runner import settle_due_futures_transfers
+            workdir = Path(tmp)
+            state_path = workdir / "round1_ledger.json"
+            ledger, meta = _load_state(state_path, round_spec=round1)
+            # Fund via official Upbit KRW-USDT + 900s TRC-20 lock + settle (tamper-proof replay)
+            t_fund = t0_ts - Decimal("1000")
+            usdt_q = QuoteRecord(
+                exchange="upbit_krw",
+                symbol="KRW-USDT",
+                side="buy",
+                price=Decimal("1400"),
+                available_qty=Decimal("100000"),
+                book_version="usdt-fund-delayed-test",
+                exchange_ts=t_fund,
+                received_ts=t_fund,
+            )
+            fund_futures_sleeve_via_upbit_trc20(
+                ledger, meta, amount_krw=Decimal("2000000"), usdt_ask_quote=usdt_q, now_ts=t_fund, fx_rate_krw_per_usdt=Decimal("1400")
+            )
+            settle_due_futures_transfers(ledger, meta, now_ts=t0_ts)
+            meta["futures_funding_initiated"] = True
+            _save_state(state_path, ledger, meta)
+
+            res = run_once(
+                workdir,
+                now_utc=t0,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=ob_fetch,
+                hourly_fetcher=lambda _s: flat_spot_candles,
+                bundle_fetcher=delayed_bundle_fetch,
+                candle_fetcher=lambda _i: drop_perp_candles,
+                round_spec=round1,
+            )
+            self.assertTrue(any(a["event_type"] == "PERP_OPEN" for a in res["futures_actions"]))
+            # Entry instrument MUST have been re-fetched (>= 2 calls: initial scan + pre-entry refresh)
+            self.assertGreaterEqual(fetch_counts.get("BTC-USDT-SWAP", 0), 2)
+
+    def test_required_spot_buy_with_futures_balance_no_drawdown_spike(self) -> None:
+        """Buying BTC spot while 2,000,000 KRW equivalent sits in futures MUST record
+        a unified POST_FILL NAV (~4,995,000 KRW) and NOT spike drawdown to 40%.
+        """
+        round1 = ROUNDS[0]
+        t0 = datetime(2027, 1, 2, 11, 0, tzinfo=KST).astimezone(timezone.utc)
+        t0_ts = Decimal(f"{t0.timestamp():.6f}")
+
+        def fx_fetch(ref_ts: Decimal):
+            return [FxCandleRecord("upbit", ref_ts - Decimal("60"), ref_ts, Decimal("1400"), ref_ts, "test-fx")], None
+
+        def ob_fetch(syms, side):
+            px = Decimal("100000000")
+            q_ts = t0_ts + Decimal("0.01")
+            return [
+                QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol=s,
+                    side=side,
+                    price=px,
+                    available_qty=Decimal("100"),
+                    book_version=f"{s}-{side}-{q_ts}",
+                    exchange_ts=q_ts,
+                    received_ts=q_ts,
+                )
+                for s in syms
+            ]
+
+        # Strong upward momentum on KRW-BTC to trigger a spot buy
+        from test_runner_hardening import _make_rising_candles
+        def hourly_fetch(sym: str):
+            if sym == "KRW-BTC":
+                return _make_rising_candles(100_000_000.0)
+            return [
+                {"close": Decimal("100"), "vol": Decimal("10")}
+                for _ in range(36)
+            ]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            from main_round.main_round_runner import settle_due_futures_transfers
+            workdir = Path(tmp)
+            state_path = workdir / "round1_ledger.json"
+            ledger, meta = _load_state(state_path, round_spec=round1)
+            # Split 5M KRW via official Upbit KRW-USDT + 900s TRC-20 lock + settle (~2M KRW in futures)
+            t_fund = t0_ts - Decimal("1000")
+            usdt_q = QuoteRecord(
+                exchange="upbit_krw",
+                symbol="KRW-USDT",
+                side="buy",
+                price=Decimal("1400"),
+                available_qty=Decimal("100000"),
+                book_version="usdt-fund-spot-mdd-test",
+                exchange_ts=t_fund,
+                received_ts=t_fund,
+            )
+            fund_futures_sleeve_via_upbit_trc20(
+                ledger, meta, amount_krw=Decimal("2000000"), usdt_ask_quote=usdt_q, now_ts=t_fund, fx_rate_krw_per_usdt=Decimal("1400")
+            )
+            settle_due_futures_transfers(ledger, meta, now_ts=t0_ts)
+            meta["futures_funding_initiated"] = True
+            _save_state(state_path, ledger, meta)
+
+            res = run_once(
+                workdir,
+                now_utc=t0,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=ob_fetch,
+                hourly_fetcher=hourly_fetch,
+                bundle_fetcher=lambda inst_id, _uly: (_ for _ in ()).throw(RuntimeError("no perp signal needed")),
+                candle_fetcher=lambda _i: [],
+                round_spec=round1,
+            )
+            self.assertTrue(any(a.get("action") == "BUY" and a.get("symbol") == "KRW-BTC" for a in res["trade_actions"]))
+
+            ledger2, _meta2 = _load_state(state_path, round_spec=round1)
+            pf_snaps = [e for e in ledger2.events if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"]
+            self.assertTrue(pf_snaps)
+            for snap in pf_snaps:
+                # Must include futures ~2M KRW (so total ~4.99M, NOT ~2.99M)
+                self.assertGreater(Decimal(snap["nav_krw"]), Decimal("4900000"))
+                # Drawdown MUST be tiny (< 1%), never 40%
+                self.assertLess(Decimal(snap["drawdown_pct"]), Decimal("1"))
+
 
 if __name__ == "__main__":
     unittest.main()
