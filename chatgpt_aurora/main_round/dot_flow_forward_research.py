@@ -2,7 +2,7 @@
 Large public trades are a proxy, not evidence of wallet or whale identity.
 No actual order, no guaranteed edge, no strategy fitting on outcomes.
 """
-import json,time,urllib.request,statistics
+import json,time,urllib.request,statistics,threading
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 from pathlib import Path
@@ -10,7 +10,15 @@ from decimal import Decimal as D,ROUND_DOWN
 LOTS={}
 P=Path("flow_evidence");P.mkdir(exist_ok=True)
 H={"User-Agent":"MAGI-AURORA-PublicDataProbe/1.0","Accept":"application/json"}
+PACER_LOCK=threading.Lock()
+NEXT_REQUEST={}
+def pace(url):
+    if 'api.upbit.com/' not in url:return
+    with PACER_LOCK:
+        now=time.monotonic();slot=max(now,NEXT_REQUEST.get('upbit',now));NEXT_REQUEST['upbit']=slot+.30
+    time.sleep(max(0,slot-time.monotonic()))
 def get(u):
+    pace(u)
     s=time.time()
     with urllib.request.urlopen(urllib.request.Request(u,headers=H),timeout=5) as r:
         if r.status!=200:raise ValueError(r.status)
@@ -44,7 +52,8 @@ def book(v,m,f):
     else:
         x,s,t,h=get("https://www.okx.com/api/v5/market/books?instId="+m+"&sz=20");assert x["code"]=="0";z=x["data"][0]
         ts=int(z["ts"])/1000;asks=[(d(q[0]),d(q[1])*f) for q in z["asks"]];bids=[(d(q[0]),d(q[1])*f) for q in z["bids"]]
-    assert asks and bids and asks[0][0]>=bids[0][0] and 0<=t-ts<=5
+    assert asks and bids and asks[0][0]>=bids[0][0], 'empty/crossed book'
+    assert 0<=t-ts<=5, f'book age {t-ts:.3f}s'
     return dict(asks=asks,bids=bids,s=s,t=t,ts=ts,hash=h)
 def trades(v,m,f):
     if v=="upbit":
@@ -62,7 +71,8 @@ def feature(v,m,f):
     try:
         with ThreadPoolExecutor(max_workers=2) as ex:
             a=ex.submit(book,v,m,f);b=ex.submit(trades,v,m,f);q=a.result();z,h,t=b.result()
-        assert len(z)>=12 and abs(q["t"]-t)<=2
+        assert len(z)>=12, f'only {len(z)} trades in 30 seconds'
+        assert abs(q["t"]-t)<=2, 'feature request time skew >2s'
         total=sum(p*n for _,p,n,_,_ in z);flow=sum(p*n*s for _,p,n,s,_ in z)/total
         sizes=sorted(p*n for _,p,n,_,_ in z);threshold=sizes[max(0,int(len(sizes)*.9)-1)]
         large=[p*n*s for _,p,n,s,_ in z if p*n>=threshold];lf=sum(large)/sum(abs(x) for x in large)
@@ -116,7 +126,7 @@ def sample(x):
         opts=hypotheses(a)
         if not opts:return []
         signal=time.time();q=book(v,m,f)
-        assert q["s"]>=signal and q["t"]-a["observed"]<=5
+        assert q["s"]>=signal and q["t"]-a["observed"]<=5, 'post-signal quote/feature freshness'
         results=[]
         for hyp,side in opts:
             filled=take(q,side,budget=D(100000 if v=="upbit" else 100))
