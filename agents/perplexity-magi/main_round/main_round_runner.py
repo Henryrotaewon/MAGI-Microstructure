@@ -33,6 +33,12 @@ from .ledger import (
     resolve_valuation_fx,
     validate_quote,
 )
+from .alpha_signals import (
+    AlphaMetrics,
+    compute_perp_alpha_rank,
+    compute_spot_alpha_score,
+    fetch_spot_alpha_map,
+)
 from .futures_adapter import (
     close_isolated_perp_position,
     fetch_okx_perp_bundle,
@@ -1059,8 +1065,19 @@ def _execute_strategy_cycle(
     if btc_f is None or btc_f["r6"] < magi_strategy.REGIME_R6:
         return actions
 
+    alpha_map: dict[str, AlphaMetrics] = {}
+    qualifying_syms = [
+        sym for sym, f in feats.items()
+        if sym not in positions and magi_strategy.momentum(f)
+    ]
+    if qualifying_syms and orderbook_fetcher is fetch_upbit_orderbook:
+        try:
+            alpha_map = fetch_spot_alpha_map(qualifying_syms)
+        except Exception:
+            alpha_map = {}
+
     candidates = [
-        (magi_strategy.score(f), sym, f)
+        (compute_spot_alpha_score(magi_strategy.score(f), alpha_map.get(sym)), sym, f)
         for sym, f in feats.items()
         if sym not in positions and magi_strategy.momentum(f)
     ]
@@ -1952,18 +1969,63 @@ def _run_futures_sleeve_cycle(
 
     signal_snapshot: dict[str, str | None] = {}
     _uly_by_inst = dict(ENABLED_PERP_INSTRUMENTS)
+    perp_candidates: list[tuple[float, str, str]] = []
     for inst_id, _uly in ENABLED_PERP_INSTRUMENTS:
         if inst_id not in bundles:
             continue
+        inst_candles = candles_map.get(inst_id) or []
+        f_rate = bundles[inst_id]["funding"]["funding_rate"]
         sig = evaluate_perp_signal(
-            candles=candles_map.get(inst_id) or [],
-            funding_rate=bundles[inst_id]["funding"]["funding_rate"],
+            candles=inst_candles,
+            funding_rate=f_rate,
             btc_6h_return=btc_6h_ret,
         )
         signal_snapshot[inst_id] = sig
+        if sig is None:
+            continue
+        ret_6h = Decimal("0")
+        vol_ratio = Decimal("0")
+        if len(inst_candles) >= 21 and inst_candles[-7]["close"] > Decimal("0"):
+            ret_6h = inst_candles[-1]["close"] / inst_candles[-7]["close"] - Decimal("1")
+            avg_vol_20 = sum((c["vol_quote"] for c in inst_candles[-21:-1]), Decimal("0")) / Decimal("20")
+            vol_ratio = inst_candles[-1]["vol_quote"] / avg_vol_20 if avg_vol_20 > Decimal("0") else Decimal("0")
+        perp_candidates.append((0.0, inst_id, sig))  # placeholder score; refined below
+
+    perp_alpha_map: dict[str, AlphaMetrics] = {}
+    if perp_candidates and bundle_fetcher is None:
+        try:
+            krw_syms = [f"KRW-{inst_id.split('-')[0]}" for _, inst_id, _ in perp_candidates]
+            perp_alpha_map = fetch_spot_alpha_map(krw_syms)
+        except Exception:
+            perp_alpha_map = {}
+
+    ranked_perp_candidates: list[tuple[float, str, str]] = []
+    for _, inst_id, sig in perp_candidates:
+        inst_candles = candles_map.get(inst_id) or []
+        f_rate = bundles[inst_id]["funding"]["funding_rate"]
+        ret_6h = Decimal("0")
+        vol_ratio = Decimal("0")
+        if len(inst_candles) >= 21 and inst_candles[-7]["close"] > Decimal("0"):
+            ret_6h = inst_candles[-1]["close"] / inst_candles[-7]["close"] - Decimal("1")
+            avg_vol_20 = sum((c["vol_quote"] for c in inst_candles[-21:-1]), Decimal("0")) / Decimal("20")
+            vol_ratio = inst_candles[-1]["vol_quote"] / avg_vol_20 if avg_vol_20 > Decimal("0") else Decimal("0")
+        am = perp_alpha_map.get(f"KRW-{inst_id.split('-')[0]}")
+        rk = compute_perp_alpha_rank(
+            signal=sig,
+            ret_6h=ret_6h,
+            vol_ratio=vol_ratio,
+            funding_rate=f_rate,
+            ls_ratio=am.ls_ratio if am else None,
+            kimp_pct=am.kimp_pct if am else None,
+            obi=am.obi if am else 0.0,
+            whale_imb=am.whale_imb if am else 0.0,
+        )
+        ranked_perp_candidates.append((rk, inst_id, sig))
+    ranked_perp_candidates.sort(key=lambda x: x[0], reverse=True)
+
+    for _rk, inst_id, sig in ranked_perp_candidates:
         if (
-            sig is None
-            or inst_id in state.positions
+            inst_id in state.positions
             or len(state.positions) >= MAX_PERP_POSITIONS
             or is_flatten
             or not is_in_trading_window(now_kst.astimezone(timezone.utc), round_spec=round_spec)
