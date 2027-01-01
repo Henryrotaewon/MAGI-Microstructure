@@ -72,6 +72,49 @@ class OKXPortfolioTests(MigrationTests):
         with self.assertRaises(Blocked):p.submit("fund2","portfolio_funding",dict(settled=settled,raw=hist,settlement_mark=mk),z4,expected=h)
         c=self.base/"portfolio-checkpoint-shadow-okx-fund";pack(p,c,h);dest=self.base/"new"/p.root.name;dest.parent.mkdir()
         p2,out=restore(c,dest,self.w,h,fixture_mode=True);self.assertIsInstance(p2,OKXPortfolio);self.assertEqual(p2.replay(h),p.replay(h))
+    def test_closed_liquidation_deficit_allows_postfill_hourly_restart_and_reentry(self):
+        for price in ("24090.0","23000.0"):
+            with self.subTest(price=price):
+                # Each fixture uses a fresh original 5M cash account.
+                if price!="24090.0":
+                    self.tearDown();self.setUp()
+                p,h,z,i,t,settled=self.opened()
+                # Accept existing open's post-fill observation and evaluate
+                # before the forced settlement event creates its own obligation.
+                a=z+timedelta(seconds=2);ts=str(int((a-timedelta(milliseconds=10)).timestamp()*1000))
+                book1=self.ok(p,"swap_book",a,[books(ts=ts)])
+                _,h=p.submit("open-post","portfolio_postfill",dict(fill_id="open",signal=z,instrument=i,deriv_book=book1),a,expected=h)
+                q=z+timedelta(seconds=4);tsq=str(int((q-timedelta(milliseconds=10)).timestamp()*1000))
+                book2=self.ok(p,"swap_book",q,[books(ts=tsq,bids=[[price,"10","0","1"]],asks=[[str(D(price)+D(".1")),"12","0","1"]])])
+                mark2=self.ok(p,"mark",q,[dict(instId=M,instType="SWAP",markPx=price,ts=tsq)])
+                x,h=p.submit("forced","portfolio_forced",dict(instrument=i,tiers=t,book=book2,mark=mark2,signal=q-timedelta(seconds=1),reason="fixture forced full"),q,expected=h)
+                self.assertIsNone(x["state"]["derivative"]["position"]);self.assertGreater(D(x["fill"]["insurance_deficit_candidate"]),0)
+                self.assertEqual(D(x["state"]["derivative"]["debt"]),0)
+                self.assertFalse(x["fill"]["requires_review"]);self.assertTrue(x["state"]["derivative"]["settlement_evidence"])
+                self.assertGreaterEqual(D(x["state"]["derivative"]["binance_usdt"]),0)
+                post=q+timedelta(seconds=1)
+                y,h=p.submit("forced-post","portfolio_postfill",dict(fill_id="forced",signal=q),post,expected=h)
+                self.assertGreater(D(y["nav_krw_component"]),0)
+                # Close occurred before the scheduled funding event; confirm
+                # actual realized fixture + exact completed mark and zero fee.
+                k=settled+timedelta(minutes=1,seconds=2);hist=self.ok(p,"funding_history_wide",k,[fund(fundingTime=str(int(settled.timestamp()*1000)),realizedRate=".001")])
+                mk=self.ok(p,"settle_mark_"+str(int(settled.timestamp()*1000)),k,[[str(int(settled.timestamp()*1000)),price,price,price,price,"1"]])
+                val,h=p.submit("fund-zero","portfolio_funding",dict(settled=settled,raw=hist,settlement_mark=mk),k,expected=h)
+                self.assertEqual(D(val["funding"]["amount"]),0)
+                hourly=self.t+timedelta(hours=1);j=hourly+timedelta(milliseconds=2)
+                val,h=p.submit("hourly","portfolio_snapshot",dict(slot=hourly,kind="hourly",signal=hourly),j,expected=h)
+                self.assertGreater(D(val["nav_krw_component"]),0)
+                cap=self.base/"portfolio-checkpoint-shadow-liquidation";pack(p,cap,h);dest=self.base/"restored"/p.root.name;dest.parent.mkdir()
+                p2,r=restore(cap,dest,self.w,h,fixture_mode=True)
+                self.assertEqual(r,p.replay(h));self.assertTrue(r["state"]["derivative"]["settlement_evidence"])
+                # Reopening after a final flat isolated risk event must not
+                # be blocked by old, informational insurer deficit evidence.
+                n=j+timedelta(seconds=1);tsn=str(int((n-timedelta(milliseconds=10)).timestamp()*1000))
+                ii=self.ok(p2,"instrument",n,[meta()]);tt=self.ok(p2,"tiers",n,[dict(instFamily="BTC-USDT",tier="1",minSz="0",maxSz="1000",mmr="0.004",imr="0.01",maxLever="100")])
+                d1=n.replace(second=0,microsecond=0)+timedelta(minutes=1);sc=self.ok(p2,"funding_schedule",n,[dict(instId=M,instType="SWAP",ts=tsn,fundingTime=str(int(d1.timestamp()*1000)),nextFundingTime=str(int((d1+timedelta(hours=8)).timestamp()*1000)))])
+                qq=self.ok(p2,"swap_book",n,[books(ts=tsn)]);mm=self.ok(p2,"mark",n,[dict(instId=M,instType="SWAP",markPx="48000",ts=tsn)])
+                new,_=p2.submit("new-open","portfolio_open",dict(instrument=ii,tiers=tt,schedule=sc,book=qq,mark=mm,signal=j,side=1,contracts=".1",leverage=2,reason="fixture reentry"),n,expected=h)
+                self.assertIsNotNone(new["state"]["derivative"]["position"])
     def test_risk_worker_does_not_wait_on_blocked_funding_or_fx(self):
         import threading
         from concurrent.futures import ThreadPoolExecutor

@@ -23,7 +23,7 @@ def tier_for(rows,n):
 def floor_n(n,lot):return (n/lot).to_integral_value(rounding=ROUND_DOWN)*lot
 class OKXIsolated:
     def __init__(self,b,*,fixture_mode=False):
-        self.b=b;self.fixture_mode=fixture_mode;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False;self.settlement_review=[]
+        self.b=b;self.fixture_mode=fixture_mode;self.pos=None;self.history=[];self.funding_done={};self.debt=ZERO;self.liq_pending=False;self.settlement_review=[];self.settlement_evidence=[]
     def _wallet(self):return self.b.balances.get(WALLET,ZERO)
     def _set_cash(self,n):
         require(n>=0,"negative collateral");self.b.balances[WALLET]=n
@@ -115,7 +115,15 @@ class OKXIsolated:
                 self.pos.pop("liq_remaining_target",None)
                 self.liq_pending=eq<=mm+fee
         if forced and (insurance or self.debt):
-            self.settlement_review.append(normalize(dict(at=at,insurance_deficit_candidate=insurance,debt=self.debt,source=LIQ_SOURCE)))
+            rec=normalize(dict(at=at,insurance_deficit_candidate=insurance,debt=self.debt,source=LIQ_SOURCE,
+                               position_closed=not bool(remains),settlement_basis="OKX isolated position; no negative wallet or fictitious insurance credit"))
+            self.settlement_evidence.append(rec)
+            # A completed isolated position with no remaining debt is flat,
+            # even when the loss exhausted collateral. Retain the deficit
+            # as an audit item; do not credit insurance funds or block NAV.
+            if remains or self.debt:self.settlement_review.append(rec)
+        if not self.pos and self.debt==0:
+            self.settlement_review=[]
         out=dict(self._common(q,signal,at,n,ct),kind="forced" if forced else "reduce",vwap=notional/qty,notional=notional,pnl=pnl,taker=taker,extra=extra,
                  clearance_fee=clearance,clearance_source=LIQ_SOURCE,liquidation_taker_rate=OKX_LIQ_TAKER,
                  normal_fee_source="arena 2-2 Binance",remaining_contracts=remains,remaining_margin=rest_margin,
@@ -134,6 +142,7 @@ class OKXIsolated:
                 use=min(need,self.pos["margin"]);self.pos["margin"]-=use;need-=use
             self.debt+=need
         out=dict(recorded_venue="binance",price_venue="okx",settled=settled,at=at,signed_qty=signed,realized_rate=dec(rate),settlement_mark=dec(settlement_mark),amount=amount,evidence=evidence,debt=self.debt)
+        if not self.pos and self.debt==0:self.settlement_review=[]
         self.funding_done[settled]=out;self.b._record("okx_exception_funding",at,**{k:v for k,v in out.items() if k!="at"});return out
     def executable_usdt(self,ct,q,at,signal):
         require(not self.debt and not self.liq_pending and not self.settlement_review,"unresolved liability")
@@ -145,4 +154,5 @@ class OKXIsolated:
     def snapshot(self):
         out=dict(position=self.pos,history=self.history,funding=list(self.funding_done.values()),debt=self.debt,liquidation_pending=self.liq_pending,binance_usdt=self._wallet(),price_venue="okx",recorded_venue="binance")
         if self.settlement_review:out["settlement_review"]=self.settlement_review
+        if self.settlement_evidence:out["settlement_evidence"]=self.settlement_evidence
         return normalize(out)
