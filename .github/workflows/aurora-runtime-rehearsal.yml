@@ -1,56 +1,34 @@
-name: Aurora candidate hosted portfolio PAPER rehearsal
+name: Aurora hosted OKX alternative public probe
 on:
   push:
     branches: [aurora-portfolio-rehearsal-20270101]
     paths: ['.github/workflows/aurora-runtime-rehearsal.yml']
-  workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: aurora-portfolio-candidate-hosted-rehearsal
-  cancel-in-progress: false
 jobs:
-  first:
+  probe:
     if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Candidate full regression
-        working-directory: chatgpt_aurora/main_round
-        run: python -m unittest discover -q
-      - name: Exact read-only source and first isolated writer
+      - name: Public-only OKX market evidence (non-scored, no trading)
         env:
           GH_TOKEN: ${{ github.token }}
           GIT_TERMINAL_PROMPT: '0'
-          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
         working-directory: chatgpt_aurora/main_round
         run: |
           set -euo pipefail
           gh auth setup-git
-          source="$RUNNER_TEMP/aurora-source-readonly"
-          mkdir "$source"
-          git -C "$source" init
-          git -C "$source" remote add origin "$REHEARSAL_ORIGIN"
-          git -C "$source" fetch --depth 1 origin ab337ed33297539328d788d344406f6d7300959d
-          git -C "$source" checkout --detach FETCH_HEAD
-          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
-          python dot_portfolio_hosted_rehearsal.py attach "$RUNNER_TEMP/first/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/first-checkout" "$branch" --source "$source"
-  handoff:
-    if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
-    needs: first
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@v4
-      - name: Fresh runner restores and runs actual-paper candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GIT_TERMINAL_PROMPT: '0'
-          REHEARSAL_ORIGIN: https://github.com/Henryrotaewon/MAGI-Microstructure.git
-        working-directory: chatgpt_aurora/main_round
-        run: |
-          set -euo pipefail
-          gh auth setup-git
-          branch="aurora-portfolio-shadow-state-r1-rehearsal-$GITHUB_RUN_ID"
-          python dot_portfolio_hosted_rehearsal.py resume "$RUNNER_TEMP/second/aurora-portfolio-shadow-r1" "$RUNNER_TEMP/second-checkout" "$branch"
+          branch="aurora-okx-hosted-proof-$GITHUB_RUN_ID"
+          co="$RUNNER_TEMP/okx-proof"
+          mkdir "$co"
+          git -C "$co" init -b "$branch"
+          git -C "$co" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git -C "$co" config user.name 'github-actions[bot]'
+          git -C "$co" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python dot_okx_public.py "$co/okx-proof" --capture | tee "$co/result.json"
+          git -C "$co" add .
+          git -C "$co" commit -m "[skip ci] Aurora non-scored OKX public host probe $GITHUB_RUN_ID"
+          git -C "$co" push origin "HEAD:refs/heads/$branch"
+          python -c 'import json,sys; x=json.load(open(sys.argv[1])); assert not x["blocked"] and len(x["parsed"])==5' "$co/result.json"
