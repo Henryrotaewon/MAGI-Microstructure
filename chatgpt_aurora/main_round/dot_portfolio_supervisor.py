@@ -14,10 +14,10 @@ from dot_binance_shadow_journal import tier_from
 from dot_fx_1251 import cutoff,prior_kind
 from dot_public_capture import FX_MARKET
 class PortfolioSupervisor(ShadowSupervisor):
-    def __init__(self,runner,*,spot_rehearsal=False,spot_candles=None,**kw):
+    def __init__(self,runner,*,spot_rehearsal=False,spot_candles=None,remote_entry_guard=lambda:True,**kw):
         require(isinstance(runner,PortfolioMigration),"isolated portfolio only")
         super().__init__(runner,**kw)
-        self.spot=None
+        self.spot=None;self.remote_entry_guard=remote_entry_guard
         if spot_rehearsal:
             from dot_portfolio_spot_bridge import PortfolioSpotStrategy
             opts=dict(clock=self.clock,capture=self.capture,allow_entry=self._spot_entry_allowed)
@@ -25,7 +25,7 @@ class PortfolioSupervisor(ShadowSupervisor):
             self.spot=PortfolioSpotStrategy(runner,**opts)
     def _spot_entry_allowed(self):
         s=self.j.status(self.clock())
-        return not s["due"] and not s["obligations"]
+        return not s["due"] and not s["obligations"] and self.remote_entry_guard()
     def spot_step(self):
         require(self.spot is not None,"spot rehearsal not enabled")
         return self.spot.tick()

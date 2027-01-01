@@ -1,0 +1,178 @@
+# REVIEW TEMPLATE ONLY: install with approved expanded scope and counterpart workflow.
+name: Aurora official PAPER (approval-gated)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/aurora-official-paper.yml', 'chatgpt_aurora/main_round/official_activation.json']
+  workflow_dispatch:
+    inputs:
+      round:
+        description: 'Bounded successor round (1, 2, 3); empty selects clock'
+        type: string
+        required: false
+        default: ''
+      reconciled_run_id:
+        description: 'Manual recovery only: run ID also recorded in host-approved activation manifest'
+        type: string
+        required: false
+        default: ''
+  schedule:
+    - cron: '53 11-13 30 12 *'         # readiness proofs Dec 30 20:53/21:53/22:53 KST, no activation
+    - cron: '53 17,21 30 12 *'      # Dec 31 02:53/06:53 KST, readiness proof only
+    - cron: '53 0 31 12 *'          # Dec 31 09:53 KST, readiness proof only
+    - cron: '17 8 31 12 *'            # Dec 31 17:17 KST, prior-day gate check
+    - cron: '53 23 31 12 *'          # Jan 1 08:53 KST, warm runner before 09:00
+    - cron: '53 23 10,18 1 *'        # Jan 11/19 08:53 KST, warm runner before 09:00
+    - cron: '17,47 * 1-26 1 *'        # fallback; failed prior run cannot auto-restart
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: aurora-official-paper-single-writer
+  cancel-in-progress: false
+jobs:
+  gated-paper:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: host-config
+      - name: Check host-approved pinned PAPER activation and round clock
+        id: config
+        env:
+          REQUESTED_ROUND: ${{ inputs.round }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          from datetime import datetime,timezone,timedelta
+          p=Path("host-config/chatgpt_aurora/main_round/official_activation.json")
+          def emit(k,v):
+              with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write(f"{k}={v}\n")
+          if not p.exists():
+              print("STAGED ONLY: no host-approved activation; no official state or orders.")
+              emit("ready","false");exit(0)
+          d=json.loads(p.read_text())
+          assert d.get("approved") is True and d.get("mode")=="PAPER_ONLY"
+          assert d.get("scope")==["upbit_krw_spot"] and re.fullmatch("[0-9a-f]{40}",d["code_commit"])
+          now=datetime.now(timezone.utc)
+          starts=[datetime.fromisoformat(f"2027-01-{i:02d}T09:00:00+09:00") for i in (1,11,19)]
+          req=os.environ.get("REQUESTED_ROUND","")
+          r=int(req) if req else next((i for i,s in enumerate(starts,1) if s-timedelta(hours=6)<=now<s+timedelta(days=7,hours=6)),0)
+          if r not in (1,2,3) or r not in d["rounds"] or now<starts[r-1]-timedelta(hours=6):
+              print("Outside approved pre-open / live / close interval.")
+              emit("ready","false");exit(0)
+          expanded=Path("host-config/chatgpt_aurora/main_round/official_okx_activation.json")
+          if r==1 and expanded.is_file():
+              e=json.loads(expanded.read_text())
+              assert e.get("approved") is True and e["mode"]=="PAPER_ONLY" and e["round"]==1
+              assert e["scope"]==["upbit_krw_spot","binance_usdt_perp_okx_btcusdt"]
+              assert re.fullmatch("[0-9a-f]{40}",e["code_commit"])
+              import hashlib
+              assert hashlib.sha256(Path("host-config/.github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==e["old_routing_guard_sha256"]
+              effective=datetime.fromisoformat(e["effective_at"])
+              if now>=effective-timedelta(minutes=10):
+                  print("Old route yields to final-hour combined orchestrator; no old entry")
+                  emit("ready","false");exit(0)
+              emit("bridge","true");emit("ready","true");emit("round",r);emit("commit",e["code_commit"]);exit(0)
+          emit("bridge","false");emit("ready","true");emit("round",r);emit("commit",d["code_commit"])
+          PY
+      - name: Reject unsafe prior workflow handoff
+        if: steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECONCILED_RUN_ID: ${{ inputs.reconciled_run_id }}
+        run: |
+          set -euo pipefail
+          prior=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow aurora-official-paper.yml --limit 25 --json databaseId,status,conclusion | jq -c --argjson current "$GITHUB_RUN_ID" '[.[]|select(.databaseId!=$current and .status=="completed")]|.[0] // {}')
+          result=$(jq -r '.conclusion // ""' <<< "$prior")
+          prior_id=$(jq -r '.databaseId // ""' <<< "$prior")
+          if [ -n "$result" ] && [ "$result" != success ]; then
+            # Explicit, host-approved reconciliation only. The state branch
+            # commit still must match the remotely verified checkpoint.
+            expected_id=$(jq -r '.reconciliation.run_id // ""' host-config/chatgpt_aurora/main_round/official_activation.json)
+            expected_sha=$(jq -r '.reconciliation.remote_commit // ""' host-config/chatgpt_aurora/main_round/official_activation.json)
+            branch="aurora-paper-runtime-state-round${{ steps.config.outputs.round }}"
+            actual=$(git -C host-config ls-remote --exit-code --heads origin "refs/heads/$branch" | awk '{print $1}')
+            if [ -z "$RECONCILED_RUN_ID" ] || [ "$RECONCILED_RUN_ID" != "$prior_id" ] || [ "$expected_id" != "$prior_id" ] || [ -z "$expected_sha" ] || [ "$actual" != "$expected_sha" ]; then
+              echo "::error::Previous run $prior_id ($result) unsafe; reconcile unpushed evidence before resuming."
+              exit 1
+            fi
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          ref: ${{ steps.config.outputs.commit }}
+          path: aurora-code
+      - name: Checkpoint checkout and gated PAPER runtime
+        if: steps.config.outputs.ready == 'true'
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUND: ${{ steps.config.outputs.round }}
+          APPROVED_COMMIT: ${{ steps.config.outputs.commit }}
+          BRIDGE: ${{ steps.config.outputs.bridge }}
+          GIT_TERMINAL_PROMPT: '0'
+        working-directory: aurora-code/chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh auth setup-git
+          branch="aurora-paper-runtime-state-round$ROUND"
+          co="$RUNNER_TEMP/aurora-official-checkout"
+          parent="$RUNNER_TEMP/aurora-official-root"
+          set +e
+          git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null
+          status=$?
+          set -e
+          if [ "$status" = 0 ]; then
+            git clone --depth 1 --branch "$branch" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$co"
+          elif [ "$status" = 2 ]; then
+            mkdir "$co"
+            git -C "$co" init -b "$branch"
+            git -C "$co" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          else
+            echo "::error::Remote checkpoint cannot be verified"; exit 1
+          fi
+          git -C "$co" config user.name "github-actions[bot]"
+          git -C "$co" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ "$BRIDGE" = true ]; then
+            python dot_old_spot_cutover.py --mode bridge --old-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --new-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_okx_activation.json" --checkout "$co" --parent "$parent" --report "$RUNNER_TEMP/aurora-official-report.json"
+            if [ ! -f "$RUNNER_TEMP/aurora-official-report.json" ] || [ "$(jq -r .yield_to_final "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then
+              echo "again=0" >> "$GITHUB_OUTPUT"; exit 0
+            fi
+            echo "again=1" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          python dot_official_runner.py --approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --code-commit "$APPROVED_COMMIT" --round "$ROUND" --state-parent "$parent" --state-checkout "$co" --state-branch "$branch" --report "$RUNNER_TEMP/aurora-official-report.json"
+          if [ "$(jq -r .operational_finished "$RUNNER_TEMP/aurora-official-report.json")" = true ]; then
+            echo "again=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "again=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain untransmitted PAPER evidence on failure
+        if: failure() && steps.config.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-unverified-checkpoint-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/aurora-official-root
+            ${{ runner.temp }}/aurora-official-checkout/checkpoint
+            ${{ runner.temp }}/aurora-official-checkout/checkpoint_manifest.json
+          if-no-files-found: ignore
+          retention-days: 2
+      - name: Dispatch only after verified handoff success
+        if: success() && steps.runtime.outputs.again == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUND: ${{ steps.config.outputs.round }}
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref main -f round="$ROUND" && exit 0
+            sleep 15
+          done
+          echo "::error::Successor dispatch failed; do not restart automatically without verification."
+          exit 1

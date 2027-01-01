@@ -59,7 +59,8 @@ class DerivativeShadow:
         if e.tracker.expected or e.tracker.resolved:out["funding_schedule"]=e.tracker.state()
         return normalize(out)
     def _apply(self,b,e,pending,final,uid,command,p,at):
-        require(self.window.starts<=at<=self.window.ends,"outside test window")
+        grace=timedelta(minutes=10) if command in ("mark","fx_poll","funding","funding_range","funding_plan") else timedelta(0)
+        require(self.window.starts<=at<=self.window.ends+grace,"outside test window")
         if command=="genesis":
             require(not b.rows and not pending and not final,"wrong genesis")
             return self._state(b,e,pending,final)

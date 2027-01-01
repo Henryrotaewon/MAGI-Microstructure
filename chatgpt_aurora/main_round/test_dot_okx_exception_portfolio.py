@@ -115,6 +115,27 @@ class OKXPortfolioTests(MigrationTests):
                 qq=self.ok(p2,"swap_book",n,[books(ts=tsn)]);mm=self.ok(p2,"mark",n,[dict(instId=M,instType="SWAP",markPx="48000",ts=tsn)])
                 new,_=p2.submit("new-open","portfolio_open",dict(instrument=ii,tiers=tt,schedule=sc,book=qq,mark=mm,signal=j,side=1,contracts=".1",leverage=2,reason="fixture reentry"),n,expected=h)
                 self.assertIsNotNone(new["state"]["derivative"]["position"])
+    def test_actual_end_event_grace_but_no_new_trade(self):
+        from readiness_v2 import RoundWindow
+        from dot_spot_runtime import CapturedSpot
+        from dot_fx_1251 import POLICY
+        w=RoundWindow(1,self.t,self.t+timedelta(hours=1),self.w.approval_ref)
+        base=self.base/"endcase";base.mkdir()
+        old=CapturedSpot(base/"aurora-shadow-r1",w)
+        _,head=old.snapshot("start","start",self.t,self.t+timedelta(milliseconds=1),signal=self.t-timedelta(microseconds=1),books=[],fx=None,valuation_policy=POLICY)
+        _,head=old.poll_valuation_fx("start-fx","start",self.fx(old.archive,self.t,self.t+timedelta(seconds=1)),self.t+timedelta(seconds=2))
+        root=base/"aurora-portfolio-shadow-r1";copy_okx_prefix(old.journal.path.parent,root,w,head)
+        r=OKXPortfolio(root,w,fixture_mode=True)
+        _,head=r.submit("attach","portfolio_attach",dict(source_head=head,mode="PAPER_CANDIDATE_ONLY"),self.t+timedelta(seconds=5),expected=head)
+        at=w.ends+timedelta(milliseconds=2)
+        val,head=r.submit("end","portfolio_snapshot",dict(kind="end",slot=w.ends,signal=w.ends),at,expected=head)
+        self.assertEqual(D(val["nav_krw_component"]),5000000)
+        f=self.fx(r.archive,w.ends,w.ends+timedelta(seconds=1))
+        val,head=r.submit("end-fx","portfolio_fx_poll",dict(target="end",primary=f),w.ends+timedelta(seconds=2),expected=head)
+        self.assertEqual(D(val["nav_krw"]),5000000)
+        self.assertEqual(r.report()["samples"][-1]["at"],w.ends.isoformat())
+        with self.assertRaisesRegex(Blocked,"outside isolated portfolio round"):
+            r.submit("too-late","portfolio_spot_fill",{},at+timedelta(seconds=3),expected=head)
     def test_risk_worker_does_not_wait_on_blocked_funding_or_fx(self):
         import threading
         from concurrent.futures import ThreadPoolExecutor

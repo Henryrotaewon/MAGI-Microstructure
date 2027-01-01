@@ -65,6 +65,12 @@ class PortfolioMigration(DerivativeShadow):
         return {"portfolio_buy_usdt","portfolio_open","portfolio_reduce","portfolio_forced","portfolio_spot_fill"}
     def _extension(self,b,e,pending,final,slots,obligations,uid,cmd,p,at):
         legacy=self._legacy()
+        # Real fills and transfers never occur after the hard round stop.
+        # Scheduled end valuation and delayed actual FX/funding are bounded
+        # separately so their observation may complete after 09:00.
+        post_close={"portfolio_snapshot","portfolio_missed","portfolio_postfill","portfolio_postfill_missed","portfolio_fx_poll","portfolio_funding","portfolio_funding_range","portfolio_funding_plan","portfolio_mark"}
+        require(self.window.starts<=at<=self.window.ends+(timedelta(minutes=10) if cmd in post_close else timedelta(0)),
+                "outside isolated portfolio round")
         due=set(legacy.due(at))
         if cmd=="portfolio_snapshot":
             slot=timestamp(p["slot"]);k=(p["kind"],slot)
