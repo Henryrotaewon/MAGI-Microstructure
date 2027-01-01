@@ -1,0 +1,114 @@
+name: Aurora isolated dual-workflow successor proof
+on:
+  workflow_dispatch:
+    inputs:
+      predecessor:
+        required: true
+        type: string
+      round:
+        required: true
+        type: string
+permissions:
+  contents: write
+  actions: write
+jobs:
+  route:
+    if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify actual predecessor writer completed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ inputs.predecessor }}
+          MODE: ${{ inputs.round }}
+        run: |
+          set -euo pipefail
+          [[ "$OLD" =~ ^[0-9]+$ ]]
+          [[ "$MODE" = combined || "$MODE" = fallback || "$MODE" = readback ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$OLD/jobs" --jq '.jobs[]|select(.name=="old-writer")|.conclusion' | grep -x success
+  combined:
+    needs: route
+    if: inputs.round == 'combined'
+    concurrency:
+      group: aurora-dual-rehearsal-${{ inputs.predecessor }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actual combined 20:00 PAPER slot and restart verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL_CHAIN_ID: ${{ inputs.predecessor }}
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          python dot_dual_workflow_rehearsal.py second "$RUNNER_TEMP/isolated-second"
+  fallback:
+    needs: route
+    if: inputs.round == 'fallback'
+    concurrency:
+      group: aurora-dual-fallback-${{ inputs.predecessor }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: host-readonly
+      - name: Separate pre-attach failure fallback copy; actual old 20:00 PAPER slot
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL_CHAIN_ID: ${{ inputs.predecessor }}
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          python dot_dual_workflow_rehearsal.py fallback "$RUNNER_TEMP/isolated-fallback" --approval "$GITHUB_WORKSPACE/host-readonly/chatgpt_aurora/main_round/official_activation.json"
+  dispatch-readback:
+    needs: combined
+    if: needs.combined.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch independent successor readback after writer success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ inputs.predecessor }}
+        run: gh workflow run aurora-dispatch-proof.yml --repo "$GITHUB_REPOSITORY" --ref aurora-portfolio-rehearsal-20270101 -f predecessor="$OLD" -f round=readback
+  readback:
+    needs: route
+    if: inputs.round == 'readback'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fresh remote restore; exactly one 19:00 and one 20:00 mark
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ inputs.predecessor }}
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          branch="aurora-portfolio-shadow-state-r1-rehearsal-$OLD"
+          git clone --depth 1 --branch "$branch" https://github.com/Henryrotaewon/MAGI-Microstructure.git "$RUNNER_TEMP/combined-proof"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from dot_portfolio_relay import restore_head
+          from readiness_v2 import schedule,canonical
+          from durable_spot import timestamp
+          from datetime import datetime,timezone
+          w=schedule()[0];base=Path(os.environ["RUNNER_TEMP"])
+          branch="aurora-portfolio-shadow-state-r1-rehearsal-"+os.environ["OLD"]
+          r,x=restore_head(base/"combined-proof",base/"aurora-portfolio-shadow-r1",w,branch=branch)
+          rep=r.report()
+          assert not rep["missing"] and not rep["pending_fx"] and not rep["pending_postfill"]
+          for hour in (10,11):
+              slot=datetime(2027,1,1,hour,tzinfo=timezone.utc)
+              marks=[m for m in rep["samples"] if timestamp(m["at"])==slot and not m["provisional"]]
+              assert len(marks)==1
+          print(canonical(dict(stage="independent_dispatch_readback",head=x["head"],state=x["state"],score_eligible=False)))
+          PY

@@ -1,0 +1,78 @@
+name: Aurora isolated dual-workflow predecessor proof
+on:
+  push:
+    branches: [aurora-portfolio-rehearsal-20270101]
+    paths: ['.github/workflows/aurora-official-paper.yml']
+  workflow_dispatch:
+    inputs:
+      round:
+        type: string
+        required: true
+      reconciled_run_id:
+        type: string
+        required: false
+permissions:
+  contents: write
+  actions: write
+jobs:
+  route:
+    if: github.ref == 'refs/heads/aurora-portfolio-rehearsal-20270101' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Scheduled-equivalent stale dispatch prefilter; no writer lock
+        id: check
+        env:
+          MODE: ${{ inputs.round }}
+        run: |
+          if [ "$MODE" = noop ]; then
+            sleep 10
+            echo "Simulated stale scheduled old request: no economic job and no shared lock."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+  old-writer:
+    needs: route
+    if: needs.route.outputs.ready == 'true'
+    concurrency:
+      group: aurora-dual-rehearsal-${{ github.run_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: host-readonly
+      - name: Old actual 19:00 PAPER assessment and checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL_SOURCE_SHA: 3d544d5f337832328744e99019a03187163f74ea
+        working-directory: chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          source="$RUNNER_TEMP/source"
+          mkdir "$source"
+          git -C "$source" init
+          git -C "$source" remote add origin "https://github.com/Henryrotaewon/MAGI-Microstructure.git"
+          git -C "$source" fetch --depth 1 origin "$REHEARSAL_SOURCE_SHA"
+          git -C "$source" checkout --detach FETCH_HEAD
+          python dot_dual_workflow_rehearsal.py first "$RUNNER_TEMP/isolated-first" --source "$source" --approval "$GITHUB_WORKSPACE/host-readonly/chatgpt_aurora/main_round/official_activation.json"
+  dispatch:
+    needs: old-writer
+    if: needs.old-writer.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Direct combined dispatch plus stale-schedule and fallback probes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=aurora-portfolio-rehearsal-20270101
+          gh workflow run aurora-dispatch-proof.yml --repo "$GITHUB_REPOSITORY" --ref "$ref" -f predecessor="$GITHUB_RUN_ID" -f round=combined
+          gh workflow run aurora-official-paper.yml --repo "$GITHUB_REPOSITORY" --ref "$ref" -f round=noop -f reconciled_run_id="$GITHUB_RUN_ID"
+          gh workflow run aurora-dispatch-proof.yml --repo "$GITHUB_REPOSITORY" --ref "$ref" -f predecessor="$GITHUB_RUN_ID" -f round=fallback
