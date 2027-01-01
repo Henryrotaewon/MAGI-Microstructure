@@ -175,7 +175,7 @@ class DerivativeShadow:
         return b,e,pending,final,ids,rows
     def submit(self,uid,command,inputs,at,expected=None):
         require(isinstance(uid,str) and uid and command in KINDS,"invalid command")
-        at=aware(at);p=normalize(inputs)
+        at=aware(at).astimezone(self.window.starts.tzinfo);p=normalize(inputs)
         with self.lease():
             b,e,pending,final,ids,rows=self._replay(expected)
             require(uid not in ids and (not rows)==(command=="genesis"),"duplicate/missing genesis")

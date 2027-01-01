@@ -7,7 +7,7 @@ from pathlib import Path
 import json,shutil
 from hashlib import sha256
 from preflight import PaperLedger,require,D,ZERO,dec,EXTRA
-from datetime import timedelta
+from datetime import timedelta,datetime
 from readiness_v2 import common_fee,aware
 from dot_public_capture import book as spot_book
 from durable_spot import state,normalize,timestamp
@@ -129,11 +129,22 @@ class PortfolioMigration(DerivativeShadow):
                 out=self._state(b,e,pending,final)
             else:
                 require(self._kind(cmd)==body["kind"],"invalid extension command")
+                # Early candidate slot worker wrote an actual UTC observed
+                # timestamp while the journal body used the round timezone.
+                # Replay its recorded instant with its original offset only
+                # for explicit observation rows. Never alter/backdate a row.
+                if cmd in ("portfolio_snapshot","portfolio_postfill","portfolio_missed","portfolio_postfill_missed"):
+                    observed=datetime.fromisoformat(p["output"]["observed"])
+                    require(observed==at,"observation instant mismatch")
+                    at=observed
                 out=self._extension(b,e,pending,final,slots,obligations,uid,cmd,p["inputs"],at)
             require(normalize(out)==p["output"],"extension replay discrepancy");ids.add(uid)
         self._slots=slots;self._obligations=obligations
         return b,e,pending,final,ids,rows
     def submit(self,uid,command,inputs,at,expected=None):
+        # CandidateJournal serializes body timestamps in the round timezone.
+        # Use the same representation for every output, even if workers use UTC.
+        at=aware(at).astimezone(self.window.starts.tzinfo)
         p=normalize(inputs)
         with self.lease():
             b,e,pending,final,ids,rows=self._replay(expected)

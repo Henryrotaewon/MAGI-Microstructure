@@ -77,6 +77,18 @@ class TestBinancePaper(unittest.TestCase):
         self.assertEqual(z["vwap"],D("24999.9"));self.assertEqual(z["remaining"],D(".001"));self.assertTrue(e.liq_pending)
         self.assertTrue(z["requires_review"]);self.assertGreater(z["clearance_fee"],0)
         with self.assertRaises(Blocked):e.executable_usdt(CT,Q,later,later-timedelta(seconds=1))
+    def test_host_actual_quote_priority_thin_then_solvent_close(self):
+        b,e,at,_=opened();later=at+timedelta(seconds=5)
+        # Gap in mark triggers risk, but actual book can be much better.
+        Q=q(later,"28000","28000.1",size=".01",uid="2")
+        x=e.reduce(CT,table(),Q,D(25000),later,later-timedelta(seconds=1),later,"forced",forced=True)
+        self.assertEqual(x["qty"],D(".001"));self.assertEqual(x["remaining"],D(".001"))
+        self.assertEqual(x["cash_credit"],0);self.assertTrue(e.liq_pending)
+        nxt=later+timedelta(seconds=2);Q2=q(nxt,"28000.1","28000.2",uid="3")
+        y=e.reduce(CT,table(),Q2,D(28000),nxt,nxt-timedelta(seconds=1),nxt,"continue same exit",forced=True)
+        self.assertIsNone(e.pos);self.assertFalse(e.liq_pending);self.assertFalse(y["requires_review"])
+        self.assertEqual(x["vwap"],D("28000"));self.assertEqual(y["vwap"],D("28000.1"))
+        self.assertEqual(e.executable_usdt(CT,Q2,nxt,nxt-timedelta(seconds=1)),b.balance("binance","USDT"))
     def test_full_bankrupt_clearance_waived_but_review_blocks_new_risk(self):
         b,e,at,r=opened();later=at+timedelta(seconds=5)
         Q=q(later,"24999.9","25000",size="1",uid="2")

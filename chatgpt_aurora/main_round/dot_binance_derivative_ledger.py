@@ -17,6 +17,7 @@ TAKER=D(".0005")
 WALLET=("binance","USDT")
 MAX_SELF_LEVERAGE=D("3")  # own conservative cap, not exchange cap
 MAX_SELF_NOTIONAL=D("10000")
+HOST_LIQ_POLICY="2027-01-01 15:58:47 KST: actual quote priority; next real quote for residual; separate evidenced insurance settlement"
 
 @dataclass(frozen=True)
 class Tier:
@@ -134,12 +135,17 @@ class IsolatedBTC:
         # that fee is demonstrably bankrupt. Do not charge a fictitious fee.
         # A partial/fee-induced bankruptcy is not settled on an assumed
         # insurance price; preserve the provisional calculation for review.
-        clear_waived=bool(forced and remains==0 and before_clearance<ZERO)
+        clear_waived=bool(forced and remains==0 and before_clearance-self.debt<ZERO)
         clearance=ZERO if clear_waived else quoted_clearance
         total=pnl-standard-extra-clearance
         remaining_margin=p["margin"]-released
         net=released+total;credit=max(ZERO,net)
         deficit=max(ZERO,-net);insurance=ZERO
+        if forced and credit and self.debt:
+            repayment=min(credit,self.debt);self.debt-=repayment;credit-=repayment
+        if forced and remains and credit:
+            # Keep collateral locked through the arena's continued liquidation.
+            remaining_margin+=credit;credit=ZERO
         if deficit:
             require(forced,"ordinary reduction would create isolated deficit")
             absorb=min(deficit,remaining_margin);remaining_margin-=absorb;deficit-=absorb
@@ -156,16 +162,22 @@ class IsolatedBTC:
         # reconciliation. Retain all actual fills, but never certify score
         # or admit new risk while a liquidation result is unconfirmed.
         if forced:
-            self.settlement_review.append(normalize(dict(at=at,quote=q.update_id,filled=qty,remaining=remains,
-                fee_candidate=quoted_clearance,fee_applied=clearance,fee_waived=clear_waived,
-                insurance_deficit_candidate=insurance,debt=self.debt,
-                reason="partial, insurance, or clearing reconciliation pending")))
+            if remains or insurance or self.debt or clear_waived or (before_clearance>=0 and before_clearance<quoted_clearance):
+                self.settlement_review.append(normalize(dict(at=at,quote=q.update_id,filled=qty,remaining=remains,
+                    fee_candidate=quoted_clearance,fee_applied=clearance,fee_waived=clear_waived,
+                    insurance_deficit_candidate=insurance,debt=self.debt,policy=HOST_LIQ_POLICY,
+                    reason="partial, insurance, or clearing reconciliation pending")))
+            else:
+                # Actual quotes fully executed and no unproved insurance
+                # amount remains: no missing settlement to invent.
+                self.settlement_review=[]
         result=dict(kind="liquidation_ioc" if forced else "reduce",qty=qty,remaining=remains,
                     vwap=n/qty,notional=n,pnl=pnl,taker=standard,extra=extra,clearance_fee=clearance,clearance_fee_candidate=quoted_clearance,clearance_waived=clear_waived,
                     released_margin=released,cash_credit=credit,unresolved_deficit=self.debt,
                     insurance_deficit_candidate=insurance,remaining_margin=remaining_margin,
                     risk=r,quote_id=q.update_id,quote_at=q.venue_at,received=q.receipt,signal=signal,at=at,
-                    levels=plan[3],reason=reason,requires_review=bool(forced))
+                    levels=plan[3],reason=reason,requires_review=bool(self.settlement_review))
+        if forced:result["liquidation_policy"]=HOST_LIQ_POLICY
         self.b._record(result["kind"],at,**{k:v for k,v in result.items() if k not in ("at","kind")});return result
     def settle_funding(self,settled,rate,settlement_mark,evidence,at):
         self.b._check_time(at)
