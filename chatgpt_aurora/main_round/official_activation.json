@@ -65,13 +65,13 @@
     }
   ],
   "reconciliation": {
-    "run_id": "53092672686",
-    "remote_commit": "b4296398c9c4f7bb4e42c1e9f9fc584b88e0e2d4",
-    "approved_at": "2027-01-01T14:41:40+09:00",
-    "host_approval": "Host explicitly selected 복구 승인, 즉시 재개 on 2027-01-01 14:41:40 KST; confirmation message Sentinel_b8c68a95aa408191addfce594eb4e224.",
-    "predecessor_success_run_id": "53056018517",
-    "cancelled_no_job_run_id": "53088057470",
-    "journal_head": "95c565712ee6ec22e62ee6cd47ad4e2df7e6e41b7d2069e7937d5e2c64626ee3",
-    "reason": "Failed successor was blocked before pinned checkout and runtime, no artifacts or unpushed state; cancelled scheduled run had zero jobs. Successful predecessor report matches verified remote checkpoint. Resume same PAPER-only approved code, no backdated observations."
+    "run_id": "53160977217",
+    "remote_commit": "bde2bcf278c4b91ae299da9407a265527df379d5",
+    "approved_at": "2027-01-02T04:56:49.703082+09:00",
+    "host_approval": "Host explicitly selected 복구 승인, 즉시 재개 on 2027-01-02 04:56:49 KST; confirmation message Sentinel_7f4e65116c588191868e9b7e06bd23c7.",
+    "predecessor_success_run_id": "53127574885",
+    "cancelled_no_job_run_id": "53158410036",
+    "journal_head": "7fd07cc312d578a2ef7f21d05c6401e632bc347171fca2724329fd5ee087b42f",
+    "reason": "Successful predecessor checkpoint independent exact Git blob, manifest and journal replay; cancelled queued schedule had zero jobs; failed successor stopped at prior-run gate before pinned checkout/runtime with no artifacts or untransmitted evidence. Same approved PAPER scope, no reset, no backdated observations."
   }
 }
