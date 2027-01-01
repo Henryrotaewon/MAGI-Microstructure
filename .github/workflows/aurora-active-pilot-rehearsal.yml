@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
-      - name: Verify official USDT Tron displayed withdrawal status without credentials
+      - name: Verify official USDT Tron displayed withdrawal status without credentials (actual Chrome fallback)
         working-directory: chatgpt_aurora/main_round
         run: |
           python - <<'PY'
@@ -22,7 +22,7 @@ jobs:
           with TemporaryDirectory() as d:
               ref=capture(d)
               v=json.load(open(pathlib.Path(d)/(ref+".json")))
-              print("PUBLIC_ROUTE_RECEIPT",json.dumps({k:v[k] for k in ("url","requested","received","status","raw_sha256","error")},ensure_ascii=False))
+              print("PUBLIC_ROUTE_RECEIPT",json.dumps({k:v[k] for k in ("url","requested","received","status","raw_sha256","error","transport")},ensure_ascii=False))
               result=read(d,ref,datetime.now(timezone.utc))
               print("PUBLIC_ROUTE_ROW",result["row"])
           PY
