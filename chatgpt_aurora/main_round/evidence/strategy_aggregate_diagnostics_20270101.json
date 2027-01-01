@@ -1,0 +1,166 @@
+{
+  "score_eligible": false,
+  "purpose": "Review only; all five preregistered hypotheses failed before this retrospective comparison.",
+  "private_strategy_rules_disclosed": false,
+  "locked_holdout_opened": false,
+  "method": "Six non-overlapping 12-week panels; equal capital per week; sum is sum of weekly returns, not compound; base roundtrip 0.20% excluding modeled slippage proxy plus actual funding; stress twice trade fees. 5000 exposure-matched nonoverlapping random timing draws per panel; ex-post conditioning not a valid inferential p-value. Weekly block-bootstrap CI descriptive only, paired market weeks not independent.",
+  "audit_hash": "4b4eae78470da112a03a801c0fc44d4f70defda1ed34d068182259961b6adea5",
+  "panels": {
+    "A": {
+      "start": "2026-10-09T00:00:00+00:00",
+      "last_week": "2026-12-25T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -1.7293860997628037,
+      "weekly_sem_pct": 0.7011784871539695,
+      "descriptive_block2_ci95_pct": [
+        -3.1215964828985068,
+        -0.3240235627343659
+      ],
+      "worst_week_pct": -5.653551629213044,
+      "leave_one_week_out_mean_range_pct": [
+        -2.1326193642427347,
+        -1.3726437789036912
+      ],
+      "sum_weekly_returns_pct": -20.752633197153646,
+      "trades": 48,
+      "positive_weeks": 4,
+      "stress2x_sum_pct": -29.43097211503742,
+      "btc_1x_perp_sum_pct": -48.253642305253734,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 0.14,
+      "initial_gate_pass": false
+    },
+    "B": {
+      "start": "2026-07-17T00:00:00+00:00",
+      "last_week": "2026-10-02T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -2.3717752627818336,
+      "weekly_sem_pct": 0.7402140207984595,
+      "descriptive_block2_ci95_pct": [
+        -3.893520152386948,
+        -1.0256226952499454
+      ],
+      "worst_week_pct": -7.891644656227117,
+      "leave_one_week_out_mean_range_pct": [
+        -2.6824741687195206,
+        -1.8699689542868076
+      ],
+      "sum_weekly_returns_pct": -28.461303153382,
+      "trades": 63,
+      "positive_weeks": 2,
+      "stress2x_sum_pct": -46.187257664659015,
+      "btc_1x_perp_sum_pct": 22.37868657437666,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 59.4,
+      "initial_gate_pass": false
+    },
+    "C": {
+      "start": "2026-04-24T00:00:00+00:00",
+      "last_week": "2026-07-10T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -0.4911763071615374,
+      "weekly_sem_pct": 0.4739544145413153,
+      "descriptive_block2_ci95_pct": [
+        -1.3647026618583151,
+        0.6237882947358856
+      ],
+      "worst_week_pct": -2.4154121456975663,
+      "leave_one_week_out_mean_range_pct": [
+        -0.898947086678962,
+        -0.31624577638553475
+      ],
+      "sum_weekly_returns_pct": -5.8941156859384485,
+      "trades": 27,
+      "positive_weeks": 2,
+      "stress2x_sum_pct": -8.18925593593845,
+      "btc_1x_perp_sum_pct": -20.508287241213317,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 0.02,
+      "initial_gate_pass": false
+    },
+    "D": {
+      "start": "2026-01-16T00:00:00+00:00",
+      "last_week": "2026-04-03T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -0.12627443769039223,
+      "weekly_sem_pct": 0.10899858344784596,
+      "descriptive_block2_ci95_pct": [
+        -0.3447094554027256,
+        0.0
+      ],
+      "worst_week_pct": -1.310610106274,
+      "leave_one_week_out_mean_range_pct": [
+        -0.13775393202588243,
+        -0.018607558728246053
+      ],
+      "sum_weekly_returns_pct": -1.5152932522847067,
+      "trades": 3,
+      "positive_weeks": 0,
+      "stress2x_sum_pct": -1.7968836422847068,
+      "btc_1x_perp_sum_pct": -24.920058468804026,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 8.5,
+      "initial_gate_pass": false
+    },
+    "E1": {
+      "start": "2025-07-18T00:00:00+00:00",
+      "last_week": "2025-10-03T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -1.4312148281773311,
+      "weekly_sem_pct": 0.5738606392039506,
+      "descriptive_block2_ci95_pct": [
+        -2.390726149912827,
+        -0.3156885285973547
+      ],
+      "worst_week_pct": -4.3301054048864,
+      "leave_one_week_out_mean_range_pct": [
+        -1.729683823011634,
+        -1.1676793212037795
+      ],
+      "sum_weekly_returns_pct": -17.174577938127975,
+      "trades": 29,
+      "positive_weeks": 3,
+      "stress2x_sum_pct": -25.146598789155505,
+      "btc_1x_perp_sum_pct": -0.2663585716054311,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 18.32,
+      "initial_gate_pass": false
+    },
+    "E2": {
+      "start": "2025-10-17T00:00:00+00:00",
+      "last_week": "2026-01-02T00:00:00+00:00",
+      "original_source_sha_verified": true,
+      "exact_base_and_stress_replay": true,
+      "weekly_mean_pct": -0.2146130944943052,
+      "weekly_sem_pct": 0.5317786458960753,
+      "descriptive_block2_ci95_pct": [
+        -1.2041531125964713,
+        0.7019774442316848
+      ],
+      "worst_week_pct": -3.5825441294228066,
+      "leave_one_week_out_mean_range_pct": [
+        -0.4984910545359148,
+        0.09156245413555855
+      ],
+      "sum_weekly_returns_pct": -2.5753571339316625,
+      "trades": 31,
+      "positive_weeks": 5,
+      "stress2x_sum_pct": -9.032828348756663,
+      "btc_1x_perp_sum_pct": -18.51076370268491,
+      "cash_sum_pct": 0,
+      "matched_random_draws": 5000,
+      "descriptive_actual_percentile": 76.72,
+      "initial_gate_pass": false
+    }
+  }
+}

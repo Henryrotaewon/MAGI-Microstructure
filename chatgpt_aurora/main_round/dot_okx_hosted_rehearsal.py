@@ -65,9 +65,12 @@ def mark_ready(r,sup,seconds=45):
             return
         try:sup.slot_step()
         except Blocked as e:report(slot_blocked=str(e))
-        try:sup.fx_step()
-        except Blocked as e:report(fx_blocked=str(e))
-        time.sleep(.2)
+        # When a fresh after-fill observation is still due, prioritize it
+        # rather than wait for any existing FX requests.
+        if not r.status(now())["obligations"]:
+            try:sup.fx_step()
+            except Blocked as e:report(fx_blocked=str(e))
+        time.sleep(.15)
     st=r.status(now());require(not st["due"] and not st["obligations"] and not st["state"]["pending_fx"],"scheduled/fill evaluation or FX outstanding")
 def route():
     return json.loads((ROOT/"evidence/binance_host_route_20270101.json").read_text())
@@ -88,10 +91,20 @@ def attach(source,p,co,branch):
     try:
         public_probe(r);mark_ready(r,sup)
         require(relay.verify(),"remote baseline missing")
-        sig=now();q=capture_public(r.archive,"upbit","book",FX_MARKET)
-        submit(r,"hosted-buy","portfolio_buy_usdt",dict(signal=sig,book=q,qty="100"))
-        # Immediate after-fill evaluation before additional operation; no backdate.
-        sup.slot_step();mark_ready(r,sup)
+        # Upbit KRW-USDT sometimes returns an old book. Obtain genuinely new
+        # signal and quote on every attempt, keep 5s unchanged, never replay
+        # a stale book. Stop if actual transfer venue refuses access.
+        bought=False
+        for a in range(8):
+            h=r.replay()["head"];sig=now();q=capture_public(r.archive,"upbit","book",FX_MARKET);c=r.archive.read(q)
+            require(c.status not in (403,451),"Upbit access denied; stop")
+            try:
+                x,h=r.submit("hosted-buy","portfolio_buy_usdt",dict(signal=sig,book=q,qty="100"),now(),expected=h)
+                report(command="portfolio_buy_usdt",head=h);bought=True;break
+            except Blocked as e:report(upbit_freshness_rejected=str(e),attempt=a)
+            time.sleep(.3)
+        require(bought,"no valid new Upbit book, no collateral allocation")
+        mark_ready(r,sup)
         submit(r,"hosted-transfer","portfolio_transfer",route())
         pub=relay.publish();report(stage="first_writer_committed",checkpoint=pub,report=r.report())
     except Exception as e:
