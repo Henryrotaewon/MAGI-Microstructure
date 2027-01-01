@@ -43,6 +43,7 @@
       "2027-01-01T18:00::HOURLY",
       "2027-01-01T19:00::HOURLY",
       "2027-01-01T20:00::HOURLY",
+      "2027-01-01T21:00::HOURLY",
       "POST_FILL::fill_14",
       "POST_FILL::fill_16",
       "POST_FILL::fill_18"
@@ -73,14 +74,14 @@
     },
     "post_fill_seq": 18,
     "fx_errors": [],
-    "last_run_kst": "2027-01-01T20:55:00.482485+09:00"
+    "last_run_kst": "2027-01-01T21:00:05.972955+09:00"
   },
-  "mdd_pct": "0.31089694311490800",
-  "mdd_snapshot_count": 15,
+  "mdd_pct": "0.42990621304058400",
+  "mdd_snapshot_count": 16,
   "hash_chain_check": {
     "ok": true,
-    "count": 19,
-    "head_hash": "be013d21af6321c3798cb41acd6afafc67b5c140deacb2fffd5991c1c3715fc1"
+    "count": 20,
+    "head_hash": "7f32b8c515bd89fd598cce06e15538c92809fb681d2b0aa541826c22433e8d16"
   },
   "balance_event_check": {
     "ok": true,
@@ -640,6 +641,37 @@
       "fx_candle_start_ts": "1798802760",
       "fx_candle_end_ts": "1798802820",
       "hash": "be013d21af6321c3798cb41acd6afafc67b5c140deacb2fffd5991c1c3715fc1"
+    },
+    {
+      "seq": 20,
+      "prev_hash": "be013d21af6321c3798cb41acd6afafc67b5c140deacb2fffd5991c1c3715fc1",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798804800.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798804740",
+        "candle_end_ts": "1798804800",
+        "close_krw_per_usdt": "1350.0",
+        "received_ts": "1798804806.633741",
+        "raw_ref": "upbit:KRW-USDT:1m:1798804740:sha256:667cbfb4251d",
+        "outage_evidence": null
+      },
+      "nav_krw": "4978504.68934797080000",
+      "nav_krw_rounded": "4978505",
+      "peak_krw": "5000000",
+      "drawdown_pct": "0.42990621304058400",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "2027-01-01T21:00::HOURLY",
+      "nav_krw_component": "4978504.68934797080000",
+      "nav_usdt_component": "0",
+      "fx_candle_start_ts": "1798804740",
+      "fx_candle_end_ts": "1798804800",
+      "hash": "7f32b8c515bd89fd598cce06e15538c92809fb681d2b0aa541826c22433e8d16"
     }
   ]
 }
