@@ -1595,6 +1595,97 @@ def _maybe_auto_fund_futures_sleeve(
         meta["futures_funding_initiated"] = True
         return None
     available_krw = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+    rebalance_trimmed: list[dict[str, Any]] = []
+    if available_krw < target_krw and (meta.get("positions") or {}):
+        positions_map: dict[str, dict[str, Any]] = meta["positions"]
+        held_syms = [
+            s for s in list(positions_map.keys())
+            if ledger.balances.get("upbit_krw", {}).get(s.split("-")[1], Decimal("0")) > Decimal("0")
+        ]
+        if held_syms:
+            bid_list_rb, _att_rb, _err_rb = _fetch_batch_quotes_with_retry(
+                held_syms,
+                "sell",
+                orderbook_fetcher=orderbook_fetcher,
+            )
+            bid_map_rb = {q.symbol: q for q in bid_list_rb}
+            # Trim weakest spot positions first (lowest return vs entry_price)
+            ranked_held: list[tuple[Decimal, str, QuoteRecord]] = []
+            for sym in held_syms:
+                q_rb = bid_map_rb.get(sym)
+                if q_rb is None or q_rb.price <= Decimal("0"):
+                    continue
+                entry_px = Decimal(str(positions_map[sym].get("entry_price", "0")))
+                ret_vs_entry = (q_rb.price / entry_px - Decimal("1")) if entry_px > Decimal("0") else Decimal("0")
+                ranked_held.append((ret_vs_entry, sym, q_rb))
+            ranked_held.sort(key=lambda x: x[0])
+
+            for ret_vs_entry, sym, sell_q in ranked_held:
+                available_krw = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+                if available_krw >= target_krw:
+                    break
+                base = sym.split("-")[1]
+                held_qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
+                if held_qty <= Decimal("0"):
+                    continue
+                dec_ts_rb = max(now_ts, sell_q.received_ts)
+                levels = _orderbook_levels_for_quote(sell_q)
+                rem_qty = held_qty
+                sold_qty = Decimal("0")
+                last_fill_rb: dict[str, Any] | None = None
+                for lvl_idx, (lvl_price, lvl_qty) in enumerate(levels):
+                    if rem_qty <= Decimal("0"):
+                        break
+                    if lvl_price <= Decimal("0") or lvl_qty <= Decimal("0"):
+                        continue
+                    cap_qty = floor_to_step(lvl_qty * MAX_ORDERBOOK_LEVEL_USAGE, QTY_STEP)
+                    slice_qty = min(rem_qty, cap_qty)
+                    if slice_qty <= Decimal("0"):
+                        continue
+                    slice_q = sell_q if lvl_idx == 0 else QuoteRecord(
+                        exchange=sell_q.exchange,
+                        symbol=sell_q.symbol,
+                        book_version=f"{sell_q.book_version}-L{lvl_idx}",
+                        side=sell_q.side,
+                        price=lvl_price,
+                        available_qty=lvl_qty,
+                        exchange_ts=sell_q.exchange_ts,
+                        received_ts=sell_q.received_ts,
+                    )
+                    try:
+                        last_fill_rb = ledger.execute_spot_trade(
+                            quote=slice_q,
+                            qty=slice_qty,
+                            signal_ts=now_ts,
+                            decision_ts=dec_ts_rb,
+                            base_asset=base,
+                            is_exit=True,
+                        )
+                        sold_qty += slice_qty
+                        rem_qty -= slice_qty
+                    except ValueError:
+                        break
+                if sold_qty > Decimal("0"):
+                    left_qty = ledger.balances.get("upbit_krw", {}).get(base, Decimal("0"))
+                    if left_qty <= Decimal("0"):
+                        positions_map.pop(sym, None)
+                    else:
+                        positions_map[sym]["qty"] = str(left_qty)
+                    rebalance_trimmed.append({
+                        "symbol": sym,
+                        "sold_qty": str(sold_qty),
+                        "ret_vs_entry": str(ret_vs_entry),
+                        "reason": "AUTO_REBALANCE_FOR_FUTURES_MARGIN",
+                        "fill_seq": int(last_fill_rb["seq"]) if last_fill_rb else None,
+                    })
+            if rebalance_trimmed:
+                meta["futures_rebalance_info"] = {
+                    "at_kst": now_kst.isoformat(),
+                    "target_krw": str(target_krw),
+                    "trimmed": rebalance_trimmed,
+                }
+                available_krw = ledger.balances.get("upbit_krw", {}).get("KRW", Decimal("0"))
+
     fund_krw = min(target_krw, available_krw)
     if fund_krw < MIN_AUTO_FUND_KRW:
         return None
