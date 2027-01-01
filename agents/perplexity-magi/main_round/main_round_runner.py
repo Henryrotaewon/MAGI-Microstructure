@@ -25,7 +25,14 @@ from typing import Any, Callable
 
 import strategy as magi_strategy
 
-from .ledger import AppendOnlyLedger, QuoteRecord, compute_ranking_mdd, validate_quote
+from .ledger import (
+    AppendOnlyLedger,
+    FxCandleRecord,
+    QuoteRecord,
+    compute_ranking_mdd,
+    resolve_valuation_fx,
+    validate_quote,
+)
 from .futures_adapter import (
     close_isolated_perp_position,
     fetch_okx_perp_bundle,
@@ -383,6 +390,30 @@ def _annotate_late_snapshot(
     _ = (ev, late_capture, delay_seconds, scheduled_kst)
 
 
+def _pick_completed_fx_rate(
+    candidates: list[FxCandleRecord],
+    *,
+    ref_ts: Decimal,
+    now_ts: Decimal,
+) -> Decimal | None:
+    """Pick the FX rate strictly from completed candles matching valuation FX rules.
+
+    Never picks an in-progress candle (`candle_end_ts > now_ts`) even when Upbit returns
+    newest-first. Prefers `resolve_valuation_fx`'s chosen candle when settled; otherwise
+    falls back to the most recent completed candle (`candle_end_ts <= now_ts`).
+    """
+    if not candidates:
+        return None
+    res = resolve_valuation_fx(candidates, ref_ts=ref_ts, now_ts=now_ts)
+    if res.get("status") == "SETTLED" and res.get("chosen_candle") is not None:
+        return res["chosen_candle"].close_krw_per_usdt
+    completed = [c for c in candidates if c.candle_end_ts <= now_ts]
+    if not completed:
+        return None
+    completed.sort(key=lambda c: c.candle_end_ts, reverse=True)
+    return completed[0].close_krw_per_usdt
+
+
 def _record_valuation_slot(
     ledger: AppendOnlyLedger,
     meta: dict[str, Any],
@@ -396,8 +427,15 @@ def _record_valuation_slot(
     late_capture: bool = False,
     delay_seconds: int = 0,
     scheduled_kst: str | None = None,
+    nav_krw_component: Decimal | None = None,
+    nav_usdt_component: Decimal | None = None,
 ) -> dict[str, Any]:
-    """Record a valuation slot; if FX fetch fails or is pending, record PROVISIONAL for retry."""
+    """Record a valuation slot; if FX fetch fails or is pending, record PROVISIONAL for retry.
+
+    When `nav_krw_component` and `nav_usdt_component` are supplied, NAV is recomputed from
+    the exact candle close rate selected by `resolve_valuation_fx` both on initial record
+    and when a PROVISIONAL slot later settles with a different candle.
+    """
     fx_error: str | None = None
     try:
         fx_candles, outage = fx_fetcher(ref_ts)
@@ -416,13 +454,31 @@ def _record_valuation_slot(
     if fx_candles:
         now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
 
+    has_components = nav_krw_component is not None and nav_usdt_component is not None
+    extra_meta: dict[str, Any] = {}
+    if has_components:
+        extra_meta["nav_krw_component"] = str(nav_krw_component)
+        extra_meta["nav_usdt_component"] = str(nav_usdt_component)
+        completed_fx = _pick_completed_fx_rate(fx_candles, ref_ts=ref_ts, now_ts=now_ts)
+        provisional_nav = (
+            nav_krw_component + nav_usdt_component * completed_fx
+            if completed_fx is not None
+            else nav_krw
+        )
+        nav_fn = lambda fx: nav_krw_component + nav_usdt_component * fx
+    else:
+        provisional_nav = nav_krw
+        nav_fn = lambda _fx: nav_krw
+
     ev = ledger.record_valuation_fx_event(
         kind=kind,
         ref_ts=ref_ts,
         now_ts=now_ts,
         candidates=fx_candles,
-        nav_krw_fn=lambda _fx: nav_krw,
-        existing_nav_krw=nav_krw,
+        nav_krw_fn=nav_fn,
+        existing_nav_krw=provisional_nav,
+        slot_key=slot_key,
+        extra_meta=extra_meta or None,
     )
     recorded_slots = set(meta.get("recorded_slots", []))
     pending_slots: list[dict[str, Any]] = meta.get("pending_fx_slots", [])
@@ -447,15 +503,19 @@ def _record_valuation_slot(
     else:
         # Keep PROVISIONAL slot pending so the next run retries settlement
         if not any(p["slot_key"] == slot_key for p in pending_slots):
-            pending_slots.append({
+            pending_entry: dict[str, Any] = {
                 "slot_key": slot_key,
                 "kind": kind,
                 "ref_ts": str(ref_ts),
-                "nav_krw": str(nav_krw),
+                "nav_krw": str(provisional_nav),
                 "late_capture": late_capture,
                 "delay_seconds": delay_seconds,
                 "scheduled_kst": scheduled_kst,
-            })
+            }
+            if has_components:
+                pending_entry["nav_krw_component"] = str(nav_krw_component)
+                pending_entry["nav_usdt_component"] = str(nav_usdt_component)
+            pending_slots.append(pending_entry)
             meta["pending_fx_slots"] = pending_slots
 
     return {
@@ -487,6 +547,16 @@ def _settle_pending_fx_slots(
     for slot in pending_before:
         ref_ts = Decimal(slot["ref_ts"])
         nav_krw = Decimal(slot["nav_krw"])
+        krw_comp = (
+            Decimal(slot["nav_krw_component"])
+            if slot.get("nav_krw_component") is not None
+            else None
+        )
+        usdt_comp = (
+            Decimal(slot["nav_usdt_component"])
+            if slot.get("nav_usdt_component") is not None
+            else None
+        )
         try:
             fx_candles, outage = fx_fetcher(ref_ts)
         except Exception as exc:
@@ -513,13 +583,31 @@ def _settle_pending_fx_slots(
 
         if fx_candles:
             now_ts = max([now_ts] + [c.received_ts for c in fx_candles])
+
+        extra_meta: dict[str, Any] = {}
+        if krw_comp is not None and usdt_comp is not None:
+            extra_meta["nav_krw_component"] = str(krw_comp)
+            extra_meta["nav_usdt_component"] = str(usdt_comp)
+            completed_fx = _pick_completed_fx_rate(fx_candles, ref_ts=ref_ts, now_ts=now_ts)
+            provisional_nav = (
+                krw_comp + usdt_comp * completed_fx
+                if completed_fx is not None
+                else nav_krw
+            )
+            nav_fn = lambda fx: krw_comp + usdt_comp * fx
+        else:
+            provisional_nav = nav_krw
+            nav_fn = lambda _fx: nav_krw
+
         ev = ledger.record_valuation_fx_event(
             kind=slot["kind"],
             ref_ts=ref_ts,
             now_ts=now_ts,
             candidates=fx_candles,
-            nav_krw_fn=lambda _fx: nav_krw,
-            existing_nav_krw=nav_krw,
+            nav_krw_fn=nav_fn,
+            existing_nav_krw=provisional_nav,
+            slot_key=slot["slot_key"],
+            extra_meta=extra_meta or None,
         )
         status = ev.get("fx_status")
         results.append({
@@ -828,13 +916,16 @@ def _execute_strategy_cycle(
             spot_nav_after, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
             missing_perp_after: list[str] = []
             nav_after: Decimal | None = None
+            krw_comp_after: Decimal | None = None
+            usdt_comp_after: Decimal = Decimal("0")
             if spot_nav_after is not None:
-                nav_after, missing_perp_after, _ = _run_unified_nav_check(
+                nav_after, krw_comp_after, usdt_comp_after, missing_perp_after, _ = _run_unified_nav_components(
                     spot_nav_after,
                     ledger,
                     meta,
                     fx_fetcher=fx_fetcher,
                     now_ts=dec_ts,
+                    ref_ts=dec_ts,
                     bundle_fetcher=bundle_fetcher,
                 )
             fill_seq = int(fill["seq"])
@@ -843,14 +934,18 @@ def _execute_strategy_cycle(
             pending_pf: list[dict[str, Any]] = meta.setdefault("pending_post_fills", [])
             if nav_after is not None:
                 if not any(p.get("slot_key") == slot_key for p in pending_pf):
-                    pending_pf.append({
+                    pf_entry: dict[str, Any] = {
                         "fill_seq": fill_seq,
                         "slot_key": slot_key,
                         "ref_ts": str(dec_ts),
                         "nav_krw": str(nav_after),
                         "symbol": sym,
                         "side": "sell",
-                    })
+                    }
+                    if krw_comp_after is not None:
+                        pf_entry["nav_krw_component"] = str(krw_comp_after)
+                        pf_entry["nav_usdt_component"] = str(usdt_comp_after)
+                    pending_pf.append(pf_entry)
             else:
                 reason_parts: list[str] = []
                 if missing_held:
@@ -1085,13 +1180,16 @@ def _execute_strategy_cycle(
         spot_nav_after, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
         missing_perp_after: list[str] = []
         nav_after: Decimal | None = None
+        krw_comp_after: Decimal | None = None
+        usdt_comp_after: Decimal = Decimal("0")
         if spot_nav_after is not None:
-            nav_after, missing_perp_after, _ = _run_unified_nav_check(
+            nav_after, krw_comp_after, usdt_comp_after, missing_perp_after, _ = _run_unified_nav_components(
                 spot_nav_after,
                 ledger,
                 meta,
                 fx_fetcher=fx_fetcher,
                 now_ts=dec_ts,
+                ref_ts=dec_ts,
                 bundle_fetcher=bundle_fetcher,
             )
         fill_seq = int(fill["seq"])
@@ -1100,14 +1198,18 @@ def _execute_strategy_cycle(
         pending_pf: list[dict[str, Any]] = meta.setdefault("pending_post_fills", [])
         if nav_after is not None:
             if not any(p.get("slot_key") == slot_key for p in pending_pf):
-                pending_pf.append({
+                pf_entry = {
                     "fill_seq": fill_seq,
                     "slot_key": slot_key,
                     "ref_ts": str(dec_ts),
                     "nav_krw": str(nav_after),
                     "symbol": sym,
                     "side": "buy",
-                })
+                }
+                if krw_comp_after is not None:
+                    pf_entry["nav_krw_component"] = str(krw_comp_after)
+                    pf_entry["nav_usdt_component"] = str(usdt_comp_after)
+                pending_pf.append(pf_entry)
         else:
             reason_parts = []
             if missing_held:
@@ -1202,18 +1304,37 @@ def _recover_pending_post_fills(
     pending = list(meta.get("pending_post_fills", []))
     if not pending:
         return []
-    existing_pf_refs = {
+    existing_pf_slots = {
+        str(ev.get("slot_key"))
+        for ev in ledger.events
+        if ev.get("type") == "SNAPSHOT" and ev.get("kind") == "POST_FILL" and ev.get("slot_key")
+    }
+    existing_pf_legacy_refs = {
         str(ev.get("ref_ts"))
         for ev in ledger.events
-        if ev.get("type") == "SNAPSHOT" and ev.get("kind") == "POST_FILL"
+        if ev.get("type") == "SNAPSHOT" and ev.get("kind") == "POST_FILL" and not ev.get("slot_key")
     }
     recovered: list[dict[str, Any]] = []
     remaining: list[dict[str, Any]] = []
     for item in pending:
         slot_key = item["slot_key"]
         ref_str = str(item["ref_ts"])
-        if ref_str in existing_pf_refs or slot_key in set(meta.get("recorded_slots", [])):
+        if (
+            slot_key in existing_pf_slots
+            or slot_key in set(meta.get("recorded_slots", []))
+            or (not item.get("slot_key") and ref_str in existing_pf_legacy_refs)
+        ):
             continue
+        krw_comp = (
+            Decimal(str(item["nav_krw_component"]))
+            if item.get("nav_krw_component") is not None
+            else None
+        )
+        usdt_comp = (
+            Decimal(str(item["nav_usdt_component"]))
+            if item.get("nav_usdt_component") is not None
+            else None
+        )
         res = _record_valuation_slot(
             ledger,
             meta,
@@ -1223,9 +1344,11 @@ def _recover_pending_post_fills(
             now_ts=now_ts,
             nav_krw=Decimal(str(item["nav_krw"])),
             fx_fetcher=fx_fetcher,
+            nav_krw_component=krw_comp,
+            nav_usdt_component=usdt_comp,
         )
         recovered.append(res)
-        existing_pf_refs.add(ref_str)
+        existing_pf_slots.add(slot_key)
     meta["pending_post_fills"] = remaining
     _save_state(state_path, ledger, meta)
     return recovered
@@ -1334,6 +1457,36 @@ def _compute_in_transit_usdt(ledger: AppendOnlyLedger) -> Decimal:
     return total
 
 
+def _compute_nav_components_krw_usdt(
+    spot_nav_krw: Decimal | None,
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    perp_close_quotes: dict[str, Any] | None = None,
+) -> tuple[Decimal | None, Decimal, list[str]]:
+    """Return `(krw_component, usdt_component, missing)` separating KRW and USDT exposure.
+
+    - `krw_component`: Upbit KRW cash + liquidation value of held spot coins.
+    - `usdt_component`: in-transit locked USDT (counted once) + futures liquidation equity in USDT.
+    """
+    if spot_nav_krw is None:
+        return None, Decimal("0"), ["spot_nav_missing"]
+    in_transit = _compute_in_transit_usdt(ledger)
+    raw_fs = meta.get("futures_sleeve") or {}
+    state = FuturesSleeveState.from_dict(raw_fs)
+    has_perp_value = (
+        in_transit > Decimal("0")
+        or state.cash_usdt > Decimal("0")
+        or bool(state.positions)
+    )
+    if not has_perp_value:
+        return spot_nav_krw, Decimal("0"), []
+    eq_usdt, missing = state.try_compute_equity_usdt(perp_close_quotes or {})
+    if eq_usdt is None:
+        return None, Decimal("0"), missing
+    return spot_nav_krw, in_transit + eq_usdt, []
+
+
 def _try_compute_combined_nav_krw(
     spot_nav_krw: Decimal | None,
     ledger: AppendOnlyLedger,
@@ -1346,24 +1499,19 @@ def _try_compute_combined_nav_krw(
 
     NEVER substitutes entry_price if any held perp position lacks a live closing quote/depth.
     """
-    if spot_nav_krw is None:
-        return None, ["spot_nav_missing"]
-    in_transit = _compute_in_transit_usdt(ledger)
-    raw_fs = meta.get("futures_sleeve") or {}
-    state = FuturesSleeveState.from_dict(raw_fs)
-    has_perp_value = (
-        in_transit > Decimal("0")
-        or state.cash_usdt > Decimal("0")
-        or bool(state.positions)
+    krw_comp, usdt_comp, missing = _compute_nav_components_krw_usdt(
+        spot_nav_krw,
+        ledger,
+        meta,
+        perp_close_quotes=perp_close_quotes,
     )
-    if not has_perp_value:
-        return spot_nav_krw, []
+    if krw_comp is None:
+        return None, missing
+    if usdt_comp == Decimal("0"):
+        return krw_comp, []
     if fx_rate_krw_per_usdt is None or fx_rate_krw_per_usdt <= Decimal("0"):
         return None, ["missing_fx_rate_for_perp_nav"]
-    eq_usdt, missing = state.try_compute_equity_usdt(perp_close_quotes or {})
-    if eq_usdt is None:
-        return None, missing
-    return spot_nav_krw + (in_transit + eq_usdt) * fx_rate_krw_per_usdt, []
+    return krw_comp + usdt_comp * fx_rate_krw_per_usdt, []
 
 
 # Strategy default initial futures sleeve funding (35% of 5,000,000 KRW = 1,750,000 KRW;
@@ -1380,6 +1528,7 @@ def _maybe_auto_fund_futures_sleeve(
     now_kst: datetime,
     now_ts: Decimal,
     orderbook_fetcher: OrderbookFetcher,
+    fx_fetcher: FxFetcher | None = None,
     round_spec=ACTIVE_ROUND,
     state_path: Path | None = None,
     trade_exchange: str = DEFAULT_PERP_TRADE_EXCHANGE,
@@ -1454,6 +1603,70 @@ def _maybe_auto_fund_futures_sleeve(
             "net_usdt": result.get("net_usdt"),
             "available_at_ts": result.get("available_at_ts"),
         }
+        # Record unified POST_FILL SNAPSHOT right after the KRW-USDT margin buy TRADE
+        # (in-transit USDT is counted exactly once via `_compute_in_transit_usdt`).
+        if fx_fetcher is not None:
+            trade_evs = [e for e in ledger.events if e.get("type") == "TRADE"]
+            trade_seq = int(trade_evs[-1]["seq"]) if trade_evs else None
+            if trade_seq is not None:
+                slot_key = f"POST_FILL::fill_{trade_seq}"
+                try:
+                    bid_list, _attempts, ob_err = _fetch_batch_quotes_with_retry(
+                        list(ENABLED_SPOT_SYMBOLS),
+                        "sell",
+                        orderbook_fetcher=orderbook_fetcher,
+                    )
+                    if not bid_list:
+                        raise RuntimeError(ob_err or "missing_spot_bid_quotes_after_auto_fund")
+                    bid_map = {q.symbol: q for q in bid_list}
+                    spot_nav, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
+                    if spot_nav is None:
+                        raise RuntimeError(
+                            f"spot_nav_unavailable_after_auto_fund:missing={missing_held},thin={thin_held}"
+                        )
+                    nav_after, krw_comp, usdt_comp, missing_perp, _fx_val = _run_unified_nav_components(
+                        spot_nav,
+                        ledger,
+                        meta,
+                        fx_fetcher=fx_fetcher,
+                        now_ts=dec_ts,
+                        ref_ts=dec_ts,
+                    )
+                    if nav_after is not None and krw_comp is not None:
+                        _record_valuation_slot(
+                            ledger,
+                            meta,
+                            kind="POST_FILL",
+                            slot_key=slot_key,
+                            ref_ts=dec_ts,
+                            now_ts=dec_ts,
+                            nav_krw=nav_after,
+                            fx_fetcher=fx_fetcher,
+                            late_capture=False,
+                            delay_seconds=0,
+                            scheduled_kst=now_kst.isoformat(),
+                            nav_krw_component=krw_comp,
+                            nav_usdt_component=usdt_comp,
+                        )
+                    else:
+                        ledger.record_missed_snapshot(
+                            kind="POST_FILL",
+                            slot_key=slot_key,
+                            scheduled_kst=now_kst.isoformat(),
+                            ref_ts=dec_ts,
+                            detected_at_ts=dec_ts,
+                            delay_seconds=0,
+                            reason=f"unified_nav_unavailable_after_auto_fund:{missing_perp}",
+                        )
+                        meta["missed_slots"] = sorted(set(meta.get("missed_slots", [])) | {slot_key})
+                except Exception as pf_exc:
+                    meta.setdefault("futures_errors", []).append({
+                        "at_kst": now_kst.isoformat(),
+                        "inst_id": "KRW-USDT",
+                        "stage": "auto_fund_post_fill",
+                        "error": f"{type(pf_exc).__name__}: {pf_exc}",
+                    })
+                    meta["futures_errors"] = meta["futures_errors"][-50:]
         if state_path is not None:
             _save_state(state_path, ledger, meta)
         return result
@@ -1543,6 +1756,8 @@ def _run_futures_sleeve_cycle(
         bid_map = {q.symbol: q for q in bid_list}
         spot_nav, missing_held, thin_held = _try_compute_spot_nav_from_quotes(ledger, bid_map)
         nav_after: Decimal | None = None
+        krw_comp: Decimal | None = None
+        usdt_comp: Decimal = Decimal("0")
         missing_perp: list[str] = []
         if spot_nav is not None:
             close_quotes = {
@@ -1550,15 +1765,23 @@ def _run_futures_sleeve_cycle(
                 for iid, sp in state.positions.items()
                 if iid in bundles
             }
-            fx_rate = fx_rate_krw_per_usdt or _resolve_live_fx_rate(fx_fetcher, now_ts=ref_ts)
-            nav_after, missing_perp = _try_compute_combined_nav_krw(
+            krw_comp, usdt_comp, missing_perp = _compute_nav_components_krw_usdt(
                 spot_nav,
                 ledger,
                 meta,
-                fx_rate_krw_per_usdt=fx_rate,
                 perp_close_quotes=close_quotes,
             )
-        if nav_after is not None:
+            if krw_comp is not None:
+                fx_rate = _resolve_live_fx_rate(fx_fetcher, now_ts=ref_ts, ref_ts=ref_ts)
+                if fx_rate is None:
+                    fx_rate = fx_rate_krw_per_usdt
+                if usdt_comp == Decimal("0"):
+                    nav_after = krw_comp
+                elif fx_rate is not None and fx_rate > Decimal("0"):
+                    nav_after = krw_comp + usdt_comp * fx_rate
+                else:
+                    missing_perp = ["missing_fx_rate_for_perp_nav"]
+        if nav_after is not None and krw_comp is not None:
             _record_valuation_slot(
                 ledger,
                 meta,
@@ -1571,6 +1794,8 @@ def _run_futures_sleeve_cycle(
                 late_capture=False,
                 delay_seconds=0,
                 scheduled_kst=now_kst.isoformat(),
+                nav_krw_component=krw_comp,
+                nav_usdt_component=usdt_comp,
             )
         else:
             reason_parts: list[str] = []
@@ -1811,26 +2036,30 @@ def _resolve_live_fx_rate(
     fx_fetcher: FxFetcher,
     *,
     now_ts: Decimal,
+    ref_ts: Decimal | None = None,
 ) -> Decimal | None:
+    """Resolve live FX rate strictly from completed candles (never an in-progress candle)."""
     try:
-        candidates, _err = fx_fetcher(now_ts)
-        if candidates:
-            return candidates[0].close_krw_per_usdt
+        target_ref = ref_ts if ref_ts is not None else now_ts
+        candidates, _err = fx_fetcher(target_ref)
+        return _pick_completed_fx_rate(candidates, ref_ts=target_ref, now_ts=now_ts)
     except Exception:
         pass
     return None
 
 
-def _run_unified_nav_check(
+def _run_unified_nav_components(
     spot_nav_krw: Decimal | None,
     ledger: AppendOnlyLedger,
     meta: dict[str, Any],
     *,
     fx_fetcher: FxFetcher,
     now_ts: Decimal,
+    ref_ts: Decimal | None = None,
     perp_bundles: dict[str, dict[str, Any]] | None = None,
     bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
-) -> tuple[Decimal | None, list[str], Decimal | None]:
+) -> tuple[Decimal | None, Decimal | None, Decimal, list[str], Decimal | None]:
+    """Return `(combined_nav_krw, krw_component, usdt_component, missing, fx_rate)`."""
     in_transit = _compute_in_transit_usdt(ledger)
     raw_fs = meta.get("futures_sleeve") or {}
     state = FuturesSleeveState.from_dict(raw_fs)
@@ -1840,9 +2069,9 @@ def _run_unified_nav_check(
         or bool(state.positions)
     )
     if not has_perp_value:
-        return spot_nav_krw, [], None
+        return spot_nav_krw, spot_nav_krw, Decimal("0"), [], None
 
-    fx_rate = _resolve_live_fx_rate(fx_fetcher, now_ts=now_ts)
+    fx_rate = _resolve_live_fx_rate(fx_fetcher, now_ts=now_ts, ref_ts=ref_ts)
     close_quotes: dict[str, Any] = {}
     if state.positions:
         b_map = dict(perp_bundles or {})
@@ -1859,12 +2088,39 @@ def _run_unified_nav_check(
                 close_quotes[inst_id] = (
                     b["buy_quote"] if sp.position.direction == "short" else b["sell_quote"]
                 )
-    combined, missing = _try_compute_combined_nav_krw(
+    krw_comp, usdt_comp, missing = _compute_nav_components_krw_usdt(
         spot_nav_krw,
         ledger,
         meta,
-        fx_rate_krw_per_usdt=fx_rate,
         perp_close_quotes=close_quotes,
+    )
+    if krw_comp is None:
+        return None, None, Decimal("0"), missing, fx_rate
+    if usdt_comp == Decimal("0"):
+        return krw_comp, krw_comp, Decimal("0"), [], fx_rate
+    if fx_rate is None or fx_rate <= Decimal("0"):
+        return None, krw_comp, usdt_comp, ["missing_fx_rate_for_perp_nav"], fx_rate
+    return krw_comp + usdt_comp * fx_rate, krw_comp, usdt_comp, [], fx_rate
+
+
+def _run_unified_nav_check(
+    spot_nav_krw: Decimal | None,
+    ledger: AppendOnlyLedger,
+    meta: dict[str, Any],
+    *,
+    fx_fetcher: FxFetcher,
+    now_ts: Decimal,
+    perp_bundles: dict[str, dict[str, Any]] | None = None,
+    bundle_fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+) -> tuple[Decimal | None, list[str], Decimal | None]:
+    combined, _krw_comp, _usdt_comp, missing, fx_rate = _run_unified_nav_components(
+        spot_nav_krw,
+        ledger,
+        meta,
+        fx_fetcher=fx_fetcher,
+        now_ts=now_ts,
+        perp_bundles=perp_bundles,
+        bundle_fetcher=bundle_fetcher,
     )
     return combined, missing, fx_rate
 
@@ -1971,6 +2227,7 @@ def run_once(
         now_kst=now_kst,
         now_ts=now_ts,
         orderbook_fetcher=_ob_fetch,
+        fx_fetcher=_fx_fetch,
         round_spec=round_spec,
         state_path=state_path,
     )
@@ -2086,13 +2343,16 @@ def run_once(
             ledger, bid_map_val
         )
         missing_perp_assets: list[str] = []
+        val_krw_comp: Decimal | None = None
+        val_usdt_comp: Decimal = Decimal("0")
         if spot_nav_krw is not None:
-            nav_krw, missing_perp_assets, _fx_val = _run_unified_nav_check(
+            nav_krw, val_krw_comp, val_usdt_comp, missing_perp_assets, _fx_val = _run_unified_nav_components(
                 spot_nav_krw,
                 ledger,
                 meta,
                 fx_fetcher=_fx_fetch,
                 now_ts=now_ts,
+                ref_ts=now_ts,
                 bundle_fetcher=bundle_fetcher,
             )
         if nav_krw is None:
@@ -2143,6 +2403,8 @@ def run_once(
                     late_capture=is_late,
                     delay_seconds=delay_s,
                     scheduled_kst=scheduled_kst.isoformat(),
+                    nav_krw_component=val_krw_comp,
+                    nav_usdt_component=val_usdt_comp,
                 )
                 recorded_now.append(res)
 

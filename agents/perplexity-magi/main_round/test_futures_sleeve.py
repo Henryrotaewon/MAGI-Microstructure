@@ -806,20 +806,27 @@ class TestFuturesSleeve(unittest.TestCase):
             ledger, meta_final = _load_state(workdir / "round1_ledger.json", round_spec=round1)
             transfer_inits = [e for e in ledger.events if e.get("type") == "TRANSFER_LOCK"]
             self.assertEqual(len(transfer_inits), 1)
+            margin_trades = [
+                e for e in ledger.events
+                if e.get("type") == "TRADE" and e.get("symbol") == "KRW-USDT"
+            ]
+            self.assertEqual(len(margin_trades), 1)
             perp_opens = [e for e in ledger.events if e.get("type") == "PERP_OPEN"]
             self.assertGreaterEqual(len(perp_opens), 1)
             recorded = set(meta_final.get("recorded_slots", [])) | {
                 p["slot_key"] for p in meta_final.get("pending_fx_slots", [])
             }
+            self.assertIn(f"POST_FILL::fill_{margin_trades[0]['seq']}", recorded)
             for po in perp_opens:
                 self.assertIn(f"POST_FILL::fill_{po['seq']}", recorded)
             pf_snaps = [
                 e for e in ledger.events
                 if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"
             ]
-            self.assertGreaterEqual(len(pf_snaps), len(perp_opens))
+            self.assertGreaterEqual(len(pf_snaps), len(perp_opens) + 1)
             for snap in pf_snaps:
                 self.assertGreater(Decimal(snap["nav_krw"]), Decimal("4900000"))
+                self.assertLess(Decimal(snap["nav_krw"]), Decimal("5100000"))
             self.assertTrue(verify_ledger_hash_chain(ledger.events))
 
     def test_required_quote_received_1_to_3s_after_cycle_start_enters(self) -> None:
@@ -991,6 +998,292 @@ class TestFuturesSleeve(unittest.TestCase):
                 self.assertGreater(Decimal(snap["nav_krw"]), Decimal("4900000"))
                 # Drawdown MUST be tiny (< 1%), never 40%
                 self.assertLess(Decimal(snap["drawdown_pct"]), Decimal("1"))
+
+    def test_required_upbit_newest_first_in_progress_candle_matches_recorded_fx(self) -> None:
+        """Upbit returns newest-first candles including an in-progress candle (1,460 KRW).
+        Every valuation snapshot MUST compute NAV with the completed candle (1,400 KRW),
+        never the incomplete 1,460 KRW candle.
+        """
+        round1 = ROUNDS[0]
+        flat_spot = [{"close": Decimal("100"), "vol": Decimal("10")}] * 25
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            t0 = datetime(2027, 1, 2, 9, 0, 10, tzinfo=KST).astimezone(timezone.utc)
+            t0_ts = Decimal(f"{t0.timestamp():.6f}")
+            ref_0900 = Decimal(f"{datetime(2027, 1, 2, 9, 0, tzinfo=KST).astimezone(timezone.utc).timestamp():.6f}")
+
+            def fx_fetch(_ref: Decimal):
+                # Newest first: index 0 is IN-PROGRESS (09:00-09:01, not yet closed at 09:00:10) = 1460
+                # index 1 is COMPLETED (08:59-09:00, closed) = 1400
+                in_progress = FxCandleRecord(
+                    source="upbit_krw_usdt_1m",
+                    candle_start_ts=ref_0900,
+                    candle_end_ts=ref_0900 + Decimal("60"),
+                    close_krw_per_usdt=Decimal("1460"),
+                    received_ts=t0_ts,
+                    candle_id="in_progress_0900",
+                )
+                completed = FxCandleRecord(
+                    source="upbit_krw_usdt_1m",
+                    candle_start_ts=ref_0900 - Decimal("60"),
+                    candle_end_ts=ref_0900,
+                    close_krw_per_usdt=Decimal("1400"),
+                    received_ts=t0_ts,
+                    candle_id="completed_0859",
+                )
+                return [in_progress, completed], None
+
+            def ob_fetch(symbols, side):
+                return [
+                    QuoteRecord(
+                        exchange="upbit_krw",
+                        symbol=s,
+                        side=side,
+                        price=Decimal("1400") if s == "KRW-USDT" else Decimal("100000000"),
+                        available_qty=Decimal("100000"),
+                        book_version=f"{s}-{side}-{t0_ts}",
+                        exchange_ts=t0_ts,
+                        received_ts=t0_ts,
+                    )
+                    for s in symbols
+                ]
+
+            run_once(
+                workdir,
+                now_utc=t0,
+                fx_fetcher=fx_fetch,
+                orderbook_fetcher=ob_fetch,
+                hourly_fetcher=lambda _s: flat_spot,
+                bundle_fetcher=lambda iid, _u: (_ for _ in ()).throw(RuntimeError("no perp")),
+                candle_fetcher=lambda _i: [],
+                round_spec=round1,
+            )
+            ledger, _meta = _load_state(workdir / "round1_ledger.json", round_spec=round1)
+            snaps = [e for e in ledger.events if e.get("type") == "SNAPSHOT"]
+            self.assertTrue(snaps)
+            for snap in snaps:
+                # None of the snapshots may reflect the incomplete 1,460 KRW candle (~5,073,000)
+                self.assertLess(Decimal(snap["nav_krw"]), Decimal("5010000"))
+                if snap.get("nav_krw_component") is not None and snap.get("nav_usdt_component") is not None:
+                    expected_fx = (
+                        Decimal(str(snap["fx_candle"]["close_krw_per_usdt"]))
+                        if snap.get("fx_candle")
+                        else Decimal("1400")
+                    )
+                    expected_nav = Decimal(snap["nav_krw_component"]) + Decimal(snap["nav_usdt_component"]) * expected_fx
+                    self.assertAlmostEqual(float(Decimal(snap["nav_krw"])), float(expected_nav), places=2)
+                    self.assertEqual(expected_fx, Decimal("1400"))
+
+    def test_required_dual_close_same_timestamp_records_two_post_fill_snapshots(self) -> None:
+        """Closing BTC and ETH perps at the exact same timestamp MUST produce 2 PERP_CLOSE
+        events and 2 distinct SETTLED POST_FILL SNAPSHOT events (keyed by slot_key).
+        """
+        from main_round.main_round_runner import _run_futures_sleeve_cycle
+        from main_round.ledger import AppendOnlyLedger
+
+        round1 = ROUNDS[0]
+        spec_btc = OkxContractSpec(
+            inst_id="BTC-USDT-SWAP",
+            ct_val=Decimal("0.01"),
+            ct_mult=Decimal("1"),
+            lot_sz=Decimal("0.01"),
+            min_sz=Decimal("0.01"),
+            max_lever=Decimal("100"),
+            ct_type="linear",
+        )
+        spec_eth = OkxContractSpec(
+            inst_id="ETH-USDT-SWAP",
+            ct_val=Decimal("0.1"),
+            ct_mult=Decimal("1"),
+            lot_sz=Decimal("0.01"),
+            min_sz=Decimal("0.01"),
+            max_lever=Decimal("100"),
+            ct_type="linear",
+        )
+        tiers = _sample_tiers()
+
+        t_now = datetime(2027, 1, 2, 10, 0, 10, tzinfo=KST).astimezone(timezone.utc)
+        now_ts = Decimal(f"{t_now.timestamp():.6f}")
+        ref_end = Decimal(f"{datetime(2027, 1, 2, 10, 0, tzinfo=KST).astimezone(timezone.utc).timestamp():.6f}")
+
+        ledger = AppendOnlyLedger()
+        ledger.balances["binance_usdt_perp"] = {"USDT": Decimal("200")}
+        ledger.balances["upbit_krw"] = {"KRW": Decimal("3000000")}
+
+        btc_pos, _btc_cost, _btc_ev = open_isolated_perp_position(
+            trade_exchange="binance_usdt_perp",
+            spec=spec_btc,
+            quote=OkxPerpQuote("BTC-USDT-SWAP", "sell", Decimal("100000"), Decimal("100"), "b1", now_ts - Decimal("600"), now_ts - Decimal("600")),
+            direction="short",
+            requested_contracts=Decimal("1"),
+            leverage=Decimal("2"),
+            used_book_versions=set(),
+            available_cash_usdt=Decimal("2000"),
+            decision_ts=now_ts - Decimal("600"),
+        )
+        eth_pos, _eth_cost, _eth_ev = open_isolated_perp_position(
+            trade_exchange="binance_usdt_perp",
+            spec=spec_eth,
+            quote=OkxPerpQuote("ETH-USDT-SWAP", "sell", Decimal("3000"), Decimal("100"), "e1", now_ts - Decimal("600"), now_ts - Decimal("600")),
+            direction="short",
+            requested_contracts=Decimal("3"),
+            leverage=Decimal("2"),
+            used_book_versions=set(),
+            available_cash_usdt=Decimal("2000"),
+            decision_ts=now_ts - Decimal("600"),
+        )
+        pos_btc = FuturesSleevePosition(
+            position=btc_pos,
+            strategy_tag="short_momentum",
+            opened_ts=now_ts - Decimal("600"),
+            peak_favorable_price=Decimal("100000"),
+        )
+        pos_eth = FuturesSleevePosition(
+            position=eth_pos,
+            strategy_tag="short_momentum",
+            opened_ts=now_ts - Decimal("600"),
+            peak_favorable_price=Decimal("3000"),
+        )
+        state = FuturesSleeveState(
+            cash_usdt=Decimal("200"),
+            positions={"BTC-USDT-SWAP": pos_btc, "ETH-USDT-SWAP": pos_eth},
+        )
+        meta: dict = {"futures_sleeve": state.to_dict(), "recorded_slots": [], "pending_fx_slots": []}
+
+        # Stop-loss prices: both short positions are far underwater (mark > entry * 1.05)
+        def bf(iid, _u):
+            is_btc = iid.startswith("BTC")
+            px = Decimal("110000") if is_btc else Decimal("3300")
+            return {
+                "spec": spec_btc if is_btc else spec_eth,
+                "tiers": tiers,
+                "mark_price": px,
+                "funding": {"funding_rate": Decimal("0.0001"), "funding_time_ts": now_ts + Decimal("3600")},
+                "funding_history": [],
+                "sell_quote": OkxPerpQuote(iid, "sell", px, Decimal("1000"), f"s-{iid}", now_ts, now_ts),
+                "buy_quote": OkxPerpQuote(iid, "buy", px, Decimal("1000"), f"b-{iid}", now_ts, now_ts),
+            }
+
+        def fx_fetch(_ref):
+            return [
+                FxCandleRecord(
+                    source="upbit_krw_usdt_1m",
+                    candle_start_ts=ref_end - Decimal("60"),
+                    candle_end_ts=ref_end,
+                    close_krw_per_usdt=Decimal("1400"),
+                    received_ts=now_ts,
+                    raw_ref="settled_0959",
+                )
+            ], None
+
+        def ob_fetch(syms, side):
+            return [
+                QuoteRecord(
+                    exchange="upbit_krw",
+                    symbol=s,
+                    side=side,
+                    price=Decimal("100000000"),
+                    available_qty=Decimal("100000"),
+                    book_version=f"{s}-{side}",
+                    exchange_ts=now_ts,
+                    received_ts=now_ts,
+                )
+                for s in syms
+            ]
+
+        actions = _run_futures_sleeve_cycle(
+            meta,
+            now_kst=t_now.astimezone(KST),
+            now_ts=now_ts,
+            round_spec=round1,
+            ledger=ledger,
+            fx_rate_krw_per_usdt=Decimal("1400"),
+            fx_fetcher=fx_fetch,
+            orderbook_fetcher=ob_fetch,
+            bundle_fetcher=bf,
+            candle_fetcher=lambda _i: [],
+        )
+        closes = [a for a in actions if a.get("event_type") == "PERP_CLOSE"]
+        self.assertEqual(len(closes), 2)
+        pf_snaps = [e for e in ledger.events if e.get("type") == "SNAPSHOT" and e.get("kind") == "POST_FILL"]
+        # Assert every fill (close) at the exact same timestamp produced its own unique SETTLED POST_FILL SNAPSHOT
+        fill_events = [e for e in ledger.events if e.get("type") in {"PERP_OPEN", "PERP_CLOSE", "PERP_LIQUIDATION"}]
+        self.assertEqual(len(pf_snaps), len(fill_events))
+        self.assertEqual(len({e.get("slot_key") for e in pf_snaps}), len(fill_events))
+        self.assertTrue(all(e.get("fx_status") == "SETTLED" for e in pf_snaps))
+        self.assertEqual(len(meta["recorded_slots"]), len(fill_events))
+        self.assertTrue(verify_ledger_hash_chain(ledger.events))
+
+    def test_required_provisional_then_settled_recomputes_nav_with_different_fx(self) -> None:
+        """When a PROVISIONAL valuation slot later settles with a different FX candle rate,
+        its SETTLED SNAPSHOT MUST recompute nav_krw using the settled candle's close rate.
+        """
+        from main_round.ledger import AppendOnlyLedger
+        from main_round.main_round_runner import _record_valuation_slot, _settle_pending_fx_slots
+
+        round1 = ROUNDS[0]
+        ledger = AppendOnlyLedger()
+        meta: dict = {"recorded_slots": [], "pending_fx_slots": []}
+
+        ref_dt = datetime(2027, 1, 2, 10, 0, tzinfo=KST).astimezone(timezone.utc)
+        ref_ts = Decimal(f"{ref_dt.timestamp():.6f}")
+        krw_part = Decimal("3000000")
+        usdt_part = Decimal("1000")
+
+        # Step 1: at 10:00:10, primary candle (09:59-10:00) has NOT arrived yet; only older 09:50 candle (1400) exists
+        def fx_provisional(_r):
+            return [
+                FxCandleRecord(
+                    source="upbit_krw_usdt_1m",
+                    candle_start_ts=ref_ts - Decimal("600"),
+                    candle_end_ts=ref_ts - Decimal("540"),
+                    close_krw_per_usdt=Decimal("1400"),
+                    received_ts=ref_ts + Decimal("10"),
+                    raw_ref="prior_0950",
+                )
+            ], None
+
+        res1 = _record_valuation_slot(
+            ledger,
+            meta,
+            kind="HOURLY",
+            slot_key="2027-01-02T10:00::HOURLY",
+            ref_ts=ref_ts,
+            now_ts=ref_ts + Decimal("10"),
+            nav_krw=krw_part + usdt_part * Decimal("1400"),
+            fx_fetcher=fx_provisional,
+            nav_krw_component=krw_part,
+            nav_usdt_component=usdt_part,
+        )
+        self.assertEqual(res1["fx_status"], "PROVISIONAL")
+        prov_ev = [e for e in ledger.events if e.get("type") == "SNAPSHOT"][-1]
+        self.assertEqual(Decimal(prov_ev["nav_krw"]), Decimal("4400000"))
+
+        # Step 2: at 10:00:30, primary candle (09:59-10:00) arrives with DIFFERENT rate 1450
+        def fx_settled(_r):
+            return [
+                FxCandleRecord(
+                    source="upbit_krw_usdt_1m",
+                    candle_start_ts=ref_ts - Decimal("60"),
+                    candle_end_ts=ref_ts,
+                    close_krw_per_usdt=Decimal("1450"),
+                    received_ts=ref_ts + Decimal("30"),
+                    raw_ref="primary_0959",
+                )
+            ], None
+
+        settled_res = _settle_pending_fx_slots(
+            ledger,
+            meta,
+            now_ts=ref_ts + Decimal("30"),
+            fx_fetcher=fx_settled,
+        )
+        self.assertEqual(len(settled_res), 1)
+        self.assertEqual(settled_res[0]["fx_status"], "SETTLED")
+        settled_ev = [e for e in ledger.events if e.get("type") == "SNAPSHOT" and e.get("fx_status") == "SETTLED"][-1]
+        self.assertEqual(Decimal(settled_ev["fx_candle"]["close_krw_per_usdt"]), Decimal("1450"))
+        self.assertEqual(Decimal(settled_ev["nav_krw"]), Decimal("4450000"))
+        self.assertTrue(verify_ledger_hash_chain(ledger.events))
 
 
 if __name__ == "__main__":

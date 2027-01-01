@@ -1104,7 +1104,13 @@ class AppendOnlyLedger:
             payload.update(extra)
         return self._append("SNAPSHOT", payload)
 
-    def _find_settled_snapshot(self, kind: str, ref_ts: Decimal) -> dict[str, Any] | None:
+    def _find_settled_snapshot(
+        self,
+        kind: str,
+        ref_ts: Decimal,
+        *,
+        slot_key: str | None = None,
+    ) -> dict[str, Any] | None:
         ref_str = str(ref_ts)
         for ev in self.events:
             if (
@@ -1113,6 +1119,10 @@ class AppendOnlyLedger:
                 and ev.get("ref_ts") == ref_str
                 and ev.get("fx_status") == "SETTLED"
             ):
+                if kind == "POST_FILL" and slot_key is not None:
+                    if ev.get("slot_key") == slot_key:
+                        return ev
+                    continue
                 return ev
         return None
 
@@ -1201,6 +1211,8 @@ class AppendOnlyLedger:
         candidates: list[FxCandleRecord],
         nav_krw_fn: Any,
         existing_nav_krw: Decimal | int | float | str | None = None,
+        slot_key: str | None = None,
+        extra_meta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Append-only valuation FX resolution under 2026-12-30 11:06 & 12:51 KST rules.
 
@@ -1212,7 +1224,7 @@ class AppendOnlyLedger:
         fx_candle_start_ts, fx_candle_end_ts) and refuses to alter an already-settled slot.
         """
         ref = _d(ref_ts)
-        settled_existing = self._find_settled_snapshot(kind, ref)
+        settled_existing = self._find_settled_snapshot(kind, ref, slot_key=slot_key)
         res = resolve_valuation_fx(
             candidates,
             ref_ts=ref,
@@ -1227,6 +1239,10 @@ class AppendOnlyLedger:
             "fx_candle_role": res["candle_role"],
             "fx_fallback_offset_minutes": res["fallback_offset_minutes"],
         }
+        if slot_key is not None:
+            meta["slot_key"] = slot_key
+        if extra_meta:
+            meta.update(extra_meta)
         if res["status"] == "SETTLED":
             chosen: FxCandleRecord = res["chosen_candle"]
             nav = _d(nav_krw_fn(chosen.close_krw_per_usdt))
