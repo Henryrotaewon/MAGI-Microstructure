@@ -24,15 +24,15 @@ def d(v):return D(str(v))
 def select():
     u,_,_,_=get("https://api.upbit.com/v1/ticker/all?quote_currencies=KRW")
     a=sorted([x for x in u if x["market"].startswith("KRW-") and x["market"]!="KRW-USDT"],key=lambda x:x["acc_trade_price_24h"],reverse=True)[:50]
-    us=sorted(a,key=lambda x:abs(x["signed_change_rate"]),reverse=True)[:4]
+    us=list({x["market"]:x for x in a[:6]+sorted(a,key=lambda x:abs(x["signed_change_rate"]),reverse=True)[:10]}.values())[:12]
     o,_,_,_=get("https://www.okx.com/api/v5/market/tickers?instType=SWAP")
     a=[]
     for x in o["data"]:
         try:
             if x["instId"].endswith("-USDT-SWAP") and d(x["open24h"])>0 and d(x["volCcy24h"])>0:a.append((x["instId"],d(x["last"])*d(x["volCcy24h"]),d(x["last"])/d(x["open24h"])-1))
         except Exception:pass
-    a=sorted(a,key=lambda x:x[1],reverse=True)[:50];os=sorted(a,key=lambda x:abs(x[2]),reverse=True)[:4]
-    return [("upbit",x["market"],D(1)) for x in us]+[("okx",x[0],face(x[0])) for x in os]
+    a=sorted(a,key=lambda x:x[1],reverse=True)[:50];os=list({x[0]:x for x in a[:6]+sorted(a,key=lambda x:abs(x[2]),reverse=True)[:10]}.values())[:12]
+    return [("upbit",x["market"],D(1)) for x in us]+[("okx",x[0],None) for x in os]
 def face(m):
     x,_,_,_=get("https://www.okx.com/api/v5/public/instruments?instType=SWAP&instId="+m);z=x["data"][0]
     assert z["state"]=="live" and z["ctType"]=="linear" and z["ctValCcy"]==m.split("-")[0] and z.get("ctMult") in ("1","")
@@ -82,35 +82,76 @@ def take(q,side,qty=None,budget=None):
         if qty is not None and filled>=qty:return filled,cash
         if budget is not None and cash>=budget-D(".00000001"):return filled,cash
     return None
-for i in range(1):
-    chosen=select()
-    with ThreadPoolExecutor(max_workers=6) as ex:features=list(ex.map(lambda x:feature(*x),chosen))
-    for a in features:
-        log("FEATURE",{k:v for k,v in a.items() if k!="book"}|({"book_hash":a["book"]["hash"]} if "book" in a else {})|dict(cycle=i))
-    picks=sorted([a for a in features if a.get("qualified")],key=lambda a:(a["score"],abs(a["flow"])+abs(a["large_trade_proxy"])+abs(a["depth_imbalance"])),reverse=True)[:4]
-    entries=[]
-    for a in picks:
-        try:
-            signal=time.time();q=book(a["v"],a["m"],a["f"]);assert q["s"]>=signal and q["t"]-a["observed"]<=5
-            filled=take(q,a["side"],budget=D(100000 if a["v"]=="upbit" else 100))
+
+# Preregistered parallel hypotheses, not chosen from historical outcomes.
+# A burst follows price and signed flow; a reversal requires opposite
+# depth and large-print pressure after a directional move.
+def hypotheses(a):
+    out=[]
+    for side in (1,-1):
+        if a["v"]=="upbit" and side<0:continue
+        if (side*a["momentum_pct"]>=D(".12") and side*a["flow"]>=D(".35")
+            and side*a["large_trade_proxy"]>=D(".20")):
+            out.append(("burst",side))
+        if (side*a["momentum_pct"]<=D("-.18") and side*a["depth_imbalance"]>=D(".25")
+            and side*a["large_trade_proxy"]>=D(".30")):
+            out.append(("reversal",side))
+    return out
+
+def funding_window(m):
+    x,_,_,h=get("https://www.okx.com/api/v5/public/funding-rate?instId="+m)
+    assert x["code"]=="0" and x["data"][0]["instId"]==m
+    z=x["data"][0];n=int(z["fundingTime"])/1000
+    assert n>time.time()+250, "funding boundary or unknown schedule"
+    return n,h
+
+def sample(x):
+    v,m,f=x
+    try:
+        f=face(m) if v=="okx" else f
+        n,fh=funding_window(m) if v=="okx" else (None,None)
+        a=feature(v,m,f)
+        log("FEATURE",{k:v for k,v in a.items() if k!="book"}|({"book_hash":a["book"]["hash"]} if "book" in a else {}))
+        if "error" in a:return []
+        opts=hypotheses(a)
+        if not opts:return []
+        signal=time.time();q=book(v,m,f)
+        assert q["s"]>=signal and q["t"]-a["observed"]<=5
+        results=[]
+        for hyp,side in opts:
+            filled=take(q,side,budget=D(100000 if v=="upbit" else 100))
             if not filled:continue
-            lot=LOTS.get(a["m"],D(".00000001"));qty=(filled[0]/lot).to_integral_value(rounding=ROUND_DOWN)*lot
+            lot=LOTS.get(m,D(".00000001"));qty=(filled[0]/lot).to_integral_value(rounding=ROUND_DOWN)*lot
             if qty<=0:continue
-            filled=take(q,a["side"],qty=qty)
+            filled=take(q,side,qty=qty)
             if not filled:continue
-            entries.append((a,q,filled))
-            log("ENTRY",dict(cycle=i,v=a["v"],m=a["m"],side=a["side"],score=a["score"],qty=filled[0],notional=filled[1],book_hash=q["hash"],research=True))
-        except Exception as e:log("BLOCK",dict(cycle=i,m=a["m"],error=str(e)))
-    # Independent forward marks from the same entry, not three fills.
-    # Fixed horizons chosen before data capture; no hindsight selection.
-    for target in (25,60,120):
-        if not entries:break
-        time.sleep(max(0,max(q["t"] for _,q,_ in entries)+target-time.time()))
-        for a,q,(qty,cost) in entries:
-            try:
-                after=book(a["v"],a["m"],a["f"]);exit=take(after,-a["side"],qty=qty)
-                if exit:
-                    pnl=a["side"]*(exit[1]-cost)-(exit[1]+cost)*D(".001")
-                    log("FORWARD",dict(cycle=i,v=a["v"],m=a["m"],side=a["side"],horizon_s=target,net_pct=pnl/cost*100,pnl=pnl,entry_hash=q["hash"],exit_hash=after["hash"],hold_sec=after["t"]-q["t"],funding_not_included=True,score_eligible=False))
-                else:log("UNRESOLVED_DEPTH",dict(cycle=i,m=a["m"],horizon_s=target))
-            except Exception as e:log("BLOCK",dict(cycle=i,m=a["m"],error=str(e)))
+            log("ENTRY",dict(v=v,m=m,hypothesis=hyp,side=side,qty=filled[0],notional=filled[1],book_hash=q["hash"],funding_hash=fh,signal=signal,research=True))
+            results.append((v,m,f,hyp,side,q,filled,n))
+        return results
+    except Exception as e:
+        log("BLOCK",dict(v=v,m=m,error=type(e).__name__+":"+str(e)));return []
+
+def mark(entry,horizon):
+    v,m,f,hyp,side,q,(qty,cost),n=entry
+    try:
+        time.sleep(max(0,q["t"]+horizon-time.time()))
+        after=book(v,m,f);assert n is None or after["t"]<n
+        assert 0<=after["t"]-q["t"]-horizon<=5,"late forward mark"
+        ex=take(after,-side,qty=qty)
+        if not ex:
+            log("UNRESOLVED_DEPTH",dict(v=v,m=m,hypothesis=hyp,horizon_s=horizon));return
+        pnl=side*(ex[1]-cost)-(ex[1]+cost)*D(".001")
+        log("FORWARD",dict(v=v,m=m,hypothesis=hyp,side=side,horizon_s=horizon,net_pct=pnl/cost*100,pnl=pnl,entry_hash=q["hash"],exit_hash=after["hash"],hold_sec=after["t"]-q["t"],funding_boundary_crossed=False,score_eligible=False))
+    except Exception as e:log("BLOCK",dict(v=v,m=m,hypothesis=hyp,horizon_s=horizon,error=type(e).__name__+":"+str(e)))
+
+if __name__=="__main__":
+    chosen=select();log("DESIGN",dict(markets=len(chosen),hypotheses=["burst","reversal"],horizons=[60,180],fee_per_leg=".001",research=True))
+    # Schedule marks immediately after entries, and preserve each entry's own clock.
+    from concurrent.futures import as_completed
+    with ThreadPoolExecutor(max_workers=4) as observe,ThreadPoolExecutor(max_workers=60) as marks:
+        futures=[observe.submit(sample,x) for x in chosen]
+        marks_f=[]
+        for pending in as_completed(futures):
+            for entry in pending.result():
+                for h in (60,180):marks_f.append(marks.submit(mark,entry,h))
+        for pending in as_completed(marks_f):pending.result()

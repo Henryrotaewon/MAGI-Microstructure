@@ -8,10 +8,10 @@ permissions:
 jobs:
   flow-forward:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
-      - name: Observe fixed 25/60/120-second forward marks and contract-lot sized depth
+      - name: Observe broad independent burst and reversal hypotheses at 60/180 seconds
         working-directory: chatgpt_aurora/main_round
         run: python dot_flow_forward_research.py
       - uses: actions/upload-artifact@v4
