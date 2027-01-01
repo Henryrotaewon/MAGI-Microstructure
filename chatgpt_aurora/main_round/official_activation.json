@@ -63,5 +63,15 @@
       "start": "2027-01-19T09:00:00+09:00",
       "end": "2027-01-26T09:00:00+09:00"
     }
-  ]
+  ],
+  "reconciliation": {
+    "run_id": "53092672686",
+    "remote_commit": "b4296398c9c4f7bb4e42c1e9f9fc584b88e0e2d4",
+    "approved_at": "2027-01-01T14:41:40+09:00",
+    "host_approval": "Host explicitly selected 복구 승인, 즉시 재개 on 2027-01-01 14:41:40 KST; confirmation message Sentinel_b8c68a95aa408191addfce594eb4e224.",
+    "predecessor_success_run_id": "53056018517",
+    "cancelled_no_job_run_id": "53088057470",
+    "journal_head": "95c565712ee6ec22e62ee6cd47ad4e2df7e6e41b7d2069e7937d5e2c64626ee3",
+    "reason": "Failed successor was blocked before pinned checkout and runtime, no artifacts or unpushed state; cancelled scheduled run had zero jobs. Successful predecessor report matches verified remote checkpoint. Resume same PAPER-only approved code, no backdated observations."
+  }
 }
