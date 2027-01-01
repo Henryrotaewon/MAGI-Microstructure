@@ -60,10 +60,26 @@ class TestOKX(unittest.TestCase):
             with self.assertRaises(Blocked):funding(cap("funding_history",[x]),M)
         with self.assertRaises(Blocked):funding(cap("funding_history",[fund(),fund()]),M)
     def test_tiers(self):
-        a=dict(instFamily="BTC-USDT",tier="1",minSz="0",maxSz="100",mmr="0.005",imr="0.01")
-        b=a|dict(tier="2",minSz="100",maxSz="200",mmr="0.01",imr="0.02")
-        self.assertEqual(tiers(cap("tiers",[b,a]),M)[0]["mmr"],D("0.005"))
-        with self.assertRaises(Blocked):tiers(cap("tiers",[a,b|dict(minSz="101")]),M)
+        ct=instrument(cap("instrument",[meta()]),M,T)
+        a=dict(instFamily="BTC-USDT",tier="1",minSz="0",maxSz="1000",mmr="0.004",imr="0.01",maxLever="100")
+        b=a|dict(tier="2",minSz="1000.01",maxSz="2000",mmr="0.01",imr="0.02",maxLever="50")
+        got=tiers(cap("tiers",[b,a]),M,ct)
+        self.assertEqual(got[0]["mmr"],D("0.004"))
+        self.assertEqual(got[0]["max_leverage"],D(100))
+        self.assertEqual(got[1]["min_contracts"]-got[0]["max_contracts"],ct.lot)
+        for bad in (dict(minSz="1000.02"),dict(minSz="999.99"),dict(minSz="1000.001"),dict(maxLever=""),dict(maxLever="150")):
+            with self.assertRaises(Blocked):tiers(cap("tiers",[a,b|bad]),M,ct)
+    def test_public_client_identifies_itself(self):
+        from unittest.mock import patch,MagicMock
+        from dot_public_capture import capture_public
+        fake=MagicMock()
+        fake.open.return_value.__enter__.return_value.status=200
+        fake.open.return_value.__enter__.return_value.read.return_value=b'{"code":"0","data":[{}]}'
+        with TemporaryDirectory() as root,patch("dot_public_capture.build_opener",return_value=fake):
+            capture_public(Archive(root),"okx","instrument",M)
+        req=fake.open.call_args.args[0]
+        self.assertEqual(req.get_header("User-agent"),"MAGI-AURORA-PublicDataProbe/1.0")
+        self.assertEqual(req.get_method(),"GET")
     def test_http_failure_and_envelope(self):
         x=cap("instrument",[],status=403)
         with TemporaryDirectory() as root:
