@@ -1514,9 +1514,9 @@ def _try_compute_combined_nav_krw(
     return krw_comp + usdt_comp * fx_rate_krw_per_usdt, []
 
 
-# Strategy default initial futures sleeve funding (35% of 5,000,000 KRW = 1,750,000 KRW;
-# matches the dynamic sideways regime allocation band of 20%~40% KRW).
-DEFAULT_FUTURES_ALLOCATION_KRW = Decimal("1750000")
+# Strategy default initial futures sleeve funding (40% of 5,000,000 KRW = 2,000,000 KRW;
+# v6-active-r1-2027-01-01 shifted spot/futures split to 60%/40% for active short/carry deployment).
+DEFAULT_FUTURES_ALLOCATION_KRW = Decimal("2000000")  # 40% of 5M KRW for active short/carry sleeve (2027-01-01 18:40 KST)
 MIN_AUTO_FUND_KRW = Decimal("100000")
 
 

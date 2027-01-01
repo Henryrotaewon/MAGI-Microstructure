@@ -13,17 +13,17 @@ import math, time, urllib.request, urllib.parse, json
 
 FEE = 0.0005          # Upbit spot fee, each side
 SLIP = 0.0005         # fallback modelling slippage when orderbook unavailable
-STRATEGY_VERSION = "v5-reclaim-2026-12-27"
+STRATEGY_VERSION = "v6-active-r1-2027-01-01"
 MAX_POS = 3
-MAX_WEIGHT = 0.25
-TRAIL = 0.10          # trailing stop from peak
-HARD_STOP = 0.07      # stop from entry
-MAX_HOLD_H = 36
-MIN_R6 = 0.03
+MAX_WEIGHT = 0.30     # up to 90% spot sleeve utilization across 3 names
+TRAIL = 0.06          # tighter trailing stop from peak for faster rotation
+HARD_STOP = 0.045     # cut losers at -4.5% to recycle capital quickly
+MAX_HOLD_H = 24       # shorter max hold for active turnover
+MIN_R6 = 0.012        # catch +1.2% 6h breakouts early on liquid KRW majors
 MAX_R6 = 0.20         # do not chase a parabolic 6h move
 MAX_R24 = 0.50
-REGIME_R6 = -0.04     # pause new entries if BTC falls hard over 6h
-MIN_VOL_RATIO = 1.5
+REGIME_R6 = -0.05     # pause new spot entries only on sharp BTC dump (<-5%)
+MIN_VOL_RATIO = 1.15  # lower volume multiple threshold for faster detection
 DROP_RANK = 12        # exit if score rank falls below this many names
 MAX_SPREAD = 0.0035   # reject entry if bid-ask spread > 0.35%
 MAX_IMPACT = 0.0020   # reject entry if single-side orderbook impact > 0.20%
@@ -144,7 +144,7 @@ def features(cs, use_closed=True):
             "breakout": close[-1] > max(x.get("high_price", x["trade_price"]) for x in c[-13:-1])}
 
 def momentum(f):
-    return MIN_R6 <= f["r6"] <= MAX_R6 and 0 < f["r24"] <= MAX_R24 and f["vr"] >= MIN_VOL_RATIO
+    return MIN_R6 <= f["r6"] <= MAX_R6 and -0.02 <= f["r24"] <= MAX_R24 and f["vr"] >= MIN_VOL_RATIO
 
 def trail_width(entry, peak):
     return 0.04 if peak >= entry * 1.05 else TRAIL
