@@ -65,13 +65,13 @@
     }
   ],
   "reconciliation": {
-    "run_id": "53160977217",
-    "remote_commit": "bde2bcf278c4b91ae299da9407a265527df379d5",
-    "approved_at": "2027-01-02T04:56:49.703082+09:00",
-    "host_approval": "Host explicitly selected 복구 승인, 즉시 재개 on 2027-01-02 04:56:49 KST; confirmation message Sentinel_7f4e65116c588191868e9b7e06bd23c7.",
-    "predecessor_success_run_id": "53127574885",
-    "cancelled_no_job_run_id": "53158410036",
-    "journal_head": "7fd07cc312d578a2ef7f21d05c6401e632bc347171fca2724329fd5ee087b42f",
-    "reason": "Successful predecessor checkpoint independent exact Git blob, manifest and journal replay; cancelled queued schedule had zero jobs; failed successor stopped at prior-run gate before pinned checkout/runtime with no artifacts or untransmitted evidence. Same approved PAPER scope, no reset, no backdated observations."
+    "run_id": "53227421465",
+    "remote_commit": "67453a2f0c35d8f99f72a09e6a2bb8b50da3512d",
+    "approved_at": "2027-01-02T10:14:11.917648+09:00",
+    "host_approval": "Host explicitly selected 복구 승인, 즉시 재개 on 2027-01-02 10:14:11 KST, message Sentinel_1ce37871f68c819193acb0488f836786.",
+    "predecessor_success_run_id": "53191512464",
+    "cancelled_no_job_run_id": "53204864054",
+    "journal_head": "4a97f78b7769745be4822e34924d51e93a0b6bbad4f05bf935bf15be39600a71",
+    "reason": "Successful predecessor checkpoint independently cloned, verified manifest 113 files, exact 51-row replay and prefix, 10:00 NAV 5,000,000 KRW, FX final; pending scheduled run cancelled with zero jobs; failed successor stopped before runtime at prior-run gate, no recovery artifacts. No seed/reset/repricing or scope changes."
   }
 }
