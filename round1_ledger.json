@@ -79,6 +79,7 @@
       "2027-01-02T21:00::HOURLY",
       "2027-01-02T22:00::HOURLY",
       "2027-01-02T23:00::HOURLY",
+      "2027-01-03T00:00::HOURLY",
       "POST_FILL::fill_14",
       "POST_FILL::fill_16",
       "POST_FILL::fill_18",
@@ -106,7 +107,7 @@
     },
     "post_fill_seq": 75,
     "fx_errors": [],
-    "last_run_kst": "2027-01-02T23:45:05.487509+09:00",
+    "last_run_kst": "2027-01-03T00:00:07.169518+09:00",
     "futures_rebalance_info": {
       "at_kst": "2027-01-02T09:00:05.696534+09:00",
       "target_krw": "3000000",
@@ -398,12 +399,12 @@
       "available_at_ts": null
     },
     "futures_last_check": {
-      "checked_at_kst": "2027-01-02T23:45:05.487509+09:00",
+      "checked_at_kst": "2027-01-03T00:00:07.169518+09:00",
       "enabled_from_kst": "2027-01-02T09:00:00+09:00",
       "active": true,
       "trade_exchange": "binance_usdt_perp",
       "cash_usdt": "890.7884968700",
-      "total_equity_usdt": "2208.786505982977045953640000",
+      "total_equity_usdt": "2233.840655102977045953640000",
       "missing_valuation_instruments": [],
       "open_positions": [
         "BTC-USDT-SWAP",
@@ -412,16 +413,16 @@
         "XRP-USDT-SWAP"
       ],
       "signals": {
-        "BTC-USDT-SWAP": null,
-        "ETH-USDT-SWAP": null,
-        "SOL-USDT-SWAP": null,
+        "BTC-USDT-SWAP": "short_momentum",
+        "ETH-USDT-SWAP": "short_momentum",
+        "SOL-USDT-SWAP": "short_momentum",
         "XRP-USDT-SWAP": null,
-        "DOGE-USDT-SWAP": "funding_carry",
-        "SUI-USDT-SWAP": null,
+        "DOGE-USDT-SWAP": "short_momentum",
+        "SUI-USDT-SWAP": "short_momentum",
         "ADA-USDT-SWAP": null,
         "AVAX-USDT-SWAP": "short_momentum",
-        "LINK-USDT-SWAP": "funding_carry",
-        "NEAR-USDT-SWAP": "short_momentum",
+        "LINK-USDT-SWAP": "short_momentum",
+        "NEAR-USDT-SWAP": null,
         "WLD-USDT-SWAP": null,
         "ONDO-USDT-SWAP": "short_momentum"
       },
@@ -432,110 +433,110 @@
       "KRW-BTC": {
         "exchange": "upbit_krw",
         "symbol": "KRW-BTC",
-        "price": "63615000",
-        "available_qty": "0.0009519",
-        "exchange_ts": "1798901124.412",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "63438000",
+        "available_qty": "0.21369794",
+        "exchange_ts": "1798902025.713",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-ETH": {
         "exchange": "upbit_krw",
         "symbol": "KRW-ETH",
-        "price": "2051000",
-        "available_qty": "21.3783954",
-        "exchange_ts": "1798901124.214",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "2043000",
+        "available_qty": "12.80681146",
+        "exchange_ts": "1798902025.714",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-SOL": {
         "exchange": "upbit_krw",
         "symbol": "KRW-SOL",
-        "price": "77700",
-        "available_qty": "10.04645172",
-        "exchange_ts": "1798901124.4",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "77550",
+        "available_qty": "8.4346836",
+        "exchange_ts": "1798902025.7",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-XRP": {
         "exchange": "upbit_krw",
         "symbol": "KRW-XRP",
-        "price": "973",
-        "available_qty": "198963.4636086",
-        "exchange_ts": "1798901124.353",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "972",
+        "available_qty": "135950.74692363",
+        "exchange_ts": "1798902025.653",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-DOGE": {
         "exchange": "upbit_krw",
         "symbol": "KRW-DOGE",
-        "price": "59",
-        "available_qty": "55415.10554445",
-        "exchange_ts": "1798901123.595",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "58.9",
+        "available_qty": "49929.02352764",
+        "exchange_ts": "1798902025.195",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-SUI": {
         "exchange": "upbit_krw",
         "symbol": "KRW-SUI",
-        "price": "703",
-        "available_qty": "29891.21151449",
-        "exchange_ts": "1798901124.195",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "702",
+        "available_qty": "23484.96037243",
+        "exchange_ts": "1798902025.695",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-ADA": {
         "exchange": "upbit_krw",
         "symbol": "KRW-ADA",
-        "price": "161",
-        "available_qty": "634892.6895463",
-        "exchange_ts": "1798901123.862",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "160",
+        "available_qty": "530369.44678758",
+        "exchange_ts": "1798902024.962",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-AVAX": {
         "exchange": "upbit_krw",
         "symbol": "KRW-AVAX",
         "price": "7130",
-        "available_qty": "6905.94466804",
-        "exchange_ts": "1798901123.811",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "available_qty": "31.7036812",
+        "exchange_ts": "1798902025.731",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-LINK": {
         "exchange": "upbit_krw",
         "symbol": "KRW-LINK",
-        "price": "9535",
-        "available_qty": "143.00536334",
-        "exchange_ts": "1798901123.952",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "9510",
+        "available_qty": "107.72812974",
+        "exchange_ts": "1798902025.352",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-NEAR": {
         "exchange": "upbit_krw",
         "symbol": "KRW-NEAR",
-        "price": "3321",
-        "available_qty": "1115.37098719",
-        "exchange_ts": "1798901124.411",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "3354",
+        "available_qty": "1667.87098719",
+        "exchange_ts": "1798902025.731",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-WLD": {
         "exchange": "upbit_krw",
         "symbol": "KRW-WLD",
-        "price": "299",
-        "available_qty": "386792.08106471",
-        "exchange_ts": "1798901123.414",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "298",
+        "available_qty": "43657.96206904",
+        "exchange_ts": "1798902025.715",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       },
       "KRW-ONDO": {
         "exchange": "upbit_krw",
         "symbol": "KRW-ONDO",
-        "price": "173",
-        "available_qty": "337692.95533598",
-        "exchange_ts": "1798901124.354",
-        "received_ts": "1798901124.532229",
-        "at_kst": "2027-01-02T23:45:05.487509+09:00"
+        "price": "172.0",
+        "available_qty": "524185.1163515",
+        "exchange_ts": "1798902025.453",
+        "received_ts": "1798902025.831000",
+        "at_kst": "2027-01-03T00:00:07.169518+09:00"
       }
     },
     "quote_errors": [
@@ -678,11 +679,11 @@
     ]
   },
   "mdd_pct": "6.990445812620306000000",
-  "mdd_snapshot_count": 48,
+  "mdd_snapshot_count": 49,
   "hash_chain_check": {
     "ok": true,
-    "count": 76,
-    "head_hash": "912c35ec0a09e69332f359075e71c61b971267ede1f1473c5d60ec217d490fec"
+    "count": 77,
+    "head_hash": "85710e2dede51be90656c4b409c6f090e2089344691a9c2f941ba5ad79b36078"
   },
   "balance_event_check": {
     "ok": true,
@@ -2940,6 +2941,37 @@
       "fx_candle_start_ts": "1798899240",
       "fx_candle_end_ts": "1798899300",
       "hash": "912c35ec0a09e69332f359075e71c61b971267ede1f1473c5d60ec217d490fec"
+    },
+    {
+      "seq": 77,
+      "prev_hash": "912c35ec0a09e69332f359075e71c61b971267ede1f1473c5d60ec217d490fec",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798902000.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798901940",
+        "candle_end_ts": "1798902000",
+        "close_krw_per_usdt": "1358.0",
+        "received_ts": "1798902029.788978",
+        "raw_ref": "upbit:KRW-USDT:1m:1798901940:sha256:21794a0b3cc8",
+        "outage_evidence": null
+      },
+      "nav_krw": "4886813.897418730188405043120",
+      "nav_krw_rounded": "4886814",
+      "peak_krw": "5000000",
+      "drawdown_pct": "2.263722051625396231899137600",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "2027-01-03T00:00::HOURLY",
+      "nav_krw_component": "1846017.232407327360",
+      "nav_usdt_component": "2239.17280192297704595364000",
+      "fx_candle_start_ts": "1798901940",
+      "fx_candle_end_ts": "1798902000",
+      "hash": "85710e2dede51be90656c4b409c6f090e2089344691a9c2f941ba5ad79b36078"
     }
   ]
 }
