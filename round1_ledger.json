@@ -1,6 +1,9 @@
 {
   "initial_capital_krw": "5000000",
   "balances": {
+    "binance_usdt_perp": {
+      "USDT": "890.7884968700"
+    },
     "upbit_krw": {
       "KRW": "1849388.854366954700",
       "ETH": "0E-8",
@@ -18,19 +21,7 @@
     "[\"upbit_krw\", \"KRW-XRP\", \"1798802843483-7193fc6651ae\", \"buy\"]": "2218.85015505",
     "[\"upbit_krw\", \"KRW-XRP\", \"1798848007832-83f048bf47b5\", \"sell\"]": "2218.85015505"
   },
-  "locked_transfers": {
-    "upbit-binance-trc20-1798848008": {
-      "from_exchange": "upbit_krw",
-      "to_exchange": "binance_usdt_perp",
-      "asset": "USDT",
-      "network": "TRC20",
-      "locked_amount": "2206.92415095",
-      "withdrawal_fee": "0",
-      "start_ts": "1798848008.165555",
-      "eta_seconds": "900",
-      "eta_ts": "1798848908.165555"
-    }
-  },
+  "locked_transfers": {},
   "meta": {
     "round": 1,
     "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
@@ -78,16 +69,21 @@
       "POST_FILL::fill_16",
       "POST_FILL::fill_18",
       "POST_FILL::fill_33",
-      "POST_FILL::fill_37"
+      "POST_FILL::fill_37",
+      "POST_FILL::fill_42",
+      "POST_FILL::fill_44",
+      "POST_FILL::fill_46"
     ],
-    "missed_slots": [],
+    "missed_slots": [
+      "POST_FILL::fill_48"
+    ],
     "pending_fx_slots": [],
     "pending_post_fills": [],
     "unresolved_post_fills": [],
     "positions": {},
     "post_fill_seq": 33,
     "fx_errors": [],
-    "last_run_kst": "2027-01-02T09:15:05.948055+09:00",
+    "last_run_kst": "2027-01-02T09:30:05.891768+09:00",
     "futures_rebalance_info": {
       "at_kst": "2027-01-02T09:00:05.696534+09:00",
       "target_krw": "3000000",
@@ -109,6 +105,195 @@
       ]
     },
     "futures_sleeve": {
+      "cash_usdt": "890.7884968700",
+      "positions": {
+        "BTC-USDT-SWAP": {
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "inst_id": "BTC-USDT-SWAP",
+          "direction": "short",
+          "contracts": "10.32",
+          "entry_price": "46679.9",
+          "contract_value": "0.01",
+          "contract_multiplier": "1",
+          "leverage": "10",
+          "max_leverage": "100",
+          "isolated_margin_usdt": "481.736568",
+          "entry_fee_usdt": "2.408682840",
+          "entry_extra_cost_usdt": "2.408682840",
+          "realized_funding_usdt": "0",
+          "liquidated": false,
+          "strategy_tag": "short_momentum",
+          "opened_ts": "1798849830.520887",
+          "last_funding_ts": "1798849830.520887",
+          "peak_favorable_price": "46679.9",
+          "lot_sz": "0.01"
+        },
+        "DOGE-USDT-SWAP": {
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "inst_id": "DOGE-USDT-SWAP",
+          "direction": "short",
+          "contracts": "99.37",
+          "entry_price": "0.0434",
+          "contract_value": "1000",
+          "contract_multiplier": "1",
+          "leverage": "10",
+          "max_leverage": "50",
+          "isolated_margin_usdt": "431.265800",
+          "entry_fee_usdt": "2.1563290000",
+          "entry_extra_cost_usdt": "2.1563290000",
+          "realized_funding_usdt": "0",
+          "liquidated": false,
+          "strategy_tag": "short_momentum",
+          "opened_ts": "1798849827.764179",
+          "last_funding_ts": "1798849827.764179",
+          "peak_favorable_price": "0.0434",
+          "lot_sz": "0.01"
+        },
+        "ETH-USDT-SWAP": {
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "inst_id": "ETH-USDT-SWAP",
+          "direction": "short",
+          "contracts": "9.40",
+          "entry_price": "1531.05",
+          "contract_value": "0.1",
+          "contract_multiplier": "1",
+          "leverage": "10",
+          "max_leverage": "100",
+          "isolated_margin_usdt": "143.91870",
+          "entry_fee_usdt": "0.719593500",
+          "entry_extra_cost_usdt": "0.719593500",
+          "realized_funding_usdt": "0",
+          "liquidated": false,
+          "strategy_tag": "short_momentum",
+          "opened_ts": "1798849826.417999",
+          "last_funding_ts": "1798849826.417999",
+          "peak_favorable_price": "1531.05",
+          "lot_sz": "0.01"
+        },
+        "XRP-USDT-SWAP": {
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "inst_id": "XRP-USDT-SWAP",
+          "direction": "short",
+          "contracts": "34.14",
+          "entry_price": "0.7211",
+          "contract_value": "100",
+          "contract_multiplier": "1",
+          "leverage": "10",
+          "max_leverage": "100",
+          "isolated_margin_usdt": "246.183540",
+          "entry_fee_usdt": "1.2309177000",
+          "entry_extra_cost_usdt": "1.2309177000",
+          "realized_funding_usdt": "0",
+          "liquidated": false,
+          "strategy_tag": "short_momentum",
+          "opened_ts": "1798849829.178263",
+          "last_funding_ts": "1798849829.178263",
+          "peak_favorable_price": "0.7211",
+          "lot_sz": "0.01"
+        }
+      },
+      "used_book_versions": [
+        "1798849826355-deb99977ca4d",
+        "1798849827703-3d0588cdbed0",
+        "1798849829103-152f312fb69d",
+        "1798849830450-423882c399de"
+      ],
+      "events": [
+        {
+          "event_type": "PERP_OPEN",
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "rule_2_2_proxy": true,
+          "inst_id": "ETH-USDT-SWAP",
+          "direction": "short",
+          "contracts": "9.40",
+          "entry_price": "1531.05",
+          "notional_usdt": "1439.18700",
+          "initial_margin_usdt": "143.91870",
+          "fee_rate": "0.0005",
+          "fee_usdt": "0.719593500",
+          "extra_cost_rate": "0.0005",
+          "extra_cost_usdt": "0.719593500",
+          "leverage": "10",
+          "max_leverage": "100",
+          "book_version": "1798849826355-deb99977ca4d",
+          "exchange_ts": "1798849826.355",
+          "received_ts": "1798849826.417627",
+          "strategy_tag": "short_momentum"
+        },
+        {
+          "event_type": "PERP_OPEN",
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "rule_2_2_proxy": true,
+          "inst_id": "DOGE-USDT-SWAP",
+          "direction": "short",
+          "contracts": "99.37",
+          "entry_price": "0.0434",
+          "notional_usdt": "4312.658000",
+          "initial_margin_usdt": "431.265800",
+          "fee_rate": "0.0005",
+          "fee_usdt": "2.1563290000",
+          "extra_cost_rate": "0.0005",
+          "extra_cost_usdt": "2.1563290000",
+          "leverage": "10",
+          "max_leverage": "50",
+          "book_version": "1798849827703-3d0588cdbed0",
+          "exchange_ts": "1798849827.703",
+          "received_ts": "1798849827.763830",
+          "strategy_tag": "short_momentum"
+        },
+        {
+          "event_type": "PERP_OPEN",
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "rule_2_2_proxy": true,
+          "inst_id": "XRP-USDT-SWAP",
+          "direction": "short",
+          "contracts": "34.14",
+          "entry_price": "0.7211",
+          "notional_usdt": "2461.835400",
+          "initial_margin_usdt": "246.183540",
+          "fee_rate": "0.0005",
+          "fee_usdt": "1.2309177000",
+          "extra_cost_rate": "0.0005",
+          "extra_cost_usdt": "1.2309177000",
+          "leverage": "10",
+          "max_leverage": "100",
+          "book_version": "1798849829103-152f312fb69d",
+          "exchange_ts": "1798849829.103",
+          "received_ts": "1798849829.177938",
+          "strategy_tag": "short_momentum"
+        },
+        {
+          "event_type": "PERP_OPEN",
+          "trade_exchange": "binance_usdt_perp",
+          "quote_source": "okx_usdt_perp",
+          "rule_2_2_proxy": true,
+          "inst_id": "BTC-USDT-SWAP",
+          "direction": "short",
+          "contracts": "10.32",
+          "entry_price": "46679.9",
+          "notional_usdt": "4817.36568",
+          "initial_margin_usdt": "481.736568",
+          "fee_rate": "0.0005",
+          "fee_usdt": "2.408682840",
+          "extra_cost_rate": "0.0005",
+          "extra_cost_usdt": "2.408682840",
+          "leverage": "10",
+          "max_leverage": "100",
+          "book_version": "1798849830450-423882c399de",
+          "exchange_ts": "1798849830.45",
+          "received_ts": "1798849830.520521",
+          "strategy_tag": "short_momentum"
+        }
+      ],
+      "pending_funding_settlements": [],
+      "settled_funding_keys": [],
       "funded_from_transfer": true
     },
     "futures_funding_initiated": true,
@@ -119,18 +304,51 @@
       "to_exchange": "binance_usdt_perp",
       "net_usdt": null,
       "available_at_ts": null
+    },
+    "futures_last_check": {
+      "checked_at_kst": "2027-01-02T09:30:05.891768+09:00",
+      "enabled_from_kst": "2027-01-02T09:00:00+09:00",
+      "active": true,
+      "trade_exchange": "binance_usdt_perp",
+      "cash_usdt": "890.7884968700",
+      "total_equity_usdt": null,
+      "missing_valuation_instruments": [
+        "BTC-USDT-SWAP"
+      ],
+      "open_positions": [
+        "BTC-USDT-SWAP",
+        "DOGE-USDT-SWAP",
+        "ETH-USDT-SWAP",
+        "XRP-USDT-SWAP"
+      ],
+      "signals": {
+        "BTC-USDT-SWAP": "short_momentum",
+        "ETH-USDT-SWAP": "short_momentum",
+        "SOL-USDT-SWAP": "short_momentum",
+        "XRP-USDT-SWAP": "short_momentum",
+        "DOGE-USDT-SWAP": "short_momentum",
+        "SUI-USDT-SWAP": "short_momentum",
+        "ADA-USDT-SWAP": "short_momentum",
+        "AVAX-USDT-SWAP": "short_momentum",
+        "LINK-USDT-SWAP": "short_momentum",
+        "NEAR-USDT-SWAP": "short_momentum",
+        "WLD-USDT-SWAP": "short_momentum",
+        "ONDO-USDT-SWAP": "short_momentum"
+      },
+      "pending_funding_backfills": 0,
+      "errors_count": 0
     }
   },
-  "mdd_pct": "3.1972934200473928200",
-  "mdd_snapshot_count": 31,
+  "mdd_pct": "3.503804361700906000000",
+  "mdd_snapshot_count": 34,
   "hash_chain_check": {
     "ok": true,
-    "count": 40,
-    "head_hash": "05d92aa937d95155e8e493118329c5086c1de6e271bbea6882066f41f40e7dd4"
+    "count": 50,
+    "head_hash": "802d1a3d6c6db10fa5dbdf0d59cf339c8542dd256f25ab0a309b0cbb0f6cc73e"
   },
   "balance_event_check": {
     "ok": true,
-    "checked_seq": 38,
+    "checked_seq": 48,
     "mismatch": null
   },
   "events": [
@@ -1359,6 +1577,308 @@
       "fx_candle_start_ts": "1798847940",
       "fx_candle_end_ts": "1798848000",
       "hash": "05d92aa937d95155e8e493118329c5086c1de6e271bbea6882066f41f40e7dd4"
+    },
+    {
+      "seq": 41,
+      "prev_hash": "05d92aa937d95155e8e493118329c5086c1de6e271bbea6882066f41f40e7dd4",
+      "type": "TRANSFER_SETTLE",
+      "transfer_id": "upbit-binance-trc20-1798848008",
+      "to_exchange": "binance_usdt_perp",
+      "asset": "USDT",
+      "credited_amount": "2206.92415095",
+      "settled_ts": "1798849805.891768",
+      "balances_after": {
+        "binance_usdt_perp": {
+          "USDT": "2206.92415095"
+        },
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "8fa4f8ed59fe708c7484a010d0546ea0b0616deee1059cc616f6203250394d4b"
+    },
+    {
+      "seq": 42,
+      "prev_hash": "8fa4f8ed59fe708c7484a010d0546ea0b0616deee1059cc616f6203250394d4b",
+      "type": "PERP_OPEN",
+      "event_type": "PERP_OPEN",
+      "trade_exchange": "binance_usdt_perp",
+      "quote_source": "okx_usdt_perp",
+      "rule_2_2_proxy": true,
+      "inst_id": "ETH-USDT-SWAP",
+      "direction": "short",
+      "contracts": "9.40",
+      "entry_price": "1531.05",
+      "notional_usdt": "1439.18700",
+      "initial_margin_usdt": "143.91870",
+      "fee_rate": "0.0005",
+      "fee_usdt": "0.719593500",
+      "extra_cost_rate": "0.0005",
+      "extra_cost_usdt": "0.719593500",
+      "leverage": "10",
+      "max_leverage": "100",
+      "book_version": "1798849826355-deb99977ca4d",
+      "exchange_ts": "1798849826.355",
+      "received_ts": "1798849826.417627",
+      "strategy_tag": "short_momentum",
+      "fx_rate_krw_per_usdt": "1360.0",
+      "balances_after": {
+        "binance_usdt_perp": {
+          "USDT": "2061.566263950"
+        },
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "9b5d64a0ee0a69104223ec397670c77713b5fca6751dddfc78791140dc168fad"
+    },
+    {
+      "seq": 43,
+      "prev_hash": "9b5d64a0ee0a69104223ec397670c77713b5fca6751dddfc78791140dc168fad",
+      "type": "SNAPSHOT",
+      "kind": "POST_FILL",
+      "ref_ts": "1798849826.417999",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798849740",
+        "candle_end_ts": "1798849800",
+        "close_krw_per_usdt": "1360.0",
+        "received_ts": "1798849826.878359",
+        "raw_ref": "upbit:KRW-USDT:1m:1798849740:sha256:6d46f5f7922d",
+        "outage_evidence": null
+      },
+      "nav_krw": "4846878.314234954700",
+      "nav_krw_rounded": "4846878",
+      "peak_krw": "5000000",
+      "drawdown_pct": "3.06243371530090600",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "POST_FILL::fill_42",
+      "nav_krw_component": "1849388.854366954700",
+      "nav_usdt_component": "2204.036367550",
+      "fx_candle_start_ts": "1798849740",
+      "fx_candle_end_ts": "1798849800",
+      "hash": "16ae9894dba33f232ffe4631d86f742a290c06234eb6d05893b8c1e9bc6a7da3"
+    },
+    {
+      "seq": 44,
+      "prev_hash": "16ae9894dba33f232ffe4631d86f742a290c06234eb6d05893b8c1e9bc6a7da3",
+      "type": "PERP_OPEN",
+      "event_type": "PERP_OPEN",
+      "trade_exchange": "binance_usdt_perp",
+      "quote_source": "okx_usdt_perp",
+      "rule_2_2_proxy": true,
+      "inst_id": "DOGE-USDT-SWAP",
+      "direction": "short",
+      "contracts": "99.37",
+      "entry_price": "0.0434",
+      "notional_usdt": "4312.658000",
+      "initial_margin_usdt": "431.265800",
+      "fee_rate": "0.0005",
+      "fee_usdt": "2.1563290000",
+      "extra_cost_rate": "0.0005",
+      "extra_cost_usdt": "2.1563290000",
+      "leverage": "10",
+      "max_leverage": "50",
+      "book_version": "1798849827703-3d0588cdbed0",
+      "exchange_ts": "1798849827.703",
+      "received_ts": "1798849827.763830",
+      "strategy_tag": "short_momentum",
+      "fx_rate_krw_per_usdt": "1360.0",
+      "balances_after": {
+        "binance_usdt_perp": {
+          "USDT": "1625.9878059500"
+        },
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "17412ce9874253165e6b24cf63211f1100653a88b08d54cb7bf6e9ef31ff5a0d"
+    },
+    {
+      "seq": 45,
+      "prev_hash": "17412ce9874253165e6b24cf63211f1100653a88b08d54cb7bf6e9ef31ff5a0d",
+      "type": "SNAPSHOT",
+      "kind": "POST_FILL",
+      "ref_ts": "1798849827.764179",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798849740",
+        "candle_end_ts": "1798849800",
+        "close_krw_per_usdt": "1360.0",
+        "received_ts": "1798849828.296048",
+        "raw_ref": "upbit:KRW-USDT:1m:1798849740:sha256:6d46f5f7922d",
+        "outage_evidence": null
+      },
+      "nav_krw": "4831970.742506954700000000000",
+      "nav_krw_rounded": "4831971",
+      "peak_krw": "5000000",
+      "drawdown_pct": "3.360585149860906000000",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "POST_FILL::fill_44",
+      "nav_krw_component": "1849388.854366954700",
+      "nav_usdt_component": "2193.074917750000000000000000",
+      "fx_candle_start_ts": "1798849740",
+      "fx_candle_end_ts": "1798849800",
+      "hash": "161e95cafb40ad255ed49fb2259cf4cb428b49295567706a94b186b264f46127"
+    },
+    {
+      "seq": 46,
+      "prev_hash": "161e95cafb40ad255ed49fb2259cf4cb428b49295567706a94b186b264f46127",
+      "type": "PERP_OPEN",
+      "event_type": "PERP_OPEN",
+      "trade_exchange": "binance_usdt_perp",
+      "quote_source": "okx_usdt_perp",
+      "rule_2_2_proxy": true,
+      "inst_id": "XRP-USDT-SWAP",
+      "direction": "short",
+      "contracts": "34.14",
+      "entry_price": "0.7211",
+      "notional_usdt": "2461.835400",
+      "initial_margin_usdt": "246.183540",
+      "fee_rate": "0.0005",
+      "fee_usdt": "1.2309177000",
+      "extra_cost_rate": "0.0005",
+      "extra_cost_usdt": "1.2309177000",
+      "leverage": "10",
+      "max_leverage": "100",
+      "book_version": "1798849829103-152f312fb69d",
+      "exchange_ts": "1798849829.103",
+      "received_ts": "1798849829.177938",
+      "strategy_tag": "short_momentum",
+      "fx_rate_krw_per_usdt": "1360.0",
+      "balances_after": {
+        "binance_usdt_perp": {
+          "USDT": "1377.3424305500"
+        },
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "646279e8ae5240a18c089d79a3e572e3ebafad7377a1dcececddf1d10925be37"
+    },
+    {
+      "seq": 47,
+      "prev_hash": "646279e8ae5240a18c089d79a3e572e3ebafad7377a1dcececddf1d10925be37",
+      "type": "SNAPSHOT",
+      "kind": "POST_FILL",
+      "ref_ts": "1798849829.178263",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798849740",
+        "candle_end_ts": "1798849800",
+        "close_krw_per_usdt": "1360.0",
+        "received_ts": "1798849829.637104",
+        "raw_ref": "upbit:KRW-USDT:1m:1798849740:sha256:6d46f5f7922d",
+        "outage_evidence": null
+      },
+      "nav_krw": "4824809.781914954700000000000",
+      "nav_krw_rounded": "4824810",
+      "peak_krw": "5000000",
+      "drawdown_pct": "3.503804361700906000000",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "POST_FILL::fill_46",
+      "nav_krw_component": "1849388.854366954700",
+      "nav_usdt_component": "2187.809505550000000000000000",
+      "fx_candle_start_ts": "1798849740",
+      "fx_candle_end_ts": "1798849800",
+      "hash": "f42243b8ddb433b28e438a3bee4d4f9bb53a0ffdb4bee930e771efe05bdd0b5e"
+    },
+    {
+      "seq": 48,
+      "prev_hash": "f42243b8ddb433b28e438a3bee4d4f9bb53a0ffdb4bee930e771efe05bdd0b5e",
+      "type": "PERP_OPEN",
+      "event_type": "PERP_OPEN",
+      "trade_exchange": "binance_usdt_perp",
+      "quote_source": "okx_usdt_perp",
+      "rule_2_2_proxy": true,
+      "inst_id": "BTC-USDT-SWAP",
+      "direction": "short",
+      "contracts": "10.32",
+      "entry_price": "46679.9",
+      "notional_usdt": "4817.36568",
+      "initial_margin_usdt": "481.736568",
+      "fee_rate": "0.0005",
+      "fee_usdt": "2.408682840",
+      "extra_cost_rate": "0.0005",
+      "extra_cost_usdt": "2.408682840",
+      "leverage": "10",
+      "max_leverage": "100",
+      "book_version": "1798849830450-423882c399de",
+      "exchange_ts": "1798849830.45",
+      "received_ts": "1798849830.520521",
+      "strategy_tag": "short_momentum",
+      "fx_rate_krw_per_usdt": "1360.0",
+      "balances_after": {
+        "binance_usdt_perp": {
+          "USDT": "890.7884968700"
+        },
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "95c07f3153a2ba2d697c125a303e5fbb379d9e9c0abd64cb5a50b30e67cd0022"
+    },
+    {
+      "seq": 49,
+      "prev_hash": "95c07f3153a2ba2d697c125a303e5fbb379d9e9c0abd64cb5a50b30e67cd0022",
+      "type": "QUOTE_FETCH_ERROR",
+      "phase": "post_fill_perp_missing_quote",
+      "symbols": [
+        "BTC-USDT-SWAP"
+      ],
+      "side": "sell",
+      "error": "missing_perp_close_quotes_or_fx:['BTC-USDT-SWAP']",
+      "attempts": 1,
+      "at_ts": "1798849830.520887",
+      "deferred_slots": [
+        "POST_FILL::fill_48"
+      ],
+      "hash": "a66d25cc7b0703991ae719a20404000d073cfb4e8389eea3401b87ae9e647c0b"
+    },
+    {
+      "seq": 50,
+      "prev_hash": "a66d25cc7b0703991ae719a20404000d073cfb4e8389eea3401b87ae9e647c0b",
+      "type": "MISSED_SNAPSHOT",
+      "kind": "POST_FILL",
+      "slot_key": "POST_FILL::fill_48",
+      "scheduled_kst": "2027-01-02T09:30:05.891768+09:00",
+      "ref_ts": "1798849830.520887",
+      "detected_at_ts": "1798849830.520887",
+      "delay_seconds": 0,
+      "reason": "missing_perp_close_quotes_or_fx:['BTC-USDT-SWAP']",
+      "hash": "802d1a3d6c6db10fa5dbdf0d59cf339c8542dd256f25ab0a309b0cbb0f6cc73e"
     }
   ]
 }
