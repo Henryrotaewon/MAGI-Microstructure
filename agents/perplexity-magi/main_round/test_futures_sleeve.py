@@ -457,9 +457,16 @@ class TestFuturesSleeve(unittest.TestCase):
             decision_ts=Decimal("1"),
         )
         sp = FuturesSleevePosition(pos, "funding_carry", opened_ts=Decimal("1000"))
-        self.assertEqual(
+        self.assertIsNone(
             should_exit_perp(sp, mark_price=Decimal("54000"), funding_rate=Decimal("0.0001"), now_ts=Decimal("2000")),
-            "HARD_STOP_7PCT",
+        )
+        self.assertEqual(
+            should_exit_perp(sp, mark_price=Decimal("55000"), funding_rate=Decimal("0.0001"), now_ts=Decimal("2000")),
+            "HARD_STOP_10PCT",
+        )
+        self.assertEqual(
+            should_exit_perp(sp, mark_price=Decimal("50000"), funding_rate=Decimal("0.0001"), now_ts=Decimal("1000") + Decimal("259200")),
+            "MAX_HOLD_72H",
         )
         self.assertEqual(
             should_exit_perp(sp, mark_price=Decimal("50000"), funding_rate=Decimal("-0.0001"), now_ts=Decimal("2000")),
@@ -468,6 +475,31 @@ class TestFuturesSleeve(unittest.TestCase):
         self.assertEqual(
             should_exit_perp(sp, mark_price=Decimal("50000"), funding_rate=Decimal("0.0001"), now_ts=Decimal("2000"), round_end_flatten=True),
             "ROUND_END_FLATTEN",
+        )
+        # Legacy high-leverage (>3x) short keeps tight 2.5% safety stop
+        pos_10x, _, _ = open_isolated_perp_position(
+            trade_exchange="binance_usdt_perp",
+            spec=_sample_spec(),
+            quote=OkxPerpQuote(
+                inst_id="BTC-USDT-SWAP",
+                side="sell",
+                price=Decimal("50000"),
+                available_contracts=Decimal("100"),
+                book_version="v_exit_10x",
+                exchange_ts=Decimal("1"),
+                received_ts=Decimal("1"),
+            ),
+            direction="short",
+            requested_contracts=Decimal("1"),
+            leverage=Decimal("10"),
+            used_book_versions=set(),
+            available_cash_usdt=Decimal("1000"),
+            decision_ts=Decimal("1"),
+        )
+        sp_10x = FuturesSleevePosition(pos_10x, "short_momentum", opened_ts=Decimal("1000"))
+        self.assertEqual(
+            should_exit_perp(sp_10x, mark_price=Decimal("51300"), funding_rate=Decimal("0.0001"), now_ts=Decimal("2000")),
+            "LEGACY_HARD_STOP_2.5PCT",
         )
 
     def test_runner_futures_sleeve_cycle_open_funding_flatten_and_fault_tolerance(self) -> None:

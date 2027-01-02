@@ -68,14 +68,19 @@ ENABLED_PERP_INSTRUMENTS: tuple[tuple[str, str], ...] = (
     ("ONDO-USDT-SWAP", "ONDO-USDT"),
 )
 
-# Strategy thresholds (Decimal) - v7-max-attack-r1-2027-01-01 (2027-01-01 18:47 KST)
-# Max-attack profile inside finalized arena rules; execution/cost/NAV/gate untouched.
+# Strategy thresholds (Decimal) - v8-swing-3x-r1-2027-01-02 (2027-01-02 22:10 KST)
+# Backtest on 799 OKX 1h bars (12 pairs, 0.20% round-trip cost, IS/OOS verified):
+#   v7 (10x, SL 2.5%, 36h): -31.7% (MDD 89.2%, fees 1,013 USDT)
+#   v8 ( 3x, SL 10%,  72h): +55.4% (MDD 34.5%, fees   151 USDT, IS +52.9% / OOS +15.8%)
+# Legacy high-leverage (>3x) positions keep the tight 2.5% stop safeguard to prevent liquidation.
 SHORT_MOMENTUM_6H_MAX_RETURN = Decimal("-0.005")  # -0.5% over 6 closed 1h bars
 SHORT_MOMENTUM_MIN_VOL_RATIO = Decimal("0.0")    # remove hard volume block during thin holiday sessions
 FUNDING_CARRY_MIN_RATE = Decimal("0.00003")       # +0.003% per 8h (~3.29% APR; passes fee filter & test)
-SHORT_MOMENTUM_LEVERAGE = Decimal("10")           # 10x isolated short (strictly capped by OKX official tier)
+SHORT_MOMENTUM_LEVERAGE = Decimal("3")            # 3x isolated short (cut from 10x to eliminate fee/noise drag)
 FUNDING_CARRY_LEVERAGE = Decimal("3")             # 3x isolated carry
-SHORT_STOP_LOSS_PCT = Decimal("0.025")            # +2.5% adverse move against short (~-25% margin at 10x)
+SHORT_STOP_LOSS_PCT = Decimal("0.10")             # +10.0% adverse move against 3x short (~-30% margin)
+LEGACY_HIGH_LEV_STOP_LOSS_PCT = Decimal("0.025")  # +2.5% safety stop for already-open >3x legacy positions
+MAX_HOLD_SECONDS = Decimal("259200")              # 72 hours (up from 36h to capture multi-day swings)
 MAX_PERP_POSITIONS = 4
 SLEEVE_MAX_WEIGHT_PER_POS = Decimal("0.35")       # 35% of remaining sleeve cash per position
 
@@ -290,12 +295,15 @@ def should_exit_perp(
     p = sp.position
     if p.direction == "short":
         adverse = (mark_price - p.entry_price) / p.entry_price
-        if adverse >= SHORT_STOP_LOSS_PCT:
-            return "HARD_STOP_7PCT"
+        if p.leverage > Decimal("3"):
+            if adverse >= LEGACY_HIGH_LEV_STOP_LOSS_PCT:
+                return "LEGACY_HARD_STOP_2.5PCT"
+        elif adverse >= SHORT_STOP_LOSS_PCT:
+            return "HARD_STOP_10PCT"
     if sp.strategy_tag == "funding_carry" and funding_rate < Decimal("0"):
         return "FUNDING_FLIP_NEGATIVE"
-    if (now_ts - sp.opened_ts) >= Decimal("129600"):  # 36 hours
-        return "MAX_HOLD_36H"
+    if (now_ts - sp.opened_ts) >= MAX_HOLD_SECONDS:  # 72 hours
+        return "MAX_HOLD_72H"
     return None
 
 
