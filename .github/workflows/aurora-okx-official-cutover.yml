@@ -1,0 +1,199 @@
+# REVIEW TEMPLATE ONLY. Install only with explicit final PAPER approval.
+name: Aurora expanded PAPER cutover (approval-gated)
+on:
+  workflow_dispatch:
+    inputs:
+      old_job_id:
+        description: 'Verified completed old predecessor job or existing target handoff'
+        required: false
+        default: ''
+  schedule:
+    - cron: '5 0 2-7 1 *' # 09:05 KST backup only; direct bridge dispatch is primary
+permissions:
+  contents: write
+  actions: write
+jobs:
+  config:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.pin.outputs.ready }}
+      commit: ${{ steps.pin.outputs.commit }}
+      old_job: ${{ steps.pin.outputs.old_job }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gate and route outside the economic writer lock
+        id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_JOB_INPUT: ${{ inputs.old_job_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json,os,re,subprocess,hashlib,sys
+          from pathlib import Path
+          from datetime import datetime,timezone,timedelta
+          p=Path("chatgpt_aurora/main_round/official_okx_activation.json")
+          def emit(k,v):
+              with open(os.environ["GITHUB_OUTPUT"],"a") as f:f.write(f"{k}={v}\n")
+          def stop():
+              emit("ready","false");exit(0)
+          if not p.is_file():stop()
+          d=json.loads(p.read_text())
+          assert d.get("approved") is True and d.get("mode")=="PAPER_ONLY"
+          assert d["scope"]==["upbit_krw_spot","binance_usdt_perp_okx_btcusdt"]
+          assert d["round"]==1 and re.fullmatch("[0-9a-f]{40}",d["code_commit"])
+          assert hashlib.sha256(Path(".github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==d["old_routing_guard_sha256"]
+          effective=datetime.fromisoformat(d["effective_at"])
+          now=datetime.now(timezone.utc);end=datetime.fromisoformat("2027-01-08T09:00:00+09:00")
+          if not effective<=now<=end+timedelta(minutes=15):stop()
+          sys.path.insert(0,"chatgpt_aurora/main_round")
+          from dot_cutover_routing import query_runs,query_jobs,active_writers,unsafe_prior,OLD_NAMES,NEW_NAMES,writing_started,deferred_matches,fresh_approval_after_defer
+          repo=os.environ["GITHUB_REPOSITORY"];cur=int(os.environ["GITHUB_RUN_ID"])
+          jobs=lambda rid:query_jobs(repo,rid)
+          new_runs=[r for r in query_runs(repo,"aurora-okx-official-cutover.yml") if r["databaseId"]!=cur]
+          if os.environ["EVENT"]=="schedule" and (active_writers(new_runs,jobs,NEW_NAMES) or any(r["event"]=="workflow_dispatch" and r["status"]!="completed" for r in new_runs)):stop()
+          prior=unsafe_prior(new_runs,jobs,NEW_NAMES)
+          old_runs=query_runs(repo,"aurora-official-paper.yml")
+          if active_writers(old_runs,jobs,OLD_NAMES):stop()
+          def ref(branch):
+              q=subprocess.run(["git","ls-remote","--exit-code","--heads","origin","refs/heads/"+branch],capture_output=True,text=True)
+              assert q.returncode in (0,2)
+              return q.stdout.split()[0] if q.returncode==0 else None
+          old=ref(d["source_state_branch"]);assert old
+          subprocess.run(["git","fetch","--depth","1","origin",old],check=True,capture_output=True)
+          q=subprocess.run(["git","show","FETCH_HEAD:cutover_deference.json"],capture_output=True,text=True)
+          dr=json.loads(q.stdout) if q.returncode==0 else None
+          if deferred_matches(dr,d):stop()
+          target=ref(d["target_state_branch"])
+          assert not prior or fresh_approval_after_defer(dr,d,target_exists=bool(target)),"previous actual combined writer failed; reconcile"
+          old_job=os.environ["OLD_JOB_INPUT"]
+          if target:
+              subprocess.run(["git","fetch","--depth","1","origin",target],check=True,capture_output=True)
+              meta=json.loads(subprocess.check_output(["git","show","FETCH_HEAD:portfolio-checkpoint-shadow-state/checkpoint/migration_anchor.json"],text=True))
+              old_job=str(meta["host_activation"]["handoff"]["old_run_id"])
+          else:
+              if now>=effective+timedelta(minutes=8):stop()
+              if not old_job:
+                  for r in old_runs:
+                      for j in jobs(r["databaseId"]):
+                          if j.get("name") in OLD_NAMES and writing_started(j) and j.get("conclusion")=="success" and j.get("completed_at") and datetime.fromisoformat(j["completed_at"].replace("Z","+00:00"))>=effective:
+                              old_job=str(j["id"]);break
+                      if old_job:break
+              if not old_job:stop()
+          assert old_job.isdigit()
+          emit("ready","true");emit("commit",d["code_commit"]);emit("old_job",old_job)
+          PY
+  combined:
+    name: Combined PAPER writer
+    needs: config
+    if: needs.config.outputs.ready == 'true'
+    concurrency:
+      group: aurora-official-paper-single-writer
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    outputs:
+      again: ${{ steps.runtime.outputs.again }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: host-config
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.config.outputs.commit }}
+          path: aurora-code
+      - name: Combined PAPER writer execution
+        id: runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_COMMIT: ${{ needs.config.outputs.commit }}
+          OLD_JOB: ${{ needs.config.outputs.old_job }}
+        working-directory: aurora-code/chatgpt_aurora/main_round
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          src="$RUNNER_TEMP/aurora-old-state"
+          dst="$RUNNER_TEMP/aurora-new-state"
+          root="$RUNNER_TEMP/aurora-portfolio-shadow-r1"
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git clone --depth 1 --branch aurora-paper-runtime-state-round1 "$repo" "$src"
+          set +e
+          git ls-remote --exit-code --heads origin refs/heads/aurora-paper-runtime-portfolio-state-round1 >/dev/null
+          status=$?
+          set -e
+          if [ "$status" = 0 ]; then
+            git clone --depth 1 --branch aurora-paper-runtime-portfolio-state-round1 "$repo" "$dst"
+            git -C "$dst" config user.name "github-actions[bot]"
+            git -C "$dst" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          elif [ "$status" != 2 ]; then
+            exit 1
+          fi
+          python dot_okx_official_cutover.py --approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_okx_activation.json" --old-approval "$GITHUB_WORKSPACE/host-config/chatgpt_aurora/main_round/official_activation.json" --old-workflow "$GITHUB_WORKSPACE/host-config/.github/workflows/aurora-official-paper.yml" --handoff "$RUNNER_TEMP/handoff.json" --old-job-id "$OLD_JOB" --code-commit "$APPROVED_COMMIT" --round 1 --source-checkout "$src" --target-checkout "$dst" --root "$root" --report "$RUNNER_TEMP/aurora-combined-report.json"
+          if [ "$(jq -r .operational_finished "$RUNNER_TEMP/aurora-combined-report.json")" = true ]; then echo "again=0" >> "$GITHUB_OUTPUT"; else echo "again=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Preserve unverified evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-combined-unverified-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/aurora-portfolio-shadow-r1
+            ${{ runner.temp }}/aurora-new-state/portfolio-checkpoint-shadow-state
+          if-no-files-found: ignore
+          retention-days: 2
+  dispatch:
+    needs: [config,combined]
+    if: needs.combined.result == 'success' && needs.combined.outputs.again == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Dispatch verified continuation after writer completion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_JOB: ${{ needs.config.outputs.old_job }}
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            gh workflow run aurora-okx-official-cutover.yml --repo "$GITHUB_REPOSITORY" --ref main -f old_job_id="$OLD_JOB" && exit 0
+            if [ "$i" != 3 ]; then sleep 15; fi
+          done
+          echo "::error::Combined successor dispatch failed three times; preserve evidence."
+          exit 1
+  recover-old:
+    needs: [config,combined]
+    if: always() && github.ref == 'refs/heads/main' && !github.event.repository.fork && (needs.config.result == 'failure' || needs.combined.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: After initial cutover failure request verified old fallback directly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os,json,sys,subprocess,time,hashlib,re
+          from datetime import datetime,timezone
+          from pathlib import Path
+          sys.path.insert(0,"chatgpt_aurora/main_round")
+          from dot_cutover_routing import recover_old_after_failed_cutover
+          p=Path("chatgpt_aurora/main_round/official_okx_activation.json")
+          if not p.is_file():sys.exit(0)
+          a=json.loads(p.read_text())
+          assert re.fullmatch("[0-9a-f]{40}",a["code_commit"])
+          assert hashlib.sha256(Path(".github/workflows/aurora-official-paper.yml").read_bytes()).hexdigest()==a["old_routing_guard_sha256"]
+          def target_exists():
+              q=subprocess.run(["git","ls-remote","--exit-code","--heads","origin","refs/heads/aurora-paper-runtime-portfolio-state-round1"],capture_output=True,text=True)
+              if q.returncode==2:return False
+              assert q.returncode==0,"target ref could not be verified"
+              assert len(q.stdout.splitlines())==1 and re.fullmatch(r"[0-9a-f]{40}\s+refs/heads/aurora-paper-runtime-portfolio-state-round1",q.stdout.strip()),"unexpected target ref response"
+              return True
+          def dispatch():
+              return subprocess.run(["gh","workflow","run","aurora-official-paper.yml","--repo",os.environ["GITHUB_REPOSITORY"],"--ref","main","-f","round=1"]).returncode==0
+          result=recover_old_after_failed_cutover(a,clock=lambda:datetime.now(timezone.utc),remote_target=target_exists,dispatch=dispatch,sleep=time.sleep)
+          print(result)
+          PY
