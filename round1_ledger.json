@@ -2,19 +2,35 @@
   "initial_capital_krw": "5000000",
   "balances": {
     "upbit_krw": {
-      "KRW": "2339807.032338426350",
+      "KRW": "1849388.854366954700",
       "ETH": "0E-8",
-      "XRP": "2218.85015505",
-      "SOL": "3.93237178"
+      "XRP": "0E-8",
+      "SOL": "0E-8",
+      "USDT": "0E-8"
     }
   },
   "used_book_qty": {
     "[\"upbit_krw\", \"KRW-ETH\", \"1798802843084-cc495125c009\", \"buy\"]": "0.95395084",
     "[\"upbit_krw\", \"KRW-ETH\", \"1798846205254-349491e1195b\", \"sell\"]": "0.95395084",
     "[\"upbit_krw\", \"KRW-SOL\", \"1798802844640-7d53d6284480\", \"buy\"]": "3.93237178",
-    "[\"upbit_krw\", \"KRW-XRP\", \"1798802843483-7193fc6651ae\", \"buy\"]": "2218.85015505"
+    "[\"upbit_krw\", \"KRW-SOL\", \"1798848007870-41dad831a76b\", \"sell\"]": "3.93237178",
+    "[\"upbit_krw\", \"KRW-USDT\", \"1798848007565-c58e08711f9c\", \"buy\"]": "2206.92415095",
+    "[\"upbit_krw\", \"KRW-XRP\", \"1798802843483-7193fc6651ae\", \"buy\"]": "2218.85015505",
+    "[\"upbit_krw\", \"KRW-XRP\", \"1798848007832-83f048bf47b5\", \"sell\"]": "2218.85015505"
   },
-  "locked_transfers": {},
+  "locked_transfers": {
+    "upbit-binance-trc20-1798848008": {
+      "from_exchange": "upbit_krw",
+      "to_exchange": "binance_usdt_perp",
+      "asset": "USDT",
+      "network": "TRC20",
+      "locked_amount": "2206.92415095",
+      "withdrawal_fee": "0",
+      "start_ts": "1798848008.165555",
+      "eta_seconds": "900",
+      "eta_ts": "1798848908.165555"
+    }
+  },
   "meta": {
     "round": 1,
     "rule_version": "HOST-TRANSFER-MMR-250BPS-20261230-1626",
@@ -57,43 +73,64 @@
       "2027-01-02T07:00::HOURLY",
       "2027-01-02T07:30::DAILY_0730",
       "2027-01-02T08:00::HOURLY",
+      "2027-01-02T09:00::HOURLY",
       "POST_FILL::fill_14",
       "POST_FILL::fill_16",
       "POST_FILL::fill_18",
-      "POST_FILL::fill_33"
+      "POST_FILL::fill_33",
+      "POST_FILL::fill_37"
     ],
     "missed_slots": [],
     "pending_fx_slots": [],
     "pending_post_fills": [],
     "unresolved_post_fills": [],
-    "positions": {
-      "KRW-XRP": {
-        "entry_price": "1013",
-        "peak_price": "1018.0",
-        "opened_ts": "1798802844.435038",
-        "qty": "2218.85015505"
-      },
-      "KRW-SOL": {
-        "entry_price": "82100",
-        "peak_price": "82550.0",
-        "opened_ts": "1798802844.904284",
-        "qty": "3.93237178"
-      }
-    },
+    "positions": {},
     "post_fill_seq": 33,
     "fx_errors": [],
-    "last_run_kst": "2027-01-02T08:45:05.473591+09:00"
+    "last_run_kst": "2027-01-02T09:00:05.696534+09:00",
+    "futures_rebalance_info": {
+      "at_kst": "2027-01-02T09:00:05.696534+09:00",
+      "target_krw": "3000000",
+      "trimmed": [
+        {
+          "symbol": "KRW-SOL",
+          "sold_qty": "3.93237178",
+          "ret_vs_entry": "-0.0298416565164433617539585871",
+          "reason": "AUTO_REBALANCE_FOR_FUTURES_MARGIN",
+          "fill_seq": 35
+        },
+        {
+          "symbol": "KRW-XRP",
+          "sold_qty": "2218.85015505",
+          "ret_vs_entry": "-0.0217176702862783810463968411",
+          "reason": "AUTO_REBALANCE_FOR_FUTURES_MARGIN",
+          "fill_seq": 36
+        }
+      ]
+    },
+    "futures_sleeve": {
+      "funded_from_transfer": true
+    },
+    "futures_funding_initiated": true,
+    "futures_funding_info": {
+      "initiated_at_kst": "2027-01-02T09:00:05.696534+09:00",
+      "amount_krw": "3000000",
+      "transfer_id": "upbit-binance-trc20-1798848008",
+      "to_exchange": "binance_usdt_perp",
+      "net_usdt": null,
+      "available_at_ts": null
+    }
   },
   "mdd_pct": "3.1972934200473928200",
-  "mdd_snapshot_count": 29,
+  "mdd_snapshot_count": 31,
   "hash_chain_check": {
     "ok": true,
-    "count": 34,
-    "head_hash": "80aa849be93797204e53620c1ef5675fe07c6cde56bd0c0d7e2d89812d26412f"
+    "count": 40,
+    "head_hash": "05d92aa937d95155e8e493118329c5086c1de6e271bbea6882066f41f40e7dd4"
   },
   "balance_event_check": {
     "ok": true,
-    "checked_seq": 33,
+    "checked_seq": 38,
     "mismatch": null
   },
   "events": [
@@ -1119,6 +1156,209 @@
       "fx_candle_start_ts": "1798846140",
       "fx_candle_end_ts": "1798846200",
       "hash": "80aa849be93797204e53620c1ef5675fe07c6cde56bd0c0d7e2d89812d26412f"
+    },
+    {
+      "seq": 35,
+      "prev_hash": "80aa849be93797204e53620c1ef5675fe07c6cde56bd0c0d7e2d89812d26412f",
+      "type": "TRADE",
+      "exchange": "upbit_krw",
+      "symbol": "KRW-SOL",
+      "side": "sell",
+      "qty": "3.93237178",
+      "price": "79650",
+      "gross": "313213.41227700",
+      "fee_rate": "0.0005",
+      "fee": "156.606706138500",
+      "extra_cost_rate": "0.0005",
+      "extra_cost": "156.606706138500",
+      "signal_ts": "1798848005.696534",
+      "decision_ts": "1798848008.001200",
+      "quote_age_s": "0.131200",
+      "is_exit": true,
+      "quote": {
+        "exchange": "upbit_krw",
+        "symbol": "KRW-SOL",
+        "book_version": "1798848007870-41dad831a76b",
+        "side": "sell",
+        "price": "79650",
+        "available_qty": "93.69066738",
+        "exchange_ts": "1798848007.87",
+        "received_ts": "1798848008.001200"
+      },
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "2652707.231203149350",
+          "ETH": "0E-8",
+          "XRP": "2218.85015505",
+          "SOL": "0E-8"
+        }
+      },
+      "hash": "e5405d0cd7c9805500b2a48007f8edc9a49e489ba3297e5eef81818319fe0dd5"
+    },
+    {
+      "seq": 36,
+      "prev_hash": "e5405d0cd7c9805500b2a48007f8edc9a49e489ba3297e5eef81818319fe0dd5",
+      "type": "TRADE",
+      "exchange": "upbit_krw",
+      "symbol": "KRW-XRP",
+      "side": "sell",
+      "qty": "2218.85015505",
+      "price": "991",
+      "gross": "2198880.50365455",
+      "fee_rate": "0.0005",
+      "fee": "1099.440251827275",
+      "extra_cost_rate": "0.0005",
+      "extra_cost": "1099.440251827275",
+      "signal_ts": "1798848005.696534",
+      "decision_ts": "1798848008.001200",
+      "quote_age_s": "0.169200",
+      "is_exit": true,
+      "quote": {
+        "exchange": "upbit_krw",
+        "symbol": "KRW-XRP",
+        "book_version": "1798848007832-83f048bf47b5",
+        "side": "sell",
+        "price": "991",
+        "available_qty": "190747.49380495",
+        "exchange_ts": "1798848007.832",
+        "received_ts": "1798848008.001200"
+      },
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "4849388.854354044800",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8"
+        }
+      },
+      "hash": "b92b09565ceb28b18ac37e0f8a60131088bdc365429da46b6e561159be915c0d"
+    },
+    {
+      "seq": 37,
+      "prev_hash": "b92b09565ceb28b18ac37e0f8a60131088bdc365429da46b6e561159be915c0d",
+      "type": "TRADE",
+      "exchange": "upbit_krw",
+      "symbol": "KRW-USDT",
+      "side": "buy",
+      "qty": "2206.92415095",
+      "price": "1358",
+      "gross": "2997002.99699010",
+      "fee_rate": "0.0005",
+      "fee": "1498.501498495050",
+      "extra_cost_rate": "0.0005",
+      "extra_cost": "1498.501498495050",
+      "signal_ts": "1798848008.065555",
+      "decision_ts": "1798848008.165555",
+      "quote_age_s": "0.600555",
+      "is_exit": false,
+      "quote": {
+        "exchange": "upbit_krw",
+        "symbol": "KRW-USDT",
+        "book_version": "1798848007565-c58e08711f9c",
+        "side": "buy",
+        "price": "1358",
+        "available_qty": "230979.05365369",
+        "exchange_ts": "1798848007.565",
+        "received_ts": "1798848008.165555"
+      },
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "2206.92415095"
+        }
+      },
+      "hash": "ccda0bc08aef2da245320487077f55735918ec08d54cb500fb668d3e570c770e"
+    },
+    {
+      "seq": 38,
+      "prev_hash": "ccda0bc08aef2da245320487077f55735918ec08d54cb500fb668d3e570c770e",
+      "type": "TRANSFER_LOCK",
+      "transfer_id": "upbit-binance-trc20-1798848008",
+      "from_exchange": "upbit_krw",
+      "to_exchange": "binance_usdt_perp",
+      "asset": "USDT",
+      "network": "TRC20",
+      "sent_amount": "2206.92415095",
+      "withdrawal_fee": "0",
+      "net_in_transit": "2206.92415095",
+      "start_ts": "1798848008.165555",
+      "eta_seconds": "900",
+      "eta_ts": "1798848908.165555",
+      "balances_after": {
+        "upbit_krw": {
+          "KRW": "1849388.854366954700",
+          "ETH": "0E-8",
+          "XRP": "0E-8",
+          "SOL": "0E-8",
+          "USDT": "0E-8"
+        }
+      },
+      "hash": "1670156ae67e20825b08961f8f4907394bc7f29820a3cb09e4ae6cf4dfbcd667"
+    },
+    {
+      "seq": 39,
+      "prev_hash": "1670156ae67e20825b08961f8f4907394bc7f29820a3cb09e4ae6cf4dfbcd667",
+      "type": "SNAPSHOT",
+      "kind": "POST_FILL",
+      "ref_ts": "1798848008.165555",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798847940",
+        "candle_end_ts": "1798848000",
+        "close_krw_per_usdt": "1358.0",
+        "received_ts": "1798848008.658456",
+        "raw_ref": "upbit:KRW-USDT:1m:1798847940:sha256:a730f8cfa06b",
+        "outage_evidence": null
+      },
+      "nav_krw": "4846391.851357054700",
+      "nav_krw_rounded": "4846392",
+      "peak_krw": "5000000",
+      "drawdown_pct": "3.07216297285890600",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "POST_FILL::fill_37",
+      "nav_krw_component": "1849388.854366954700",
+      "nav_usdt_component": "2206.92415095",
+      "fx_candle_start_ts": "1798847940",
+      "fx_candle_end_ts": "1798848000",
+      "hash": "e3dfcab0ab7ad77ae746d0b582a214b9c1fdf2917784f626900662674309a427"
+    },
+    {
+      "seq": 40,
+      "prev_hash": "e3dfcab0ab7ad77ae746d0b582a214b9c1fdf2917784f626900662674309a427",
+      "type": "SNAPSHOT",
+      "kind": "HOURLY",
+      "ref_ts": "1798848000.000000",
+      "fx_status": "SETTLED",
+      "fx_candle": {
+        "source": "upbit_krw_usdt_1m",
+        "candle_start_ts": "1798847940",
+        "candle_end_ts": "1798848000",
+        "close_krw_per_usdt": "1358.0",
+        "received_ts": "1798848009.157206",
+        "raw_ref": "upbit:KRW-USDT:1m:1798847940:sha256:a730f8cfa06b",
+        "outage_evidence": null
+      },
+      "nav_krw": "4846391.851357054700",
+      "nav_krw_rounded": "4846392",
+      "peak_krw": "5000000",
+      "drawdown_pct": "3.07216297285890600",
+      "note": "settled with primary previous-minute KRW-USDT candle",
+      "fx_purpose": "valuation",
+      "fx_candle_role": "primary",
+      "fx_fallback_offset_minutes": 0,
+      "slot_key": "2027-01-02T09:00::HOURLY",
+      "nav_krw_component": "1849388.854366954700",
+      "nav_usdt_component": "2206.92415095",
+      "fx_candle_start_ts": "1798847940",
+      "fx_candle_end_ts": "1798848000",
+      "hash": "05d92aa937d95155e8e493118329c5086c1de6e271bbea6882066f41f40e7dd4"
     }
   ]
 }
