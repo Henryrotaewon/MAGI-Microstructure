@@ -1256,6 +1256,32 @@ def _execute_strategy_cycle(
         if budget_krw < Decimal(str(magi_strategy.MIN_ORDER_KRW)):
             continue
 
+        # Live spread cost guard (uses strategy.MAX_SPREAD = 0.0035 -> 35.0 bps).
+        # Fail-open when alpha_map is unavailable; never alters ledger/fee/FX rules.
+        max_spread_bps = float(magi_strategy.MAX_SPREAD) * 10000.0
+        am = alpha_map.get(sym)
+        if am is not None and am.spread_bps > max_spread_bps:
+            skip_reasons = [f"spread_exceeds_max:{am.spread_bps:.1f}bps>{max_spread_bps:.1f}bps"]
+            ledger.record_trade_rejection(
+                symbol=sym,
+                side="buy",
+                is_exit=False,
+                reasons=skip_reasons,
+                signal_ts=now_ts,
+                decision_ts=now_ts,
+                note="momentum_entry_spread_guard",
+            )
+            _persist()
+            actions.append({
+                "action": "SKIPPED",
+                "symbol": sym,
+                "side": "buy",
+                "reason": "momentum_entry_spread_guard",
+                "skip_reasons": skip_reasons,
+                "spread_bps": round(am.spread_bps, 2),
+            })
+            continue
+
         sig_ts = now_ts
         buy_q, dec_ts, q_check, attempts, fetch_err = _fetch_and_validate_quote_with_skew_retry(
             sym,
